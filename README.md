@@ -1796,7 +1796,7 @@ console.log(Result.firstError(invalid).code); // Id.Invalid
 
 ## Idempotency
 
-Runs an operation once per idempotency key (`tsentials/idempotency`). A later call with the same key gets the stored outcome and the operation does not run again. There are wrappers for functions (`idempotent`), mediator requests (`idempotencyBehavior`) and Fetch API handlers (`withIdempotency`). They share one engine and one store contract.
+Runs an operation once per idempotency key (`tsentials/idempotency`). A later call with the same key gets the stored outcome and the operation does not run again. There are wrappers for functions (`idempotent`), mediator requests (`idempotencyBehavior`) and Fetch API handlers (`withIdempotency`), plus `executeIdempotent` for operations that do not return a `Result` and `processMessage` for message consumers. They share one engine and one store contract.
 
 ```ts
 import { createIdempotency, idempotencyKeys, idempotencyScopes, InMemoryIdempotencyStore } from 'tsentials/idempotency';
@@ -1863,9 +1863,35 @@ What `idempotent()` and the mediator behavior keep after the operation returns (
 | The lease signal's abort, thrown after the lease was lost (`enforce`, a store with `extend`; an abort-like error counts only when the handler received the signal) | released; the call fails with `Idempotency.ReservationLost` and a retry runs again. Any other thrown error propagates as before |
 | Failure with `storeFailures: false` (`idempotent`), or of a `transactional: true` request (mediator default; `releaseFailures` overrides it) | released, so a retry runs again |
 
-Stores: `InMemoryIdempotencyStore`, `RedisIdempotencyStore` (bring your own client through `RedisLike`, which needs only `eval`) and any store that passes `describeIdempotencyStoreContract`. Use a store with atomic compare-and-set. An eventually consistent key-value store such as Cloudflare KV is not safe as a lock. On the client side, `tsentials/http` has `withIdempotencyKey`, `RequestBuilder.idempotencyKey()` and `idempotentRetryClassifier`.
+Stores: `InMemoryIdempotencyStore`, `RedisIdempotencyStore` (bring your own client through `RedisLike`, which needs only `eval`), `SqlIdempotencyStore` (PostgreSQL or SQLite through `SqlExecutor`, which needs only `query(sql, params)`) and any store that passes `describeIdempotencyStoreContract`. Use a store with atomic compare-and-set. An eventually consistent key-value store such as Cloudflare KV is not safe as a lock. On the client side, `tsentials/http` has `withIdempotencyKey`, `RequestBuilder.idempotencyKey()` and `idempotentRetryClassifier`.
 
-The [idempotency guide](./docs/IDEMPOTENCY.md) covers settings, the HTTP response table, lease and retry budgets, a transactional PostgreSQL store, webhooks and rollout.
+`executeIdempotent(operation, options)` takes the key and scope as values and answers `{ status: 'executed' | 'replayed', value }` or a rejection (`inFlight`, `keyReused`, `scopeRequired`, `reservationLost`, `resultUnavailable`) with its `error`. The value is stored as plain JSON (a `Date` replays as a string) unless `codec` says otherwise:
+
+```ts
+import { executeIdempotent, idempotencyScopes, InMemoryIdempotencyStore, processMessage } from 'tsentials/idempotency';
+import { Result } from 'tsentials/result';
+
+const store = new InMemoryIdempotencyStore();
+let emails = 0;
+const send = () => executeIdempotent(async () => ({ id: ++emails }), {
+  store,
+  namespace: 'welcome-email',
+  key: 'welcome-u1',
+  scope: idempotencyScopes.user('u1'),
+});
+console.log((await send()).status, (await send()).status, emails); // executed replayed 1
+
+// A message consumer: one run per (consumer, scope, messageId); failures are released for redelivery.
+const outcome = await processMessage(() => Result.success('invoiced'), {
+  store,
+  consumer: 'billing',
+  messageId: 'evt_1',
+  scope: idempotencyScopes.tenant('t1'),
+});
+console.log(outcome.status); // executed
+```
+
+The [idempotency guide](./docs/IDEMPOTENCY.md) covers settings, the HTTP response table, lease and retry budgets, the SQL store and a transactional setup, webhooks, the message inbox and rollout.
 
 ---
 

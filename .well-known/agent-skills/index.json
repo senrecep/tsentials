@@ -132,7 +132,7 @@
     },
     {
       "name": "tsentials-idempotency",
-      "description": "Use when an operation must run once per idempotency key (payments, order creation, webhooks, queue consumers). idempotent() wraps functions that return Result<T>, idempotencyBehavior() wraps mediator requests, withIdempotency() wraps Fetch API handlers, and createIdempotency() shares settings. Covers InMemory/Redis stores, key and scope helpers, error codes, leases and the off/observe/enforce rollout modes.",
+      "description": "Use when an operation must run once per idempotency key (payments, order creation, webhooks, queue consumers). idempotent() wraps functions that return Result<T>, executeIdempotent() runs operations that return plain values (with a codec), processMessage() is an inbox for message consumers, idempotencyBehavior() wraps mediator requests, withIdempotency() wraps Fetch API handlers, and createIdempotency() shares settings. Covers InMemory, Redis and SQL (PostgreSQL, SQLite) stores, key and scope helpers, error codes, leases and the off/observe/enforce rollout modes.",
       "files": ["SKILL.md"]
     },
     {

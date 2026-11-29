@@ -69,9 +69,10 @@ export const IdempotencyEventNames = {
    */
   ResponseTooLarge: 'Idempotency.ResponseTooLarge',
   /**
-   * A 2xx HTTP response could not be stored; a marker was stored instead, so a retry gets 409
-   * `Idempotency.ResultUnavailable` for `retentionMs`. Logged once the marker is stored, with the
-   * `Reason` property `too_large`, `encoded` or `event_stream`.
+   * A 2xx HTTP response, or an `executeIdempotent` value whose codec could not serialize it, was
+   * not stored; a marker was stored instead, so a retry gets `Idempotency.ResultUnavailable` (409)
+   * for the record's retention. Logged once the marker is stored, with the `Reason` property
+   * `too_large`, `encoded`, `event_stream` or `serialize_failed`.
    */
   ResponseNotReplayable: 'Idempotency.ResponseNotReplayable',
   /** A stored HTTP response cannot be read; the call got 500 and the handler did not run. */
@@ -80,3 +81,10 @@ export const IdempotencyEventNames = {
 
 /** Largest key accepted by default, in characters. */
 export const DEFAULT_MAX_KEY_LENGTH = 255;
+
+/**
+ * @internal Stored instead of an outcome that could not be stored; answered with
+ * `ResultUnavailable`. It has no numeric `status` and no `value`, so it is never read as a stored
+ * response or a stored JSON value.
+ */
+export const RESULT_UNAVAILABLE_PAYLOAD = '{"tsentials":"idempotency.result-unavailable","v":1}';

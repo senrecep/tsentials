@@ -2,7 +2,7 @@
 title: "Idempotency on PostgreSQL"
 ---
 
-`store.mjs` exports `PostgresIdempotencyStore`, an `IdempotencyStore` for PostgreSQL built on `pg`. `contract.test.mjs` runs `describeIdempotencyStoreContract` against a real database.
+`contract.test.mjs` runs `describeIdempotencyStoreContract` against `SqlIdempotencyStore` on a real PostgreSQL database, with a `pg` Pool as the executor.
 
 ```sh
 docker run --rm -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:17-alpine
@@ -10,9 +10,9 @@ npm install
 npm test
 ```
 
-`DATABASE_URL` overrides `postgres://postgres:postgres@localhost:5432/postgres`. The table is in `schema.sql`, and the test creates it. The store reads time from the database, so the suite uses short leases and waits in real time (a few seconds in total).
+`DATABASE_URL` overrides `postgres://postgres:postgres@localhost:5432/postgres`. The table is in `schema.sql` (the same statements as `SqlIdempotencyScripts.postgres.createTable`), and the test creates it. Earlier versions of this example created `idempotency_records` with other columns; the store does not use that table, so drop it once its records no longer matter. The store reads time from the database, so the suite uses short leases and waits in real time (a few seconds in total).
 
-How to use the store with a business transaction, in webhooks and in `observe` mode: [Money and credits: a transactional SQL store](/guides/idempotency#money-and-credits-a-transactional-sql-store) and [Webhooks](/guides/idempotency#webhooks).
+How to use the store with a business transaction, in webhooks and in `observe` mode: [SQL](/guides/idempotency#sql), [Money and credits: a transactional SQL store](/guides/idempotency#money-and-credits-a-transactional-sql-store) and [Webhooks](/guides/idempotency#webhooks).
 
 ## Database time
 
@@ -20,7 +20,7 @@ Every lease and retention comparison uses the database clock, `(extract(epoch fr
 
 ## Transactions
 
-`new PostgresIdempotencyStore(client)` with the transaction's client makes the idempotency record commit or roll back with the business work. With a pool, each statement autocommits.
+`new SqlIdempotencyStore(client)` with the transaction's client makes the idempotency record commit or roll back with the business work. With a pool, each statement autocommits.
 
 On a transaction's client the store's queries run one at a time, so a heartbeat `extend` can wait behind a slow business query. For long handlers, give the store a separate pool or client.
 
