@@ -12,7 +12,7 @@
     },
     {
       "name": "tsentials-maybe",
-      "description": "Use when a value may be absent and absence is not an error. Covers Maybe<T> (hasValue discriminant, a Some never holds null/undefined), creation with from/some/none/fromTry/fromTryAsync, map/bind/filter/mapIf chaining, match and getOrDefault/getOrElse/getOrThrow extraction, or/orElse fallbacks, equality, sequence/traverse/partition, toResult, the fluent MaybeAsync chain with AbortSignal, and the collection helpers tryFirst/tryLast/tryFind/choose/asMaybe.",
+      "description": "Use when a value may be absent and absence is not an error. Covers Maybe<T> (hasValue discriminant, a Some never holds null/undefined), creation with from/some/none/fromTry/fromTryAsync, map/bind/filter chaining, match and getOrDefault/getOrElse/getOrThrow extraction, or/orElse fallbacks, equality, sequence/traverse/partition, toResult, the Maybe.*Async functions, the collection helpers tryFirst/tryLast/tryFind/choose/asMaybe, and the deprecated functions with their replacements.",
       "files": ["SKILL.md"]
     },
     {

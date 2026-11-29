@@ -209,8 +209,8 @@ import { maybeToResult, Result, resultToMaybe } from 'tsentials/result';
 
 const found = maybeToResult(Maybe.from<string>(null), Err.notFound('User.NotFound', 'User not found'));
 console.log(Result.firstError(found).code); // User.NotFound
-console.log(Maybe.format(resultToMaybe(Result.success(42)))); // Some(42)
-console.log(Maybe.format(resultToMaybe(Result.ok()))); // None
+console.log(Maybe.getOrUndefined(resultToMaybe(Result.success(42)))); // 42
+console.log(Maybe.isNone(resultToMaybe(Result.ok()))); // true
 
 const revived = Result.fromJSON<number>(JSON.parse('{"ok":true,"value":3}'));
 console.log(Result.equals(revived, Result.success(3))); // true

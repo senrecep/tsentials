@@ -66,7 +66,7 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. The package is ESM onl
 | Import | Contents |
 |--------|----------|
 | `tsentials/result` | `Result<T>`, `ResultAsync<T>`, `ResultChain<T>`, `fromAsync`, `maybeToResult`, `resultToMaybe`, abort helpers |
-| `tsentials/maybe` | `Maybe<T>`, `MaybeAsync<T>`, `tryFirst`, `tryLast`, `tryFind`, `choose`, `asMaybe` |
+| `tsentials/maybe` | `Maybe<T>`, `MaybeAsync<T>` (deprecated), `tryFirst`, `tryLast`, `tryFind`, `choose`, `asMaybe` |
 | `tsentials/errors` | `AppError`, `ErrorType`, `Err`, `ErrorMetadata`, `DomainError` |
 | `tsentials/rules` | `Rule<T>`, `RuleEngine` |
 | `tsentials/entity` | `createEntityBase`, `createEntityBaseWithId`, `createSoftDeletable`, `DomainEvent` |
@@ -365,7 +365,7 @@ import { Maybe } from 'tsentials/maybe';
 type User = { name: string; nickname?: string | null };
 const user: User = { name: 'Alice', nickname: '  ali  ' };
 
-console.log(Maybe.format(Maybe.some(42))); // Some(42)
+console.log(Maybe.getOrUndefined(Maybe.some(42))); // 42
 console.log(Maybe.isNone(Maybe.some(null))); // true
 console.log(Maybe.isNone(Maybe.from(undefined))); // true
 console.log(Maybe.isNone(Maybe.fromTry(() => JSON.parse('{bad')))); // true
@@ -380,37 +380,64 @@ const display = Maybe.getOrElse(
 console.log(display); // ali
 
 // map returns None when the mapper returns null/undefined.
-console.log(Maybe.format(Maybe.map(Maybe.some<User>({ name: 'Bob' }), (u) => u.nickname))); // None
+console.log(Maybe.isNone(Maybe.map(Maybe.some<User>({ name: 'Bob' }), (u) => u.nickname))); // true
 
 const m = Maybe.some(5);
 console.log(Maybe.getOrUndefined(m)); // 5
 console.log(Maybe.deconstruct(Maybe.none<number>())); // [ false, undefined ]
 console.log(Maybe.match(m, (n) => `got ${n}`, () => 'nothing')); // got 5
 
-// Conditional steps
-console.log(Maybe.format(Maybe.mapIf(m, (n) => n > 3, (n) => n * 2))); // Some(10)
-console.log(Maybe.format(Maybe.bindIf(m, false, (n) => Maybe.some(n * 2)))); // Some(5)
+// Conditional step: put the condition inside map
+console.log(Maybe.getOrUndefined(Maybe.map(m, (n) => (n > 3 ? n * 2 : n)))); // 10
 
 // Fallbacks
-console.log(Maybe.format(Maybe.or(Maybe.none<number>(), Maybe.some(99)))); // Some(99)
-console.log(Maybe.format(Maybe.orElse(Maybe.none<number>(), () => Maybe.some(7)))); // Some(7)
-Maybe.tapNone(Maybe.none<number>(), () => console.log('missing')); // missing
+console.log(Maybe.getOrUndefined(Maybe.or(Maybe.none<number>(), Maybe.some(99)))); // 99
+console.log(Maybe.getOrUndefined(Maybe.orElse(Maybe.none<number>(), () => Maybe.some(7)))); // 7
 
 try {
   Maybe.getOrThrow(Maybe.none<number>(), 'Missing!');
 } catch (e) {
   console.log((e as Error).message); // Missing!
 }
+
+// getOrThrow also takes an error factory
+try {
+  Maybe.getOrThrow(Maybe.none<number>(), () => new RangeError('No number'));
+} catch (e) {
+  console.log((e as Error).name); // RangeError
+}
 ```
 
-Use `Maybe.format`, not `toString`, to print a value.
+### Maybe or T | undefined?
+
+Use `T | undefined` with `?.` and `??` for a local optional value that you read once. Use `Maybe<T>` when you chain steps (`map`, `bind`, `filter`), turn absence into an error with `Maybe.toResult`, or work with lists of optional values (`choose`, `tryFirst`). `Maybe.from(value)` and `Maybe.getOrUndefined(m)` convert between the two.
+
+### Deprecated Maybe functions
+
+These still work and are removed in 5.0:
+
+| Deprecated | Use instead |
+|------------|-------------|
+| `Maybe.switch(m, onSome, onNone)` | `Maybe.match(m, onSome, onNone)` |
+| `Maybe.tryGet(m)` | `Maybe.deconstruct(m)` |
+| `Maybe.getOrThrowFactory(m, () => err)` | `Maybe.getOrThrow(m, () => err)` |
+| `Maybe.fromNullable(maybeOrNull)` | `maybeOrNull ?? Maybe.none()` |
+| `Maybe.mapIf(m, cond, fn)` | `Maybe.map(m, (v) => (pred(v) ? fn(v) : v))`, or `cond ? Maybe.map(m, fn) : m` for a boolean |
+| `Maybe.bindIf(m, cond, fn)` | `Maybe.bind(m, (v) => (pred(v) ? fn(v) : Maybe.some(v)))`, or `cond ? Maybe.bind(m, fn) : m` for a boolean |
+| `Maybe.tapNone(m, fn)` | `if (Maybe.isNone(m)) fn()` |
+| `Maybe.format(m)` | `Maybe.match(m, onSome, onNone)` or `Maybe.getOrUndefined(m)` |
+| `Maybe.equalsValue(m, value, eq?)` | `Maybe.equals(m, Maybe.from(value), eq)` |
+| `Maybe.flatten(mm)` | `Maybe.bind(mm, (inner) => inner)` |
+| `MaybeAsync` | `Maybe.fromTryAsync` and the `Maybe.*Async` functions |
+
+The `Maybe.*Async` functions take no `signal`. Pass your signal into your own callbacks, or call `signal.throwIfAborted()` between steps.
 
 ### Async Maybe
 
-`Maybe.mapAsync`, `bindAsync`, `filterAsync`, `tapAsync`, `matchAsync` and `orAsync` take async callbacks. `MaybeAsync` is the fluent form: every step returns a `MaybeAsync`, callbacks can be sync or async, each step takes an optional `{ signal }`, and you await once.
+`Maybe.mapAsync`, `bindAsync`, `filterAsync`, `tapAsync`, `matchAsync` and `orAsync` take async callbacks. Await each step.
 
 ```ts
-import { Maybe, MaybeAsync } from 'tsentials/maybe';
+import { Maybe } from 'tsentials/maybe';
 import { Err } from 'tsentials/errors';
 
 type User = { id: number; name: string; isActive: boolean };
@@ -418,17 +445,15 @@ const users = new Map<number, User>([[1, { id: 1, name: 'Alice', isActive: true 
 const find = async (id: number): Promise<Maybe<User>> => Maybe.from(users.get(id));
 
 const upper = await Maybe.mapAsync(Maybe.some('alice'), async (s) => s.toUpperCase());
-console.log(Maybe.format(upper)); // Some(ALICE)
+console.log(Maybe.getOrUndefined(upper)); // ALICE
 const user = await Maybe.bindAsync(Maybe.some(1), find);
 console.log(Maybe.isSome(user)); // true
 
-const name = await MaybeAsync.from(find(1))
-  .filter((u) => u.isActive)
-  .map(async (u) => u.name)
-  .getOrElse(() => 'anonymous');
-console.log(name); // Alice
+const active = Maybe.filter(await find(1), (u) => u.isActive);
+const name = await Maybe.mapAsync(active, async (u) => u.name);
+console.log(Maybe.getOrElse(name, () => 'anonymous')); // Alice
 
-const r = await MaybeAsync.from(find(2)).toResult(Err.notFound('User.NotFound', 'No user'));
+const r = Maybe.toResult(await find(2), Err.notFound('User.NotFound', 'No user'));
 console.log(r.ok ? r.value : r.errors[0]?.code); // User.NotFound
 
 // A throw becomes None, but an abort error is rethrown.
@@ -453,15 +478,15 @@ const users: User[] = [
 console.log(Maybe.getOrUndefined(tryFirst(users, (u) => u.isAdmin))?.id); // 2
 console.log(Maybe.getOrUndefined(tryLast(users, (u) => u.isAdmin))?.id); // 3
 console.log(Maybe.isNone(tryFind(users, (u) => u.id === 9))); // true
-console.log(Maybe.format(tryFind(new Map([['theme', 'dark']]), 'theme'))); // Some(dark)
-console.log(Maybe.format(tryFind({ theme: 'dark' }, 'theme'))); // Some(dark)
+console.log(Maybe.getOrUndefined(tryFind(new Map([['theme', 'dark']]), 'theme'))); // dark
+console.log(Maybe.getOrUndefined(tryFind({ theme: 'dark' }, 'theme'))); // dark
 
 console.log(choose([Maybe.some(1), Maybe.none<number>(), Maybe.some(3)])); // [ 1, 3 ]
 console.log(choose(users, (u) => Maybe.from(u.email))); // [ 'a@x.io', 'c@x.io' ]
 
 // A found null/undefined element is None.
 console.log(Maybe.isNone(tryFirst([null, 1]))); // true
-console.log(Maybe.format(asMaybe('x'))); // Some(x)
+console.log(Maybe.getOrUndefined(asMaybe('x'))); // x
 ```
 
 `tryFind(record, key)` reads own keys only.
@@ -482,9 +507,9 @@ console.log(maybeToResult(Maybe.some('Alice'), missing)); // { ok: true, value: 
 console.log(maybeToResult(Maybe.none<string>(), missing).ok); // false
 
 // Result → Maybe: errors are dropped
-console.log(Maybe.format(resultToMaybe(Result.success(42)))); // Some(42)
-console.log(Maybe.format(resultToMaybe(Result.failure(missing)))); // None
-console.log(Maybe.format(resultToMaybe(Result.ok()))); // None
+console.log(Maybe.getOrUndefined(resultToMaybe(Result.success(42)))); // 42
+console.log(Maybe.isNone(resultToMaybe(Result.failure(missing)))); // true
+console.log(Maybe.isNone(resultToMaybe(Result.ok()))); // true
 ```
 
 `resultToMaybe(Result.ok())` is `None`, because `undefined` is never a `Some` value.
@@ -1016,7 +1041,7 @@ console.log(nextDayOfWeek(new Date('2024-06-15T10:00:00Z'), DayOfWeek.Monday).to
 console.log(getAge(new Date('2000-06-15'), new Date('2024-06-14'))); // 23
 console.log(toDateOnly(new Date('2024-06-15T10:30:00Z')).toISOString()); // 2024-06-15T00:00:00.000Z
 console.log(toTimeOnly(new Date('2024-06-15T10:30:15.250Z'))); // { hour: 10, minute: 30, second: 15, millisecond: 250 }
-console.log(Maybe.format(Maybe.map(msToDate(1609459200000), (d) => d.toISOString()))); // Some(2021-01-01T00:00:00.000Z)
+console.log(Maybe.getOrUndefined(Maybe.map(msToDate(1609459200000), (d) => d.toISOString()))); // 2021-01-01T00:00:00.000Z
 console.log(Maybe.isNone(msToDate(null))); // true
 ```
 
