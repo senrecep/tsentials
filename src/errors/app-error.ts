@@ -89,8 +89,7 @@ export const isJsonRecord = (value: unknown): value is Record<string, unknown> =
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
- * @internal Reads a key ignoring case: CSharpEssentials writes PascalCase with the default
- * System.Text.Json options and camelCase with its web options.
+ * @internal Reads a key ignoring case: a serializer may write PascalCase or camelCase keys.
  */
 export const readJsonKey = (record: Record<string, unknown>, key: string): unknown => {
   if (Object.hasOwn(record, key)) return record[key];
@@ -130,7 +129,7 @@ export const resolveErrorType = (
       ? errorTypes.find((t) => t.toLowerCase() === type.toLowerCase())
       : undefined;
   if (byName !== undefined) return byName;
-  // A numeric `type` (C# enum without a string converter) or the `numericType` field.
+  // A numeric `type` (an enum serialized as its ordinal) or the `numericType` field.
   const ordinal = Number.isInteger(type) ? type : numericType;
   const byOrdinal = errorTypes.find((t) => numericTypes[t] === ordinal);
   if (byOrdinal !== undefined) return byOrdinal;
@@ -339,7 +338,7 @@ export const Err = {
 
   /**
    * Validates a parsed JSON value and revives it as a frozen AppError. Accepts the
-   * {@link AppErrorJson} shape and the CSharpEssentials `Error` shape: keys in any case,
+   * {@link AppErrorJson} shape and the PascalCase variant: keys in any case,
    * `type` as a name (any case) or ordinal, falling back to `numericType`; a string or integer
    * that names no ErrorType (written by a newer version) reads as `Unknown`, and `metadata`
    * as a plain object, `null` or absent. A bad shape is a Validation failure with code

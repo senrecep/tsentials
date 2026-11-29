@@ -4,7 +4,7 @@
  */
 
 const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
-// 12 bits of rand_a plus the 6 bits beside the variant, the counter layout of the C# Guider version 7.
+// 12 bits of rand_a plus the 6 bits beside the variant.
 const MAX_SEQUENCE = 0x3ffff;
 const MAX_MS = 2 ** 48 - 1;
 

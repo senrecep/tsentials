@@ -33,7 +33,7 @@ import {
 /** Options of {@link RuleChain.equal} and {@link RuleChain.notEqual}. */
 export interface EqualOptions {
   /**
-   * Compare strings ignoring case, as C# `StringComparison.OrdinalIgnoreCase`. Both sides are
+   * Compare strings ignoring case (ordinal, culture independent). Both sides are
    * folded with `toUpperCase()` (locale independent). Non-string values are not affected.
    */
   readonly ignoreCase?: boolean;

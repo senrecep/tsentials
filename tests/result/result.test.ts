@@ -1428,7 +1428,7 @@ describe('Result.fromJSON', () => {
     expect(!failed.ok && Object.isFrozen(failed.errors[0])).toBe(true);
   });
 
-  it('accepts the CSharpEssentials Result<T> shapes (PascalCase and camelCase)', () => {
+  it('accepts the isSuccess/isFailure Result<T> shapes (PascalCase and camelCase)', () => {
     expect(Result.fromJSON({ IsFailure: false, IsSuccess: true, Value: 42, errors: [] })).toEqual(
       Result.success(42),
     );
@@ -1444,13 +1444,13 @@ describe('Result.fromJSON', () => {
     ).toEqual(Result.failure(err));
   });
 
-  it('accepts the CSharpEssentials non-generic Result shape', () => {
+  it('accepts the isSuccess/isFailure void Result shape', () => {
     expect(Result.fromJSON({ IsFailure: false, IsSuccess: true, errors: [] })).toEqual(Result.ok());
     expect(Result.fromJSON({ IsFailure: false, errors: [] })).toEqual(Result.ok());
     expect(Result.fromJSON({ ok: true, errors: null })).toEqual(Result.ok());
   });
 
-  it('rejects a failure without errors, like the C# deserializer', () => {
+  it('rejects a failure without errors', () => {
     for (const json of [
       { IsFailure: true },
       { IsFailure: true, errors: null },

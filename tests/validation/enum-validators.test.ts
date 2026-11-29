@@ -289,7 +289,7 @@ describe('enum validators', () => {
     });
   });
 
-  it('truncates an echoed value to 64 characters plus an ellipsis, like the C# enum errors', () => {
+  it('truncates an echoed value to 64 characters plus an ellipsis', () => {
     const long = 'x'.repeat(100);
     const shown = `${'x'.repeat(64)}…`;
     expect(

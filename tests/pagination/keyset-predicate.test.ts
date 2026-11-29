@@ -70,7 +70,7 @@ describe('keysetPredicate', () => {
     }
   });
 
-  it('builds the C# shape: inclusive seek on the first key, then OR of ANDs', () => {
+  it('builds an inclusive seek on the first key, then an OR of ANDs', () => {
     const at = new Date(START);
     expect(keysetPredicate(mixed, [at, 'b', 7])).toEqual({
       seek: { path: 'createdAt', operator: '<=', value: at },

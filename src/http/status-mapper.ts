@@ -107,7 +107,7 @@ const problemDescription = (body: unknown): string | undefined => {
  * Entries without a type are `Validation`: an untyped `errors` extension carries only
  * validation errors (field / model-state errors).
  *
- * An `errorCodes` extension (string array, as CSharpEssentials.AspNetCore writes it) gives the
+ * An `errorCodes` extension (string array) gives the
  * codes of every error and their order. A code with entries in `errors` yields those entries;
  * a code without one yields an error with that code, the type of the status
  * ({@link httpStatusToErrorType}) and the description `detail`, then `title`. Entries of `errors`

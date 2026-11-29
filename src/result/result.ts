@@ -75,7 +75,7 @@ export const Result = {
 
   /**
    * Validates a parsed JSON value and revives it as a Result. Accepts the tsentials shape
-   * (`{ ok: true, value }` or `{ ok: false, errors }`) and the CSharpEssentials shape
+   * (`{ ok: true, value }` or `{ ok: false, errors }`) and the alternative shape
    * (`isSuccess` and/or `isFailure`, `value`, `errors`, keys in any case). Each error goes
    * through {@link Err.fromJSON}. A success may carry an empty `errors` array; a failure needs
    * at least one error. The success `value` is not validated.
@@ -203,7 +203,7 @@ export const Result = {
   },
 
   /**
-   * Validates the success value with a Result-returning validator (C# `ThenEnsure`).
+   * Validates the success value with a Result-returning validator.
    * On success of the validator the original result is returned unchanged (its value is
    * kept); on failure its errors are returned. Use {@link Result.then} to replace the value.
    *
@@ -394,7 +394,6 @@ export const Result = {
   /**
    * Collects multiple Results: succeeds only if ALL succeed.
    * Collects ALL errors on failure (does not short-circuit), also for void results.
-   * C# non-generic `Result.And` stops at the first failure instead.
    */
   and<T>(results: ReadonlyArray<Result<T>>): Result<T[]> {
     const errors: AppError[] = [];
@@ -436,7 +435,7 @@ export const Result = {
   },
 
   /**
-   * Like {@link Result.unwrap}, but on failure throws with your message (C# `GetValueOrThrow`).
+   * Like {@link Result.unwrap}, but on failure throws with your message.
    * A string becomes the message of the thrown ResultUnwrapError, which still carries the
    * errors; an Error instance is thrown as-is.
    *

@@ -1,6 +1,6 @@
 type Network = readonly [bytes: readonly number[], prefix: number];
 
-// The ranges of the CSharpEssentials DefaultOutboundAddressPolicy.
+// Address ranges an outbound request must not reach.
 const BLOCKED_IPV4 = [
   '0.0.0.0/8',
   '10.0.0.0/8',
@@ -46,7 +46,7 @@ const SIX_TO_FOUR = network('2002::/16');
 
 /**
  * Returns `true` when `address` is an IP literal that an outbound request must not reach, using
- * the ranges of the CSharpEssentials SSRF guard: unspecified, loopback, private (RFC 1918),
+ * these SSRF-guard ranges: unspecified, loopback, private (RFC 1918),
  * CGNAT, link-local (including the 169.254.169.254 metadata endpoint), unique local,
  * multicast, broadcast, reserved, and the documentation and benchmark ranges. An IPv4 address
  * embedded in IPv6 (IPv4-mapped, IPv4-compatible, SIIT, NAT64 `64:ff9b::/96`, 6to4) is checked

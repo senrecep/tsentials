@@ -71,7 +71,7 @@ export function hasOnlyDefinedBits(enumObject: EnumLike, value: string | number)
   return (BigInt(value) & ~info.mask) === 0n;
 }
 
-/** Same limit as the C# enum errors and `EnumDefinition.createError`. */
+/** Same limit as `EnumDefinition.createError`. */
 const MAX_ERROR_VALUE_LENGTH = 64;
 
 function enumMessage(valueText: string, enumName: string, allowed: readonly string[]): string {

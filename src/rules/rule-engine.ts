@@ -341,7 +341,7 @@ export const RuleEngine = {
   },
 
   /**
-   * Typed conditional rule, as CSharpEssentials `RuleEngine.If` with typed rules: evaluates
+   * Typed conditional rule: evaluates
    * `condition`, then `onTrue` when it succeeds or `onFalse` when it fails, and returns that
    * branch's result. Without `onFalse`, a failing condition's own result is returned.
    *

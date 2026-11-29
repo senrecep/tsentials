@@ -234,7 +234,7 @@ describe('idempotentRetryClassifier', () => {
   });
 
   it.each(['GET', 'HEAD', 'PUT', 'DELETE', 'OPTIONS', 'get'])(
-    'retries a safe %s without a key like the C# table',
+    'retries a safe %s without a key',
     (method) => {
       const classify = idempotentRetryClassifier(method, false);
       for (const s of [408, 429, 500, 502, 503, 504]) expect(classify(status(s))).toBe(true);

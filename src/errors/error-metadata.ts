@@ -56,7 +56,7 @@ export const ErrorMetadata = {
   },
 
   /**
-   * Captures the current call stack under the `stackTrace` key (C# `CreateWithStackTrace`).
+   * Captures the current call stack under the `stackTrace` key.
    * Merge it into other metadata with {@link ErrorMetadata.combine}.
    */
   withStackTrace(): ErrorMetadata {

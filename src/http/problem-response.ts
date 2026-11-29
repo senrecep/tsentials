@@ -24,7 +24,7 @@ export interface ProblemResponseOptions extends ProblemDetailsOptions {
   readonly headers?: Readonly<Record<string, string>> | undefined;
 }
 
-/** A problem body (RFC 9457) as CSharpEssentials.AspNetCore writes it. */
+/** A problem body (RFC 9457) with `errorCodes` and `errors` extensions. */
 export interface ProblemDetails {
   readonly type?: string;
   readonly title?: string;
@@ -48,7 +48,7 @@ const titles: Readonly<Record<ErrorType, string>> = {
   [ErrorType.Unknown]: 'Unknown Error',
 };
 
-// ASP.NET Core ReasonPhrases for 4xx and 5xx; shortcut: 1xx to 3xx overrides get no title, add them if a caller needs one.
+// Standard reason phrases for 4xx and 5xx; shortcut: 1xx to 3xx overrides get no title, add them if a caller needs one.
 const reasonPhrases: Readonly<Record<number, string>> = {
   400: 'Bad Request',
   401: 'Unauthorized',
@@ -94,7 +94,7 @@ const reasonPhrases: Readonly<Record<number, string>> = {
 };
 
 /**
- * The RFC 9110 section link of a client or server error status, as ASP.NET Core writes it;
+ * The RFC 9110 section link of a client or server error status;
  * `undefined` for a status without a section (418 included).
  */
 export function rfc9110TypeUri(status: number): string | undefined {
@@ -109,7 +109,7 @@ export function rfc9110TypeUri(status: number): string | undefined {
 }
 
 /**
- * Builds a problem body (RFC 9457) from errors, as CSharpEssentials.AspNetCore does. The primary
+ * Builds a problem body (RFC 9457) from errors. The primary
  * error is the one with the highest status ({@link errorTypeToHttpStatus}; the first wins a tie):
  * it gives `status`, `title` and `detail`. `errorCodes` lists every code once, in order, and
  * `errors` lists the `Validation` errors as `{ code, description }`. The body reads back with
