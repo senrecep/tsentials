@@ -22,28 +22,6 @@ export interface NormalizedPaginationRequest {
   readonly search?: string | undefined;
 }
 
-/**
- * A cursor / limit request.
- *
- * @deprecated Use keyset paging (`KeysetPaginationRequest` with `planKeysetPage` or `keysetPaginate`), which validates the cursor. Removed in 5.0.
- */
-export interface CursorPaginationRequest<TCursor> {
-  readonly cursor?: TCursor | undefined;
-  readonly limit?: number | undefined;
-  readonly search?: string | undefined;
-}
-
-/**
- * A cursor request after {@link normalizeCursorRequest}.
- *
- * @deprecated Use keyset paging (`KeysetPaginationRequest` with `planKeysetPage` or `keysetPaginate`), which validates the cursor. Removed in 5.0.
- */
-export interface NormalizedCursorPaginationRequest<TCursor> {
-  readonly cursor?: TCursor | undefined;
-  readonly limit: number;
-  readonly search?: string | undefined;
-}
-
 /** One page of an offset query. */
 export interface PaginationResponse<T> {
   readonly items: readonly T[];
@@ -98,27 +76,6 @@ export function normalizePaginationRequest(
 export function skipCount(request: PaginationRequest): number {
   const skip = (toInt(request.pageNumber) - 1) * toInt(request.pageSize);
   return Math.min(Math.max(skip, 0), INT32_MAX);
-}
-
-/**
- * Returns a normalized copy of a cursor request: `search` is
- * trimmed and `limit` is at least 1 (default 10), and at most `maxLimit` when given.
- *
- * @throws RangeError when `maxLimit` is given and less than 1.
- *
- * @deprecated Use keyset paging (`KeysetPaginationRequest` with `planKeysetPage` or `keysetPaginate`), which validates the cursor. Removed in 5.0.
- */
-export function normalizeCursorRequest<TCursor>(
-  request: CursorPaginationRequest<TCursor>,
-  maxLimit?: number,
-): NormalizedCursorPaginationRequest<TCursor> {
-  if (maxLimit !== undefined) assertMax(maxLimit, 'maxLimit');
-  const limit = Math.max(toInt(request.limit ?? PAGINATION_DEFAULTS.limit), 1);
-  return {
-    cursor: request.cursor,
-    limit: maxLimit === undefined ? limit : Math.min(limit, Math.trunc(maxLimit)),
-    search: request.search?.trim(),
-  };
 }
 
 /**

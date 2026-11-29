@@ -1,9 +1,6 @@
 import {
-  // maybe
-  asMaybe,
   type Cloneable,
   chain,
-  choose,
   // clone
   cloneArray,
   createFakeDateTimeProvider,
@@ -15,7 +12,6 @@ import {
   fetchResult,
   httpStatusToError,
   Maybe,
-  MaybeAsync,
   // result
   maybeToResult,
   RequestBuilder,
@@ -25,9 +21,6 @@ import {
   RuleEngine,
   resultToMaybe,
   SystemDateTimeProvider,
-  tryFind,
-  tryFirst,
-  tryLast,
 } from '~/index';
 
 describe('index exports', () => {
@@ -47,17 +40,6 @@ describe('index exports', () => {
     expect(typeof fetchResult.get).toBe('function');
     expect(typeof RequestBuilder).toBe('function');
     expect(typeof httpStatusToError).toBe('function');
-  });
-
-  it('exports Maybe utilities', () => {
-    expect(typeof Maybe.some).toBe('function');
-    expect(typeof Maybe.none).toBe('function');
-    expect(typeof MaybeAsync.from).toBe('function');
-    expect(typeof asMaybe).toBe('function');
-    expect(typeof choose).toBe('function');
-    expect(typeof tryFind).toBe('function');
-    expect(typeof tryFirst).toBe('function');
-    expect(typeof tryLast).toBe('function');
   });
 
   it('exports Result utilities', () => {
@@ -174,15 +156,5 @@ describe('index runtime integration', () => {
     expect(meta.get('key')).toBe('value');
     const record = ErrorMetadata.toRecord(meta);
     expect(record).toEqual({ key: 'value' });
-  });
-});
-
-describe('root string converters', () => {
-  it('are the same functions as tsentials/string', async () => {
-    const root = await import('../src/index.js');
-    const str = await import('../src/string/index.js');
-    for (const name of Object.keys(str) as (keyof typeof str)[]) {
-      expect(root[name]).toBe(str[name]);
-    }
   });
 });

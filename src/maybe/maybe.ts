@@ -16,7 +16,7 @@ import { Result, type VoidResult } from '../result/result.js';
  * Uses a discriminated union for zero-cost type narrowing.
  *
  * A Some never holds `null` or `undefined`: every factory and transformation that would
- * produce one (`some`, `map`, `mapIf`, `bind`, ...) yields None instead, so `value` is typed
+ * produce one (`some`, `map`, `bind`, ...) yields None instead, so `value` is typed
  * `NonNullable<T>`.
  */
 export type Maybe<T> =
@@ -195,75 +195,11 @@ export const Maybe = {
   },
 
   /**
-   * Atomically extracts the value from a Maybe.
-   * Returns a tuple with hasValue flag and optional value.
-   *
-   * @example
-   * const [hasValue, value] = Maybe.tryGet(maybe);
-   * if (hasValue) console.log(value);
-   *
-   * @deprecated Use {@link Maybe.deconstruct}, which is identical. Removed in 5.0.
-   */
-  tryGet<T>(maybe: Maybe<T>): [hasValue: true, value: T] | [hasValue: false, value: undefined] {
-    return maybe.hasValue ? [true, maybe.value] : [false, undefined];
-  },
-
-  /**
-   * Void-only pattern match, runs side effects without returning a value.
-   * Complement of `match` for cases where you only need side effects.
-   *
-   * @example
-   * Maybe.switch(maybe,
-   *   user => console.log(`Found ${user.name}`),
-   *   () => console.log('User not found'),
-   * );
-   *
-   * @deprecated Use {@link Maybe.match} with callbacks that return nothing. Removed in 5.0.
-   */
-  switch<T>(maybe: Maybe<T>, onSome: (value: T) => void, onNone: () => void): void {
-    if (maybe.hasValue) onSome(maybe.value);
-    else onNone();
-  },
-
-  /**
-   * Flattens a nested Maybe<Maybe<T>> into Maybe<T>.
-   * If the outer Maybe is None, returns None.
-   * If the outer Maybe is Some, returns the inner Maybe.
-   *
-   * @deprecated Use `Maybe.bind(maybe, (inner) => inner)`. Removed in 5.0.
-   */
-  flatten<T>(maybe: Maybe<Maybe<T>> | null | undefined): Maybe<T> {
-    return maybe?.hasValue ? maybe.value : Maybe.none<T>();
-  },
-
-  /**
-   * Turns a nullable Maybe into a Maybe: null/undefined becomes None
-   * (e.g. an optional `Maybe<T>` property).
-   *
-   * @example
-   * Maybe.fromNullable(dto.points) // dto.points?: Maybe<number>
-   *
-   * @deprecated Use `maybe ?? Maybe.none()`. Removed in 5.0.
-   */
-  fromNullable<T>(maybe: Maybe<T> | null | undefined): Maybe<T> {
-    return maybe ?? Maybe.none<T>();
-  },
-
-  /**
    * Converts a Maybe into an array.
    * Some → [value], None → []
    */
   toArray<T>(maybe: Maybe<T>): T[] {
     return maybe.hasValue ? [maybe.value] : [];
-  },
-
-  /**
-   * Returns the value or throws the error built by `factory`.
-   *
-   * @deprecated Use `Maybe.getOrThrow(maybe, () => error)`, which takes the same factory. Removed in 5.0.
-   */
-  getOrThrowFactory<T>(maybe: Maybe<T>, factory: () => Error): T {
-    return Maybe.getOrThrow(maybe, factory);
   },
 
   // ─── ASYNC PIPELINE ──────────────────────────────────────────────────────────
@@ -292,7 +228,6 @@ export const Maybe = {
   },
 
   /**
-   * Async version of Maybe.tapNone.
    * Runs an async side effect when the Maybe is None, without altering it.
    */
   async tapNoneAsync<T>(maybe: Maybe<T>, fn: () => Promise<void>): Promise<Maybe<T>> {
@@ -348,50 +283,7 @@ export const Maybe = {
     return maybe.hasValue ? maybe : fn();
   },
 
-  /**
-   * Executes a side-effect function when the Maybe is None.
-   * Complement of `tap` which runs on Some.
-   *
-   * @deprecated Use `if (Maybe.isNone(maybe)) fn()` or {@link Maybe.match}. Removed in 5.0.
-   */
-  tapNone<T>(maybe: Maybe<T>, fn: () => void): Maybe<T> {
-    if (!maybe.hasValue) fn();
-    return maybe;
-  },
-
-  /**
-   * Transforms the value only if the condition is true; otherwise passes the Maybe through unchanged.
-   * Condition can be a boolean or a predicate over the value. A `null`/`undefined` result is None.
-   *
-   * @deprecated Use `Maybe.map(maybe, (v) => (pred(v) ? fn(v) : v))`, or `cond ? Maybe.map(maybe, fn) : maybe` for a boolean. Removed in 5.0.
-   */
-  mapIf<T>(
-    maybe: Maybe<T>,
-    condition: boolean | ((value: T) => boolean),
-    fn: (value: T) => T,
-  ): Maybe<T> {
-    if (!maybe.hasValue) return maybe;
-    const cond = typeof condition === 'function' ? condition(maybe.value) : condition;
-    return cond ? Maybe.some(fn(maybe.value)) : maybe;
-  },
-
-  /**
-   * Binds (flatMaps) only if the condition is true; otherwise passes the Maybe through unchanged.
-   * Condition can be a boolean or a predicate over the value.
-   *
-   * @deprecated Use `Maybe.bind(maybe, (v) => (pred(v) ? fn(v) : Maybe.some(v)))`, or `cond ? Maybe.bind(maybe, fn) : maybe` for a boolean. Removed in 5.0.
-   */
-  bindIf<T>(
-    maybe: Maybe<T>,
-    condition: boolean | ((value: T) => boolean),
-    fn: (value: T) => Maybe<T>,
-  ): Maybe<T> {
-    if (!maybe.hasValue) return maybe;
-    const cond = typeof condition === 'function' ? condition(maybe.value) : condition;
-    return cond ? normalize(fn(maybe.value)) : maybe;
-  },
-
-  // ─── EQUALITY / FORMATTING ───────────────────────────────────────────────────
+  // ─── EQUALITY ───────────────────────────────────────────────────
 
   /**
    * Compares two Maybes: None equals None, Some(a) equals Some(b) when `eq.equals(a, b)`
@@ -404,37 +296,6 @@ export const Maybe = {
   equals<T>(first: Maybe<T>, second: Maybe<T>, eq?: Eq<T>): boolean {
     if (!first.hasValue || !second.hasValue) return first.hasValue === second.hasValue;
     return eq ? eq.equals(first.value, second.value) : first.value === second.value;
-  },
-
-  /**
-   * Strict comparison of a Maybe with a plain value:
-   * a null/undefined value equals None only; a non-null value never equals None,
-   * and equals Some(x) when `eq.equals(x, value)` (default: strict `===`).
-   *
-   * @example
-   * Maybe.equalsValue(Maybe.none<number>(), 0)     // false
-   * Maybe.equalsValue(Maybe.none<number>(), null)  // true
-   *
-   * @deprecated Use `Maybe.equals(maybe, Maybe.from(value), eq)`, which gives the same answer. Removed in 5.0.
-   */
-  equalsValue<T>(maybe: Maybe<T>, value: T | null | undefined, eq?: Eq<T>): boolean {
-    if (value == null) return !maybe.hasValue;
-    if (!maybe.hasValue) return false;
-    return eq ? eq.equals(maybe.value, value) : maybe.value === value;
-  },
-
-  /**
-   * Formats a Maybe as `Some(value)` or `None`. The value is formatted with `String(value)`;
-   * a nested Maybe is formatted recursively (`Some(Some(1))`, `Some(None)`).
-   * Named `format` (like `EnumDefinition.format`) because an own `toString` on the namespace
-   * would replace `Object.prototype.toString` and break `String(Maybe)` / `${Maybe}`.
-   *
-   * @deprecated Use {@link Maybe.match} to build the text you need, or {@link Maybe.getOrUndefined} to print the value. Removed in 5.0.
-   */
-  format<T>(maybe: Maybe<T>): string {
-    if (!maybe.hasValue) return 'None';
-    const value: unknown = maybe.value;
-    return `Some(${isMaybe(value) ? Maybe.format(value) : String(value)})`;
   },
 
   // ─── RESULT BRIDGE ───────────────────────────────────────────────────────────
@@ -504,13 +365,6 @@ export const Maybe = {
 /** Turns a hand-built Some holding `null`/`undefined` into None. */
 function normalize<T>(maybe: Maybe<T>): Maybe<T> {
   return maybe.hasValue && maybe.value == null ? Maybe.none<T>() : maybe;
-}
-
-/** Structural check for a Maybe value (used to format nested Maybes). */
-function isMaybe(value: unknown): value is Maybe<unknown> {
-  if (typeof value !== 'object' || value === null) return false;
-  const hasValue = (value as { hasValue?: unknown }).hasValue;
-  return hasValue === false || (hasValue === true && 'value' in value);
 }
 
 function noValueError(): AppError {

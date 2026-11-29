@@ -11,7 +11,7 @@ This file is the guide for coding agents working in this repository. For depth o
 - Every TypeScript example in README.md, `docs/`, `examples/*/README.md` and the agent skills must type-check and run. `npm run check:docs` checks them against the built package. Use ```` ```ts no-run ```` for code that needs a network or a database (type-checked only) and ```` ```ts ignore ```` for fragments and signatures.
 - `docs7/` is generated. Never edit it by hand. Run `npm run docs7` after changing README.md, `docs/`, an example README or a skill.
 - Do not bump the version or edit CHANGELOG.md by hand. release-please does both.
-- Do not write new code, examples or docs with an API deprecated in 4.3 (see [Deprecated in 4.3](#deprecated-in-43-removed-in-50)). Use the replacement in its `@deprecated` tag or in `docs/MIGRATION-5.md`. When you deprecate or un-deprecate something, update that guide too.
+- Do not bring back an API removed in 5.0 (see [Removed in 5.0](#removed-in-50)). Use its replacement from that list or from `docs/MIGRATION-5.md`. When you deprecate something, add a `@deprecated` JSDoc tag that names the replacement, and add before and after code to the migration guide of the next major version.
 
 ## Commands
 
@@ -63,7 +63,7 @@ src/
   testing/      expectSuccess/Failure/Error, expectSome/None, expectProblem, expectValidationProblem   (subpath-only)
 ```
 
-**Subpath-only policy.** `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `outbox`, `outbox-sql`, `db` and `testing` are not re-exported from the root `tsentials` entry. From `http`, the root has only `fetchResult`, `responseToResult`, `RequestBuilder`, `HttpCodes` and the status mappers; the server helpers and the SSRF checks are in `tsentials/http` only. `groupErrorsByField` is in `tsentials/errors` only. `jsonResultSerializer` is in `tsentials/result` only (`tsentials/mediator` re-exports it). The deprecated time helpers are exported from `tsentials/time` only. Everything else is also available from `tsentials`. Keep this split when adding exports; `npm run size` enforces the budgets.
+**Subpath-only policy.** `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `outbox`, `outbox-sql`, `db` and `testing` are not re-exported from the root `tsentials` entry. From `http`, the root has only `fetchResult`, `responseToResult`, `RequestBuilder`, `HttpCodes` and the status mappers; the server helpers and the SSRF checks are in `tsentials/http` only. `groupErrorsByField` is in `tsentials/errors` only. `jsonResultSerializer` is in `tsentials/result` only (`tsentials/mediator` re-exports it). Everything else is also available from `tsentials`. Keep this split when adding exports; `npm run size` enforces the budgets.
 
 ## Naming rules
 
@@ -457,7 +457,7 @@ No test framework is imported; any runner reports the thrown `ResultAssertionErr
 
 | Module | Main API | Notes |
 |--------|----------|-------|
-| `time` | `DateTimeProvider` (`utcNow`, `utcNowDate`, `utcNowMs`), `SystemDateTimeProvider`, `createFakeDateTimeProvider(date)` (`advance`, `setTime`) | The UTC calendar helpers are deprecated; use date-fns or `Temporal`. |
+| `time` | `DateTimeProvider` (`utcNow`, `utcNowDate`, `utcNowMs`), `SystemDateTimeProvider`, `createFakeDateTimeProvider(date)` (`advance`, `setTime`) | No calendar helpers; use date-fns or `Temporal`. |
 | `uuid` | `uuidv7(at?)`, `monotonicUuidv7()`, `await uuidv5(ns, name)`, `createUuidv5(sha1)`, `UuidNamespaces`, `sqlServerUuid()`, `uuidToBase64Url(uuid, { byteOrder? })`, `uuidFromBase64Url(text, { byteOrder? })` | `at` is a `Date`, epoch ms, or a `DateTimeProvider`. `uuidv5` is async (Web Crypto SHA-1); `createUuidv5((d) => createHash('sha1').update(d).digest())` gives a sync version. Namespaces: `dns`, `url`, `oid`, `x500`. `sqlServerUuid()` gives version 8 ids that sort in SQL Server `uniqueidentifier` order, not string order. `byteOrder` is `'guid'` (default) or `'rfc'` (hex order); read with the order you wrote. `uuidToBase64Url` throws `TypeError` for anything but the hyphenated 36-character form. `uuidFromBase64Url` returns `Result<string>`; a bad string is the Validation failure `Uuid.InvalidBase64Url`. |
 | `clone` | `deepClone(v)`, `cloneArray(xs)`, `Cloneable<T>` | Own recursive code, never `structuredClone`. Keeps Error subclasses, clones URL/URLSearchParams, handles cycles; Blob/File/Promise/functions by reference; Symbol becomes `undefined`; a `__proto__` own key is dropped. |
 | `json` | `safeJsonParse`, `safeJsonStringify`, `parseAndValidate(raw, guard \| standardSchema)`, `isJson`, `isJsonObject`, `isJsonArray`, `isJsonPrimitive`, `defineDiscriminated<T>({ name, property?, variants })` | Codes `Json.SyntaxError`, `Json.ValidationError` (a number that parses to ±Infinity), `Json.StringifyFailed`, `Json.TypeValidationError`; Standard Schema issues are `<path>.Invalid`. `isJsonObject` accepts plain objects only. `defineDiscriminated` gives `{ name, property, wireNames, decode, parse, encode }`; the discriminator defaults to `'$type'`; each variant has `decode(fields) => Result`, plus optional `wire`, `aliases` and `encode`. It decodes to `{ type: K } & T[K]` per variant. Failures (Validation): `Json.NotAnObject`, `Json.MissingDiscriminator`, `Json.UnknownDiscriminator`. Matching is case-sensitive. A repeated wire name or alias, or no variants, throws `TypeError`. Pass `T` explicitly. |
@@ -468,9 +468,9 @@ No test framework is imported; any runner reports the thrown `ResultAssertionErr
 | `ord` | `Ord.number/string/boolean/date`, `Ord.contramap`, `Ord.struct`, `reverse` | `compare` returns -1, 0 or 1. Sort with `[...xs].sort(ord.compare)`. |
 | `tree` | `Tree.of`, `leaf`, `map`, `filter`, `find`, `findAll`, `fold`, `toArray`, `toArrayWithDepth`, `size`, `drawTree` | `Tree<T> = { value; forest }`. Pre-order traversal; safe on deep trees. |
 
-## Deprecated in 4.3 (removed in 5.0)
+## Removed in 5.0
 
-Do not use these in new code. They still work in 4.x. Each carries a `@deprecated` JSDoc tag with its replacement, and `docs/MIGRATION-5.md` shows before and after code for every one.
+These were deprecated in 4.3 and are gone in 5.0. Do not use them or add them back. `docs/MIGRATION-5.md` shows before and after code for every one.
 
 - **result** (also on `ResultChain` and `ResultAsync`): `tryGet` → `deconstruct`; `switch`, `switchFirst`, `switchLast` → `match`; `matchFirst`, `matchLast` → `match` with `firstError`/`lastError`; `compensateFirst(Async)` → `compensate(Async)` with `firstError`; `recoverFirst(Async)` → `recover(Async)`; `elseWith` → `unwrapOrElse`; `failIf(c, v, e)` → `successIf(!c, v, e)`; `failWhen` → `ensure` with the negated predicate; `tapIf`, `tapErrorIf` → `tap`/`tapError` with the condition inside.
 - **maybe**: `switch` → `match`; `tryGet` → `deconstruct`; `getOrThrowFactory` → `getOrThrow(m, () => err)`; `flatten` → `bind(mm, (m) => m)`; `fromNullable(m)` → `m ?? Maybe.none()`; `mapIf`/`bindIf` → `map`/`bind` with a ternary; `tapNone` → `if (Maybe.isNone(m))`; `format` → `match` or `getOrUndefined`; `equalsValue(m, v, eq)` → `equals(m, Maybe.from(v), eq)`; `MaybeAsync` → `Maybe.fromTryAsync` plus the `Maybe.*Async` functions. `tapNoneAsync` stays.
@@ -491,11 +491,11 @@ Do not use these in new code. They still work in 4.x. Each carries a `@deprecate
 - `strict`, `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess` are on. With `exactOptionalPropertyTypes`, optional properties are typed `?: T | undefined` when `undefined` may be passed.
 - ESM only (`"type": "module"`), `moduleResolution: "bundler"`, `.js` suffixes in relative imports.
 - `"sideEffects": false`: modules must not run code at import time.
-- `removeComments: true` strips comments from the JS output. The build then runs `tsc --emitDeclarationOnly --removeComments false`, so JSDoc (and every `@deprecated` tag) reaches `dist/*.d.ts`. `npm run check:package` fails if the packed declarations lose their `@deprecated` tags.
+- `removeComments: true` strips comments from the JS output. The build then runs `tsc --emitDeclarationOnly --removeComments false`, so JSDoc reaches `dist/*.d.ts`. `npm run check:package` fails if the packed declarations lose their JSDoc.
 
 ## Testing
 
-Vitest. `npm test` runs 4078 tests in 116 files: 4071 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis or PostgreSQL).
+Vitest. `npm test` runs 3783 tests in 112 files: 3776 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis or PostgreSQL).
 
 ## Publishing
 

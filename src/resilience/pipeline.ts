@@ -17,7 +17,7 @@ export type DelayFn = (ms: number, signal: AbortSignal) => Promise<void>;
  * follow `vi.useFakeTimers()`.
  */
 export interface ResilienceTime {
-  /** Clock used by the circuit breaker (sampling windows, break duration). */
+  /** A clock for time-based strategies. No built-in strategy reads it. */
   readonly clock?: DateTimeProvider | undefined;
   /** Delay used by retry backoff and the timeout timer. */
   readonly delay?: DelayFn | undefined;

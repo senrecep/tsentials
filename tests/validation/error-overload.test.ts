@@ -23,7 +23,6 @@ describe('custom AppError overloads (used verbatim)', () => {
     ['maxLength', 'toolong', (c) => c.maxLength(3, customError)],
     ['minLength', 'ab', (c) => c.minLength(5, customError)],
     ['length', 'x', (c) => c.length(3, 10, customError)],
-    ['emailAddress', 'notanemail', (c) => c.emailAddress(customError)],
     ['matches', 'abc', (c) => c.matches('^\\d+$', customError)],
     ['equal', 'foo', (c) => c.equal('bar', customError)],
     ['notEqual', 'foo', (c) => c.notEqual('foo', customError)],

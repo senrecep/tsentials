@@ -12,7 +12,7 @@
     },
     {
       "name": "tsentials-maybe",
-      "description": "Use when a value may be absent and absence is not an error. Covers Maybe<T> (hasValue discriminant, a Some never holds null/undefined), creation with from/some/none/fromTry/fromTryAsync, map/bind/filter chaining, match and getOrDefault/getOrElse/getOrThrow extraction, or/orElse fallbacks, equality, sequence/traverse/partition, toResult, the Maybe.*Async functions, the collection helpers tryFirst/tryLast/tryFind/choose/asMaybe, and the deprecated functions with their replacements.",
+      "description": "Use when a value may be absent and absence is not an error. Covers Maybe<T> (hasValue discriminant, a Some never holds null/undefined), creation with from/some/none/fromTry/fromTryAsync, map/bind/filter chaining, match and getOrDefault/getOrElse/getOrThrow extraction, or/orElse fallbacks, equality, sequence/traverse/partition, toResult, the Maybe.*Async functions, the collection helpers tryFirst/tryLast/tryFind/choose/asMaybe, and the functions removed in 5.0 with their replacements.",
       "files": ["SKILL.md"]
     },
     {
@@ -32,7 +32,7 @@
     },
     {
       "name": "tsentials-time",
-      "description": "Use when code needs the current time and must stay testable. DateTimeProvider has utcNow()/utcNowDate()/utcNowMs(); production passes the SystemDateTimeProvider object and tests pass createFakeDateTimeProvider() to freeze, advance or set the clock. The UTC date helpers nextDayOfWeek, previousDayOfWeek, getAge, toDateOnly, toTimeOnly, msToDate and DayOfWeek are deprecated (removed in 5.0); use date-fns or Temporal.",
+      "description": "Use when code needs the current time and must stay testable. DateTimeProvider has utcNow()/utcNowDate()/utcNowMs(); production passes the SystemDateTimeProvider object and tests pass createFakeDateTimeProvider() to freeze, advance or set the clock. It has no calendar helpers; use date-fns or Temporal for weekdays, ages and dates.",
       "files": ["SKILL.md"]
     },
     {
@@ -47,12 +47,12 @@
     },
     {
       "name": "tsentials-function",
-      "description": "Use when building pipelines or composing functions. pipe threads a value through functions, flow builds a reusable composed function, plus identity and constant. flip is deprecated.",
+      "description": "Use when building pipelines or composing functions. pipe threads a value through functions, flow builds a reusable composed function, plus identity and constant.",
       "files": ["SKILL.md"]
     },
     {
       "name": "tsentials-array",
-      "description": "Use when working with arrays that must have at least one element. NonEmptyArray<T> and ReadonlyNonEmptyArray<T> types, head/last without undefined checks, and isNonEmpty and asNonEmptyArray to narrow plain arrays. tail, init, prepend, append, toArray and the map/filter/reverse/sort helpers are deprecated in favour of array methods.",
+      "description": "Use when working with arrays that must have at least one element. NonEmptyArray<T> and ReadonlyNonEmptyArray<T> types, head/last without undefined checks, and isNonEmpty and asNonEmptyArray to narrow plain arrays. tail, init, prepend, append, toArray and the map/filter/reverse/sort helpers were removed in 5.0; use array methods.",
       "files": ["SKILL.md"]
     },
     {
@@ -62,7 +62,7 @@
     },
     {
       "name": "tsentials-ord",
-      "description": "Use when you need type-safe ordering. Ord<T> with compare for sorting and range checks, reverse for descending order, and contramap/struct for ordering objects by fields. sortBy, min, max, clamp, between and betweenExclusive are deprecated.",
+      "description": "Use when you need type-safe ordering. Ord<T> with compare for sorting and range checks, reverse for descending order, and contramap/struct for ordering objects by fields. sortBy, min, max, clamp, between and betweenExclusive were removed in 5.0; use compare.",
       "files": ["SKILL.md"]
     },
     {
@@ -87,7 +87,7 @@
     },
     {
       "name": "tsentials-resilience",
-      "description": "Use when an operation that returns Result<T> needs retry, timeout or fallback. Covers the immutable ResiliencePolicy (withRetry, withTimeout, withFallback, run with execute(signal => ...)) and retryIfFailed for one-off retries. withCircuitBreaker is deprecated (removed in 5.0); use cockatiel. Failures never throw; only the caller's abort rejects.",
+      "description": "Use when an operation that returns Result<T> needs retry, timeout or fallback. Covers the immutable ResiliencePolicy (withRetry, withTimeout, withFallback, run with execute(signal => ...)) and retryIfFailed for one-off retries. There is no built-in circuit breaker; use cockatiel. Failures never throw; only the caller's abort rejects.",
       "files": ["SKILL.md"]
     },
     {
@@ -102,7 +102,7 @@
     },
     {
       "name": "tsentials-mediator",
-      "description": "Use when you need typed in-process request/response dispatch without a DI container. createMediator<RequestMap>() with register/send, handlers that return Result<T>, and pipeline behaviors for exception handling, validation and logging, with AbortSignal propagation. cachingBehavior, lockBehavior and transactionBehavior are deprecated (removed in 5.0); write a small GenericBehavior instead.",
+      "description": "Use when you need typed in-process request/response dispatch without a DI container. createMediator<RequestMap>() with register/send, handlers that return Result<T>, and pipeline behaviors for exception handling, validation and logging, with AbortSignal propagation. For caching, locking or transactions write a small GenericBehavior.",
       "files": ["SKILL.md"]
     },
     {

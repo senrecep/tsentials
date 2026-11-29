@@ -165,7 +165,7 @@ console.log(replay.ok && replay.value, runs); // captured o-1 1
 - The namespace is the request name. `forRequest: { Name: { profile, namespace, mode, … } }` sets per-type settings.
 - The fingerprint is the whole request. If it has per-retry fields (`requestedAt`, a trace id), return an explicit `fingerprint` of the business fields from `settings`, or retries fail with `KeyReused`. Fingerprints are not canonicalized: key order and number formatting matter.
 - A failure of a `transactional: true` request is released, since its transaction rolled back.
-- Place it after `validationBehavior` and before `lockBehavior` and `transactionBehavior`.
+- Place it after `validationBehavior` and before your own lock and transaction behaviors.
 - Options and `forRequest` are copied at setup. Changing those objects later has no effect.
 
 ## Fetch API handlers: `withIdempotency`

@@ -4,8 +4,6 @@ import { isCallerAbort } from '../result/abort.js';
 import type { Result } from '../result/result.js';
 import { Result as R } from '../result/result.js';
 import { ResultAsync } from '../result/result-async.js';
-import type { CircuitBreakerOptions } from './circuit-breaker.js';
-import { circuitBreakerStrategy, resolveCircuitBreaker } from './circuit-breaker.js';
 import { isRetryable, toResilienceError } from './classifier.js';
 import type { Clock, Outcome, ResilienceTime, Strategy } from './pipeline.js';
 import { resolveTime, runPipeline } from './pipeline.js';
@@ -21,12 +19,6 @@ import {
 /** Options for {@link ResiliencePolicy.create}. */
 export interface ResiliencePolicyOptions {
   readonly retry?: RetryOptions | undefined;
-  /**
-   * Adds a circuit breaker between retry and timeout.
-   *
-   * @deprecated Use the circuit breaker of a dedicated library such as cockatiel, and map its `BrokenCircuitError` to `ResilienceErrorCode.CircuitBroken` if callers expect that code. Removed in 5.0.
-   */
-  readonly circuitBreaker?: CircuitBreakerOptions | undefined;
   readonly timeout?: TimeoutOptions | undefined;
   /** Clock / delay used by every strategy added to this policy (tests). */
   readonly time?: ResilienceTime | undefined;
@@ -76,10 +68,6 @@ function retryHandle(
   };
 }
 
-/** Circuit breaker counts any thrown value and every retryable failure. */
-const circuitBreakerHandle = (outcome: Outcome<unknown>): boolean =>
-  outcome.thrown || isRetryable(outcome.result);
-
 /**
  * Composable, immutable resilience pipeline returning `Result`s. Every `with…` call returns a NEW policy with the strategy
  * appended INSIDE the existing ones: the first strategy added is the outermost, except
@@ -89,8 +77,7 @@ const circuitBreakerHandle = (outcome: Outcome<unknown>): boolean =>
  * used; `execute` then infers its type per call.
  *
  * Outcome rules (identical for every policy):
- * - a thrown value becomes a failure, `Resilience.Timeout`, `Resilience.CircuitBroken`, or
- *   `Err.fromException(e, Unexpected)`;
+ * - a thrown value becomes a failure, `Resilience.Timeout` or `Err.fromException(e, Unexpected)`;
  * - an abort of the caller's `signal` rejects the returned promise with the abort reason, also
  *   when the last attempt returned a retryable failure while the caller was aborting;
  * - non-retryable failures (Validation, Domain, NotFound, Unauthorized, Forbidden) pass straight through.
@@ -110,15 +97,11 @@ export class ResiliencePolicy<T = never> {
 
   /**
    * Creates a policy. Without options it is empty (the action runs directly, once). With options
-   * the strategies are added in this order: retry, circuit breaker, timeout, so the timeout applies
-   * to EACH attempt and every attempt is counted by the circuit breaker.
+   * the strategies are added in this order: retry, timeout, so the timeout applies to EACH attempt.
    */
   static create<T = never>(options?: ResiliencePolicyOptions): ResiliencePolicy<T> {
     let policy = new ResiliencePolicy<T>([], resolveTime(options?.time));
     if (options?.retry !== undefined) policy = policy.withRetry(options.retry);
-    if (options?.circuitBreaker !== undefined) {
-      policy = policy.withCircuitBreaker(options.circuitBreaker);
-    }
     if (options?.timeout !== undefined) policy = policy.withTimeout(options.timeout);
     return policy;
   }
@@ -150,21 +133,6 @@ export class ResiliencePolicy<T = never> {
    */
   withTimeout(timeout: number | TimeoutOptions): ResiliencePolicy<T> {
     return this.add(timeoutStrategy(resolveTimeout(timeout), this.time));
-  }
-
-  /**
-   * Adds a circuit breaker (defaults: minimumThroughput 10, samplingDuration 60 s,
-   * breakDuration 30 s, failureRatio 0.5). Counts thrown values and retryable failures; Validation / Domain /
-   * NotFound / Unauthorized / Forbidden count as successes. The circuit state is created here and
-   * shared by every policy derived from the returned one.
-   * @throws RangeError for out-of-range options (see {@link CircuitBreakerOptions}).
-   *
-   * @deprecated Use the circuit breaker of a dedicated library such as cockatiel, and map its `BrokenCircuitError` to `ResilienceErrorCode.CircuitBroken` if callers expect that code. Removed in 5.0.
-   */
-  withCircuitBreaker(options?: CircuitBreakerOptions): ResiliencePolicy<T> {
-    return this.add(
-      circuitBreakerStrategy(resolveCircuitBreaker(options), this.time, circuitBreakerHandle),
-    );
   }
 
   /**

@@ -1,6 +1,6 @@
 ---
 name: tsentials-function
-description: Use when building pipelines or composing functions. pipe threads a value through functions, flow builds a reusable composed function, plus identity and constant. flip is deprecated.
+description: Use when building pipelines or composing functions. pipe threads a value through functions, flow builds a reusable composed function, plus identity and constant.
 ---
 
 # tsentials/function
@@ -32,7 +32,7 @@ console.log(identity(42)); // 42
 const alwaysTrue = constant(true);
 console.log(alwaysTrue()); // true
 
-// flip is deprecated: swap the arguments inline.
+// To swap the arguments of a binary function, write it inline.
 const subtract = (a: number, b: number) => a - b;
 const flipped = (b: number, a: number) => subtract(a, b);
 console.log(flipped(3, 10)); // 7
@@ -59,7 +59,7 @@ console.log(parsed); // { ok: true, value: 84 }
 ## Gotchas
 
 - `pipe` is typed for up to 15 functions. `flow` is typed for up to 9, fewer than `pipe`. Split a longer `pipe` into two calls, or nest one `flow` inside another.
-- `flip` is deprecated and will be removed in 5.0. Write the swap inline: `(b, a) => f(a, b)`.
+- `flip` was removed in 5.0. Write the swap inline: `(b, a) => f(a, b)`.
 - The first function given to `flow` may take several arguments. Every later one takes one.
 - `pipe(value)` with no functions returns `value`.
 

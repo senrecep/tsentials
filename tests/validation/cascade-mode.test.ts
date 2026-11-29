@@ -12,7 +12,7 @@ const emailChain = (email: string | null, maxLength = 100, cascade = false) =>
   Validator.validate<M>({ email, age: 0 }, (rules) => {
     const chain = rules.for('email').notEmpty();
     if (cascade) chain.cascade(CascadeMode.Continue);
-    chain.minLength(5).maxLength(maxLength).emailAddress();
+    chain.minLength(5).maxLength(maxLength).matches('@');
   });
 
 describe('CascadeMode', () => {
@@ -30,7 +30,7 @@ describe('CascadeMode', () => {
   });
 
   it('Continue accumulates every failing validator', () => {
-    expect(codes(emailChain('ab', 100, true))).toEqual(['email.MinLength', 'email.EmailAddress']);
+    expect(codes(emailChain('ab', 100, true))).toEqual(['email.MinLength', 'email.Matches']);
   });
 
   it('Continue after a guard that already failed keeps the chain stopped', () => {

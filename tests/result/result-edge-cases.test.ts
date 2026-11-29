@@ -1,7 +1,5 @@
 import { Err } from '../../src/errors/app-error.js';
-import { ErrorType } from '../../src/errors/error-type.js';
 import { Result } from '../../src/result/result.js';
-import { fromAsync } from '../../src/result/result-async.js';
 
 const success = Result.success(1);
 const never = (): never => {
@@ -11,20 +9,6 @@ const never = (): never => {
 describe('Result edge cases', () => {
   it('mapEachErrorAsync returns a success unchanged', async () => {
     expect(await Result.mapEachErrorAsync(success, never)).toBe(success);
-  });
-
-  it('recoverFirst returns a success unchanged', () => {
-    expect(Result.recoverFirst(success, ErrorType.Validation, never)).toBe(success);
-  });
-
-  it('recoverFirstAsync returns a success unchanged', async () => {
-    expect(await Result.recoverFirstAsync(success, ErrorType.Validation, never)).toBe(success);
-  });
-
-  it('ResultAsync.recoverFirst returns a success unchanged', async () => {
-    expect(
-      await fromAsync(Promise.resolve(success)).recoverFirst(ErrorType.Validation, never),
-    ).toBe(success);
   });
 
   it('traverseAsync rethrows the first exception when concurrent items both throw', async () => {

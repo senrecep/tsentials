@@ -372,161 +372,9 @@ describe('Maybe new methods', () => {
     });
     expect(called).toHaveLength(0);
   });
-
-  // tapNone
-  it('tapNone calls fn when None', () => {
-    const called: boolean[] = [];
-    Maybe.tapNone(Maybe.none<number>(), () => {
-      called.push(true);
-    });
-    expect(called).toHaveLength(1);
-  });
-
-  it('tapNone skips fn when Some', () => {
-    const called: boolean[] = [];
-    Maybe.tapNone(Maybe.some(1), () => {
-      called.push(true);
-    });
-    expect(called).toHaveLength(0);
-  });
-
-  it('tapNone returns the maybe unchanged', () => {
-    const original = Maybe.some(42);
-    const result = Maybe.tapNone(original, () => {
-      /* no-op */
-    });
-    expect(result).toBe(original);
-  });
-
-  // mapIf
-  it('mapIf transforms value when condition is true (boolean)', () => {
-    const m = Maybe.mapIf(Maybe.some(5), true, (n) => n * 2);
-    expect(m.hasValue).toBe(true);
-    if (m.hasValue) expect(m.value).toBe(10);
-  });
-
-  it('mapIf passes through when condition is false', () => {
-    const m = Maybe.mapIf(Maybe.some(5), false, (n) => n * 2);
-    expect(m.hasValue).toBe(true);
-    if (m.hasValue) expect(m.value).toBe(5);
-  });
-
-  it('mapIf uses predicate function as condition', () => {
-    const m = Maybe.mapIf(
-      Maybe.some(5),
-      (n) => n > 3,
-      (n) => n * 2,
-    );
-    expect(m.hasValue).toBe(true);
-    if (m.hasValue) expect(m.value).toBe(10);
-  });
-
-  it('mapIf skips transformation when predicate returns false', () => {
-    const m = Maybe.mapIf(
-      Maybe.some(5),
-      (n) => n > 10,
-      (n) => n * 2,
-    );
-    expect(m.hasValue).toBe(true);
-    if (m.hasValue) expect(m.value).toBe(5);
-  });
-
-  it('mapIf passes through None', () => {
-    const m = Maybe.mapIf(Maybe.none<number>(), true, (n) => n * 2);
-    expect(m.hasValue).toBe(false);
-  });
-
-  // bindIf
-  it('bindIf binds when condition is true', () => {
-    const m = Maybe.bindIf(Maybe.some(5), true, (n) => Maybe.some(n * 2));
-    expect(m.hasValue).toBe(true);
-    if (m.hasValue) expect(m.value).toBe(10);
-  });
-
-  it('bindIf passes through when condition is false', () => {
-    const m = Maybe.bindIf(Maybe.some(5), false, (n) => Maybe.some(n * 2));
-    expect(m.hasValue).toBe(true);
-    if (m.hasValue) expect(m.value).toBe(5);
-  });
-
-  it('bindIf uses predicate function as condition', () => {
-    const m = Maybe.bindIf(
-      Maybe.some(5),
-      (n) => n > 10,
-      (n) => Maybe.some(n * 2),
-    );
-    expect(m.hasValue).toBe(true);
-    if (m.hasValue) expect(m.value).toBe(5);
-  });
-
-  it('bindIf passes through None', () => {
-    const m = Maybe.bindIf(Maybe.none<number>(), true, (n) => Maybe.some(n * 2));
-    expect(m.hasValue).toBe(false);
-  });
-
-  it('bindIf binds when predicate returns true', () => {
-    const m = Maybe.bindIf(
-      Maybe.some(15),
-      (n) => n > 10,
-      (n) => Maybe.some(n * 2),
-    );
-    expect(m.hasValue).toBe(true);
-    if (m.hasValue) expect(m.value).toBe(30);
-  });
 });
 
 describe('Maybe utility methods', () => {
-  // tryGet
-  it('tryGet returns [true, value] for Some', () => {
-    const [hasValue, value] = Maybe.tryGet(Maybe.some(42));
-    expect(hasValue).toBe(true);
-    expect(value).toBe(42);
-  });
-
-  it('tryGet returns [false, undefined] for None', () => {
-    const [hasValue, value] = Maybe.tryGet(Maybe.none<number>());
-    expect(hasValue).toBe(false);
-    expect(value).toBeUndefined();
-  });
-
-  // switch
-  it('switch calls onSome when Some', () => {
-    const seen: number[] = [];
-    Maybe.switch(
-      Maybe.some(5),
-      (n) => seen.push(n),
-      () => seen.push(-1),
-    );
-    expect(seen).toEqual([5]);
-  });
-
-  it('switch calls onNone when None', () => {
-    const seen: number[] = [];
-    Maybe.switch(
-      Maybe.none<number>(),
-      (n) => seen.push(n),
-      () => seen.push(-1),
-    );
-    expect(seen).toEqual([-1]);
-  });
-
-  // flatten
-  it('flatten returns inner Maybe when outer is Some', () => {
-    const m = Maybe.flatten(Maybe.some(Maybe.some(42)));
-    expect(m.hasValue).toBe(true);
-    if (m.hasValue) expect(m.value).toBe(42);
-  });
-
-  it('flatten returns None when outer is Some of None', () => {
-    const m = Maybe.flatten(Maybe.some(Maybe.none<number>()));
-    expect(m.hasValue).toBe(false);
-  });
-
-  it('flatten returns None when outer is None', () => {
-    const m = Maybe.flatten(Maybe.none<Maybe<number>>());
-    expect(m.hasValue).toBe(false);
-  });
-
   // toArray
   it('toArray returns single-element array for Some', () => {
     const arr = Maybe.toArray(Maybe.some(7));
@@ -536,18 +384,6 @@ describe('Maybe utility methods', () => {
   it('toArray returns empty array for None', () => {
     const arr = Maybe.toArray(Maybe.none<number>());
     expect(arr).toEqual([]);
-  });
-
-  // getOrThrowFactory
-  it('getOrThrowFactory returns value when Some', () => {
-    const value = Maybe.getOrThrowFactory(Maybe.some(99), () => new Error('fail'));
-    expect(value).toBe(99);
-  });
-
-  it('getOrThrowFactory throws factory error when None', () => {
-    expect(() =>
-      Maybe.getOrThrowFactory(Maybe.none<number>(), () => new Error('domain error')),
-    ).toThrow('domain error');
   });
 });
 
@@ -567,17 +403,6 @@ describe('Maybe null normalisation', () => {
     const m = Maybe.some({ name: 'a', nick: null as string | null });
     expect(Maybe.map(m, (u) => u.nick).hasValue).toBe(false);
     expect(Maybe.map(Maybe.some(1), () => undefined).hasValue).toBe(false);
-  });
-
-  it('mapIf returning null gives None when the condition holds', () => {
-    expect(Maybe.mapIf(Maybe.some(1), true, () => null).hasValue).toBe(false);
-    expect(Maybe.mapIf(Maybe.some(1), false, () => null)).toEqual(Maybe.some(1));
-  });
-
-  it('bind returning a hand-built Some(null) gives None', () => {
-    const forged = { hasValue: true, value: null } as unknown as Maybe<number>;
-    expect(Maybe.bind(Maybe.some(1), () => forged).hasValue).toBe(false);
-    expect(Maybe.bindIf(Maybe.some(1), true, () => forged).hasValue).toBe(false);
   });
 
   it('async map/bind normalise too', async () => {

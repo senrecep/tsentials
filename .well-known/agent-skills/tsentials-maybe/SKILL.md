@@ -1,6 +1,6 @@
 ---
 name: tsentials-maybe
-description: Use when a value may be absent and absence is not an error. Covers Maybe<T> (hasValue discriminant, a Some never holds null/undefined), creation with from/some/none/fromTry/fromTryAsync, map/bind/filter chaining, match and getOrDefault/getOrElse/getOrThrow extraction, or/orElse fallbacks, equality, sequence/traverse/partition, toResult, the Maybe.*Async functions, the collection helpers tryFirst/tryLast/tryFind/choose/asMaybe, and the deprecated functions with their replacements.
+description: Use when a value may be absent and absence is not an error. Covers Maybe<T> (hasValue discriminant, a Some never holds null/undefined), creation with from/some/none/fromTry/fromTryAsync, map/bind/filter chaining, match and getOrDefault/getOrElse/getOrThrow extraction, or/orElse fallbacks, equality, sequence/traverse/partition, toResult, the Maybe.*Async functions, the collection helpers tryFirst/tryLast/tryFind/choose/asMaybe, and the functions removed in 5.0 with their replacements.
 ---
 
 # tsentials/maybe
@@ -157,11 +157,11 @@ try {
 | Async | `mapAsync`, `bindAsync`, `filterAsync`, `tapAsync`, `matchAsync`, `orAsync` |
 | Helpers | `tryFirst(items, pred?)`, `tryLast(items, pred?)`, `tryFind(array, pred)` / `tryFind(map, key)` / `tryFind(record, ownKey)`, `choose(maybes)` / `choose(items, selector)`, `asMaybe(v)` (same as `from`) |
 
-## Deprecated
+## Removed in 5.0
 
-These still work and are removed in 5.0. Do not use them in new code.
+These were deprecated in 4.3 and removed in 5.0. See `docs/MIGRATION-5.md`.
 
-| Deprecated | Use instead |
+| Removed | Use instead |
 |------------|-------------|
 | `Maybe.switch(m, onSome, onNone)` | `Maybe.match(m, onSome, onNone)` |
 | `Maybe.tryGet(m)` | `Maybe.deconstruct(m)` |

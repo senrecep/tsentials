@@ -1,4 +1,4 @@
-import { constant, flip, flow, identity, pipe } from '../../src/function/index.js';
+import { constant, flow, identity, pipe } from '../../src/function/index.js';
 
 describe('pipe', () => {
   it('returns the initial value with no functions', () => {
@@ -61,13 +61,5 @@ describe('constant', () => {
     const fn = constant(42);
     expect(fn()).toBe(42);
     expect(fn()).toBe(42);
-  });
-});
-
-describe('flip', () => {
-  it('reverses argument order', () => {
-    const subtract = (a: number, b: number) => a - b;
-    const flipped = flip(subtract);
-    expect(flipped(3, 10)).toBe(7);
   });
 });

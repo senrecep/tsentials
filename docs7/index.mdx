@@ -17,7 +17,7 @@ Railway-oriented programming for TypeScript. Functions return `Result<T>` or `Ma
 > **[Your Function Signature Is Lying →](https://www.senrecep.com/en/blog/your-function-signature-is-lying)**
 > Why `try/catch` falls short in TypeScript, and the design decisions behind `tsentials`.
 
-Upgrading to 5.0? Read [Deprecated in 4.3, removed in 5.0](/guides/migration-5) for every deprecated API and what to use instead.
+Upgrading to 5.0? Read the [migration guide](/guides/migration-5) for every removed API and what to use instead.
 
 ## Contents
 
@@ -64,11 +64,11 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. The package is ESM onl
 | Import | Contents |
 |--------|----------|
 | `tsentials/result` | `Result<T>`, `ResultAsync<T>`, `ResultChain<T>`, `fromAsync`, `maybeToResult`, `resultToMaybe`, abort helpers |
-| `tsentials/maybe` | `Maybe<T>`, `MaybeAsync<T>` (deprecated), `tryFirst`, `tryLast`, `tryFind`, `choose`, `asMaybe` |
+| `tsentials/maybe` | `Maybe<T>`, `tryFirst`, `tryLast`, `tryFind`, `choose`, `asMaybe` |
 | `tsentials/errors` | `AppError`, `ErrorType`, `Err`, `ErrorMetadata`, `DomainError` |
 | `tsentials/rules` | `Rule<T>`, `RuleEngine` |
 | `tsentials/http` | `fetchResult`, `RequestBuilder`, `responseToResult`, `HttpCodes`, problem responses, conditional requests, SSRF checks (`isBlockedAddress`, `checkOutboundUrl`, `guardedFetch`) |
-| `tsentials/time` | `DateTimeProvider`, `SystemDateTimeProvider`, `createFakeDateTimeProvider`, date helpers (deprecated) |
+| `tsentials/time` | `DateTimeProvider`, `SystemDateTimeProvider`, `createFakeDateTimeProvider` |
 | `tsentials/clone` | `Cloneable<T>`, `deepClone`, `cloneArray` |
 | `tsentials/json` | `Json`, `JsonObject`, `JsonArray`, `JsonPrimitive`, `safeJsonParse`, `safeJsonStringify`, `parseAndValidate`, type guards |
 | `tsentials/function` | `pipe`, `flow`, `identity`, `constant` |
@@ -89,7 +89,7 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. The package is ESM onl
 | `tsentials/testing` | `expectSuccess`, `expectFailure`, `expectError`, `expectSome`, `expectNone`, `expectProblem`, `expectValidationProblem` |
 | `tsentials/db` | `createTransactionRunner`, `createCommitCallbacks`, `tryDb`, `translateSqlState`, `SqlState`, `isTransientDbError` |
 
-The root `tsentials` entry does not re-export `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `outbox`, `outbox-sql`, `testing` or `db`. Import them from their subpath, such as `tsentials/validation`. The deprecated date helpers (`nextDayOfWeek`, `getAge`, …) are exported from `tsentials/time` only.
+The root `tsentials` entry does not re-export `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `outbox`, `outbox-sql`, `testing` or `db`. Import them from their subpath, such as `tsentials/validation`.
 
 ---
 
@@ -167,7 +167,7 @@ Result.tapError(small, (errs) => console.log('failed', errs[0]?.code)); // faile
 console.log(Result.match(doubled, (v) => `ok ${v}`, (errs) => `${errs.length} errors`)); // ok 8
 ```
 
-The sync `tap`, `tapError` and `tapErrorFirst` methods (and the deprecated `tapIf`, `tapErrorIf` and `switch*`) do not await their callback. A promise returned to them is dropped, and if it rejects, the unhandled rejection is a `TypeError` that names the method and carries the original error as `cause`. For async work use `Result.tapAsync`, `Result.tapErrorAsync` or a `ResultAsync` chain. The typescript-eslint rule [`no-misused-promises`](https://typescript-eslint.io/rules/no-misused-promises/) catches this at lint time.
+The sync `tap`, `tapError` and `tapErrorFirst` methods do not await their callback. A promise returned to them is dropped, and if it rejects, the unhandled rejection is a `TypeError` that names the method and carries the original error as `cause`. For async work use `Result.tapAsync`, `Result.tapErrorAsync` or a `ResultAsync` chain. The typescript-eslint rule [`no-misused-promises`](https://typescript-eslint.io/rules/no-misused-promises/) catches this at lint time.
 
 ### Conditional steps
 
@@ -232,11 +232,11 @@ try {
 
 `Result.unwrap(r)` throws a `ResultUnwrapError` carrying the errors when `r` is a failure. `unwrapOrThrow` takes your own message or your own `Error` instance, which it throws as is.
 
-### Deprecated Result methods
+### Removed Result methods
 
-These methods still work but are deprecated and will be removed in 5.0. The same names on `ResultChain` and `ResultAsync` are deprecated too.
+These methods were deprecated in 4.3 and removed in 5.0, also from `ResultChain` and `ResultAsync`. See the [migration guide](/guides/migration-5#result).
 
-| Deprecated | Use instead |
+| Removed | Use instead |
 |---|---|
 | `failIf(cond, value, err)` | `successIf(!cond, value, err)` |
 | `failWhen(r, pred, err)` | `ensure(r, (v) => !pred(v), err)` |
@@ -408,11 +408,11 @@ try {
 
 Use `T | undefined` with `?.` and `??` for a local optional value that you read once. Use `Maybe<T>` when you chain steps (`map`, `bind`, `filter`), turn absence into an error with `Maybe.toResult`, or work with lists of optional values (`choose`, `tryFirst`). `Maybe.from(value)` and `Maybe.getOrUndefined(m)` convert between the two.
 
-### Deprecated Maybe functions
+### Removed Maybe functions
 
-These still work and are removed in 5.0:
+These were deprecated in 4.3 and removed in 5.0. See the [migration guide](/guides/migration-5#maybe).
 
-| Deprecated | Use instead |
+| Removed | Use instead |
 |------------|-------------|
 | `Maybe.switch(m, onSome, onNone)` | `Maybe.match(m, onSome, onNone)` |
 | `Maybe.tryGet(m)` | `Maybe.deconstruct(m)` |
@@ -555,7 +555,7 @@ const asyncResult = await RuleEngine.evaluateAsync(RuleEngine.andAsync(notBanned
 console.log(codes(asyncResult)); // User.Inactive
 ```
 
-- `and` stops at the first failure. `andAll` collects all errors. `or` needs one pass. `linear` and `linearAsync` are deprecated: use `and` and `andAsync`, which behave the same.
+- `and` stops at the first failure. `andAll` collects all errors. `or` needs one pass. `linear` and `linearAsync` were removed in 5.0: use `and` and `andAsync`, which behave the same.
 - An empty rule list fails with the `Validation` code `EMPTY_RULE_ARRAY`, in every combinator, sync and async.
 - Every combinator node is guarded: a throwing rule becomes `Rule.EvaluationFailed` (`Unexpected`), so `or` can still pass on a later child and `if` takes the else branch.
 - Async: `andAsync`, `andAllAsync`, `orAsync`, `ifAsync`. `AsyncRule<T>` is `(ctx, signal?) => Promise<VoidResult>`. With `{ signal }`, a caller abort rejects `evaluateAsync` (see [Cancellation](#cancellation-abortsignal)).
@@ -962,9 +962,9 @@ fake.setTime(new Date('2025-01-01T08:30:00Z'));
 console.log(fake.utcNowDate().toISOString()); // 2025-01-01T00:00:00.000Z
 ```
 
-The date helpers below are deprecated and will be removed in 5.0. They only work on the UTC calendar, and `getAge` reads "today" differently for a `Date` and for a provider. Use a date library instead:
+The date helpers below were removed in 5.0. Use a date library instead:
 
-| Deprecated | Use instead |
+| Removed | Use instead |
 |------------|-------------|
 | `nextDayOfWeek`, `previousDayOfWeek` | date-fns `nextDay`, `previousDay`; for `includeCurrent`, `date.getUTCDay() === day ? date : nextDay(date, day)` (likewise `previousDay`) |
 | `toDateOnly` | date-fns `startOfDay` with `@date-fns/tz`, or `Temporal.PlainDate` |
@@ -973,32 +973,15 @@ The date helpers below are deprecated and will be removed in 5.0. They only work
 | `msToDate` | `Maybe.map(Maybe.from(ms), (n) => new Date(n))`; with a default, `Maybe.or(Maybe.map(Maybe.from(ms), (n) => new Date(n)), Maybe.some(defaultValue))` |
 | `DayOfWeek` | `Date.getUTCDay()` numbers (Sunday = 0), or the date-fns `Day` type |
 
-`DateTimeProvider`, `SystemDateTimeProvider` and `createFakeDateTimeProvider` stay.
+To turn Unix milliseconds into a `Maybe<Date>`:
 
 ```ts
 import { Maybe } from 'tsentials/maybe';
 
 const toDate = (ms: number | null | undefined) => Maybe.map(Maybe.from(ms), (n) => new Date(n));
-console.log(Maybe.format(Maybe.map(toDate(1609459200000), (d) => d.toISOString()))); // Some(2021-01-01T00:00:00.000Z)
+console.log(Maybe.getOrUndefined(Maybe.map(toDate(1609459200000), (d) => d.toISOString()))); // 2021-01-01T00:00:00.000Z
 console.log(Maybe.isNone(toDate(null))); // true
 ```
-
-The deprecated helpers still work in 4.x. They read dates on the UTC calendar and return new `Date` values.
-
-```ts
-import { nextDayOfWeek, DayOfWeek, getAge, toDateOnly, toTimeOnly, msToDate } from 'tsentials/time';
-import { Maybe } from 'tsentials/maybe';
-
-console.log(nextDayOfWeek(new Date('2024-06-15T10:00:00Z'), DayOfWeek.Monday).toISOString()); // 2024-06-17T10:00:00.000Z
-console.log(getAge(new Date('2000-06-15'), new Date('2024-06-14'))); // 23
-console.log(toDateOnly(new Date('2024-06-15T10:30:00Z')).toISOString()); // 2024-06-15T00:00:00.000Z
-console.log(toTimeOnly(new Date('2024-06-15T10:30:15.250Z'))); // { hour: 10, minute: 30, second: 15, millisecond: 250 }
-console.log(Maybe.getOrUndefined(Maybe.map(msToDate(1609459200000), (d) => d.toISOString()))); // 2021-01-01T00:00:00.000Z
-console.log(Maybe.isNone(msToDate(null))); // true
-```
-
-- `nextDayOfWeek` and `previousDayOfWeek` move a full week when the date is already on that weekday, unless you pass `includeCurrent`.
-- `getAge(birth, reference)` takes a `Date` or a `DateTimeProvider` as the reference and throws `RangeError` when the birth date is later. With a provider, "today" is in the provider's time zone (the system provider uses the host zone, the fake one UTC).
 
 ---
 
@@ -1221,7 +1204,7 @@ console.log(identity(42)); // 42
 console.log(constant(true)()); // true
 ```
 
-`pipe` is typed for up to 15 functions and `flow` for up to 9. Split a longer `pipe` into two calls, or nest one `flow` in another. `flip` is deprecated: write the swap inline, such as `(b, a) => f(a, b)`.
+`pipe` is typed for up to 15 functions and `flow` for up to 9. Split a longer `pipe` into two calls, or nest one `flow` in another. `flip` was removed in 5.0: write the swap inline, such as `(b, a) => f(a, b)`.
 
 ---
 
@@ -1253,7 +1236,7 @@ const upper = items.map((s) => s.toUpperCase());
 if (isNonEmpty(upper)) console.log(head(upper), withZero); // A [ 0, 1, 2, 3 ]
 ```
 
-`tail`, `init`, `prepend`, `append`, `toArray` and `NonEmptyArray.map`, `filter`, `reverse` and `sort` are deprecated. Use the array methods (`slice(1)`, `slice(0, -1)`, `map`, `filter`, `[...xs].reverse()`, `[...xs].sort(compare)`) and narrow with `isNonEmpty` when you need a `NonEmptyArray` again.
+`tail`, `init`, `prepend`, `append`, `toArray` and `NonEmptyArray.map`, `filter`, `reverse` and `sort` were removed in 5.0. Use the array methods (`slice(1)`, `slice(0, -1)`, `map`, `filter`, `[...xs].reverse()`, `[...xs].sort(compare)`) and narrow with `isNonEmpty` when you need a `NonEmptyArray` again.
 
 ---
 
@@ -1292,7 +1275,7 @@ const byNameThenAge = Ord.struct({ name: Ord.string, age: Ord.number });
 console.log(byNameThenAge.compare(alice, carol)); // -1
 ```
 
-Pass `ord.compare` to `Array.prototype.sort`; copy the array first (`[...xs]`) to keep the original. `sortBy`, `min`, `max`, `clamp`, `between` and `betweenExclusive` are deprecated: write the comparison with `ord.compare` instead.
+Pass `ord.compare` to `Array.prototype.sort`; copy the array first (`[...xs]`) to keep the original. `sortBy`, `min`, `max`, `clamp`, `between` and `betweenExclusive` were removed in 5.0: write the comparison with `ord.compare` instead.
 
 ---
 
@@ -1349,7 +1332,7 @@ console.log(toSnakeCase('Hello123World')); // hello_123_world
 
 The functions split camelCase, PascalCase and mixed input in any script. Any character that is not a letter, combining mark or digit separates words, and a run of digits is its own word.
 
-Import them from `tsentials/string`. The copies exported from the root `tsentials` entry are deprecated and will be removed in 5.0.
+Import them from `tsentials/string`. The root `tsentials` entry does not export them.
 
 ---
 
@@ -1417,7 +1400,7 @@ Eager, `Result`-based model validation (`tsentials/validation`).
 - The default cascade is `Stop`: the first failure on a chain skips the rest of that chain. `cascade(CascadeMode.Continue)` collects every failure.
 - Every built-in rule skips `null` and `undefined` except `notNull`, `notEmpty` and `equal`. Put `notEmpty()` first to require a value.
 - The error code is `<path>.<Rule>`, such as `address.city.NotEmpty`.
-- `emailAddress` is deprecated. Check the shape with `matches(pattern)` or `must(predicate, code, message)`, and confirm the address by sending mail to it.
+- There is no email rule (`emailAddress` was removed in 5.0). Check the shape with `matches(pattern)` or `must(predicate, code, message)`, and confirm the address by sending mail to it.
 
 ```ts
 import { Validator, CascadeMode, type RuleContext } from 'tsentials/validation';
@@ -1572,7 +1555,7 @@ console.log(validationCalls); // 1
 
 ### Circuit breaker
 
-`withCircuitBreaker`, `CircuitBreakerOptions` and the `circuitBreaker` option of `ResiliencePolicy.create` are deprecated and will be removed in 5.0. In 4.x an open circuit still fails with `Resilience.CircuitBroken`. Use the circuit breaker of a dedicated library such as cockatiel. The breaker counts thrown errors, so throw on a retryable failure inside it and map cockatiel's `BrokenCircuitError` to `ResilienceErrorCode.CircuitBroken`:
+`ResiliencePolicy` has no circuit breaker (`withCircuitBreaker` was removed in 5.0). Use the circuit breaker of a dedicated library such as cockatiel. The breaker counts thrown errors, so throw on a retryable failure inside it and map cockatiel's `BrokenCircuitError` to `ResilienceErrorCode.CircuitBroken`:
 
 ```ts no-run
 import { isRetryable, ResilienceErrorCode, ResiliencePolicy } from 'tsentials/resilience';
@@ -1715,7 +1698,7 @@ console.log(Result.firstError(invalid).code); // Id.Invalid
 - `send(name, request, { signal })` returns a `Promise<Result<T>>`. It rejects when no handler is registered, and `register` throws on a duplicate name.
 - `exceptionHandlingBehavior()` turns a thrown handler error into `Err.fromException(e)` (`Unexpected`). Abort-like errors (`AbortError`, `TimeoutError`) still propagate, whoever aborted, so a cancellation never becomes an error result.
 - `loggingBehavior` logs each request and how long it took.
-- `cachingBehavior`, `lockBehavior` (with `InProcessResourceLock`, `ResourceLock`, `LockHandle`, `LockTimeoutError`, `formatDuration`), `transactionBehavior` and their option types are deprecated and will be removed in 5.0. Write a small `GenericBehavior` on top of your cache, lock or database library instead. The [mediator recipes](/guides/mediator-recipes) have one for each.
+- There are no built-in caching, lock or transaction behaviors (`cachingBehavior`, `lockBehavior` and `transactionBehavior` were removed in 5.0). Write a small `GenericBehavior` on top of your cache, lock or database library instead. The [mediator recipes](/guides/mediator-recipes) have one for each.
 
 ---
 

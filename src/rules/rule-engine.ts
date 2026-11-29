@@ -41,24 +41,6 @@ export const RuleEngine = {
   // ─── COMBINATORS ──────────────────────────────────────────────────────────
 
   /**
-   * Sequential chain: stops on first failure. Same as {@link RuleEngine.and}.
-   *
-   * @deprecated Use {@link RuleEngine.and}, which behaves the same. Removed in 5.0.
-   */
-  linear<TContext>(...rules: Rule<TContext>[]): Rule<TContext> {
-    return RuleEngine.and(...rules);
-  },
-
-  /**
-   * Async sequential chain: stops on first failure. Same as {@link RuleEngine.andAsync}.
-   *
-   * @deprecated Use {@link RuleEngine.andAsync}, which behaves the same. Removed in 5.0.
-   */
-  linearAsync<TContext>(...rules: (AsyncRule<TContext> | Rule<TContext>)[]): AsyncRule<TContext> {
-    return RuleEngine.andAsync(...rules);
-  },
-
-  /**
    * All rules must pass: stops at the first failure and returns its errors; later rules
    * are not evaluated. Use {@link RuleEngine.andAll} to collect the errors of every rule.
    */

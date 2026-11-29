@@ -154,11 +154,11 @@ try {
 | Async | `mapAsync`, `bindAsync`, `filterAsync`, `tapAsync`, `matchAsync`, `orAsync` |
 | Helpers | `tryFirst(items, pred?)`, `tryLast(items, pred?)`, `tryFind(array, pred)` / `tryFind(map, key)` / `tryFind(record, ownKey)`, `choose(maybes)` / `choose(items, selector)`, `asMaybe(v)` (same as `from`) |
 
-## Deprecated
+## Removed in 5.0
 
-These still work and are removed in 5.0. Do not use them in new code.
+These were deprecated in 4.3 and removed in 5.0. See `docs/MIGRATION-5.md`.
 
-| Deprecated | Use instead |
+| Removed | Use instead |
 |------------|-------------|
 | `Maybe.switch(m, onSome, onNone)` | `Maybe.match(m, onSome, onNone)` |
 | `Maybe.tryGet(m)` | `Maybe.deconstruct(m)` |

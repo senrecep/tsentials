@@ -37,9 +37,9 @@ try {
   if (!existsSync(skills)) throw new Error('The tarball does not contain .well-known/agent-skills');
   console.log('Agent skills are in the tarball');
 
-  // The JS build strips comments; the declarations must keep JSDoc so @deprecated reaches editors.
+  // The JS build strips comments; the declarations must keep JSDoc so it reaches editors.
   const arrayDts = readFileSync(join(app, 'node_modules', pkg.name, 'dist', 'array', 'index.d.ts'), 'utf8');
-  if (!arrayDts.includes('@deprecated')) throw new Error('dist/*.d.ts lost their JSDoc (@deprecated is missing)');
+  if (!arrayDts.includes('/**')) throw new Error('dist/*.d.ts lost their JSDoc');
   console.log('Declarations keep JSDoc');
 } finally {
   rmSync(tmp, { recursive: true, force: true });

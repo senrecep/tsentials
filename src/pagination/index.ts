@@ -32,8 +32,6 @@ export {
   planKeysetPage,
 } from './keyset.js';
 export type {
-  CursorPaginationRequest,
-  NormalizedCursorPaginationRequest,
   NormalizedPaginationRequest,
   PaginateOptions,
   PaginationRequest,
@@ -41,7 +39,6 @@ export type {
 } from './offset.js';
 export {
   createPaginationResponse,
-  normalizeCursorRequest,
   normalizePaginationRequest,
   PAGINATION_DEFAULTS,
   paginate,

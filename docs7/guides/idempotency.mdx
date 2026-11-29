@@ -218,7 +218,7 @@ const again = await mediator.send('CapturePayment', request);
 console.log(again.ok && again.value, runs); // captured order-42 1
 ```
 
-- Place it after `validationBehavior` and before `lockBehavior` and `transactionBehavior`.
+- Place it after `validationBehavior` and before your own lock and transaction behaviors.
 - By default it reads `idempotencyKey`, `idempotencyScope`, `idempotencyRetentionMs` and `idempotencyLeaseMs` from the request. These fields are trusted input: set them in server code (the scope from the authenticated principal), never copy them from a client payload. A `settings(request, context)` function can read them from somewhere else.
 - The namespace is the request name. A missing scope gives `Idempotency.ScopeRequired`, because the key comes from code and a missing scope is a bug.
 - `forRequest: { CapturePayment: { leaseMs: 120_000 } }` sets options per request type. With `idem.idempotencyBehavior` it can also select a profile: `{ profile: 'payments' }`.

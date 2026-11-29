@@ -31,44 +31,8 @@ describe('sync callbacks that return a promise', () => {
       (cb) => Result.tapErrorFirst(fail, cb),
       /Result\.tapErrorFirst callback.*Result\.tapErrorAsync\(\)/,
     ],
-    [
-      'Result.tapIf',
-      (cb) => Result.tapIf(ok, true, cb),
-      /Result\.tapIf callback.*Result\.tapAsync\(\)/,
-    ],
-    [
-      'Result.tapErrorIf',
-      (cb) => Result.tapErrorIf(fail, true, cb),
-      /Result\.tapErrorIf callback.*Result\.tapErrorAsync\(\)/,
-    ],
-    [
-      'Result.switch success',
-      (cb) => Result.switch(ok, cb, () => {}),
-      /Result\.switch callback.*Result\.match\(\)/,
-    ],
-    [
-      'Result.switch failure',
-      (cb) => Result.switch(fail, () => {}, cb),
-      /Result\.switch callback.*Result\.match\(\)/,
-    ],
-    [
-      'Result.switchFirst',
-      (cb) => Result.switchFirst(fail, () => {}, cb),
-      /Result\.switchFirst callback/,
-    ],
-    [
-      'Result.switchLast',
-      (cb) => Result.switchLast(fail, () => {}, cb),
-      /Result\.switchLast callback/,
-    ],
     ['ResultChain.tap', (cb) => chain(ok).tap(cb), /Result\.tap callback/],
     ['ResultChain.tapError', (cb) => chain(fail).tapError(cb), /Result\.tapError callback/],
-    ['ResultChain.tapIf', (cb) => chain(ok).tapIf(true, cb), /Result\.tapIf callback/],
-    [
-      'ResultChain.tapErrorIf',
-      (cb) => chain(fail).tapErrorIf(true, cb),
-      /Result\.tapErrorIf callback/,
-    ],
   ];
 
   it.each(cases)(
@@ -90,7 +54,7 @@ describe('sync callbacks that return a promise', () => {
   );
 
   it('leaves a non-thenable return value alone and returns the result unchanged', () => {
-    const fn = vi.fn(() => 42 as unknown as void);
+    const fn = vi.fn(() => 42 as unknown as undefined);
     expect(Result.tap(ok, fn)).toBe(ok);
     expect(fn).toHaveBeenCalledWith(1);
   });

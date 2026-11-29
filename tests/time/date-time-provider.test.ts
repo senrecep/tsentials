@@ -20,6 +20,10 @@ describe('SystemDateTimeProvider', () => {
     expect(date.getUTCMilliseconds()).toBe(0);
   });
 
+  it('reports the host time zone', () => {
+    expect(SystemDateTimeProvider.timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  });
+
   it('returns ms timestamp', () => {
     const ts = SystemDateTimeProvider.utcNowMs();
     expect(typeof ts).toBe('number');

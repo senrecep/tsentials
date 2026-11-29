@@ -1,6 +1,6 @@
 # Mediator recipes: cache, lock and transaction
 
-`cachingBehavior`, `lockBehavior` (with `InProcessResourceLock`) and `transactionBehavior` are deprecated and will be removed in 5.0. A `GenericBehavior` of about 15 lines does the same job on top of the library you already use, and you control its details. This page gives one recipe for each.
+tsentials has no built-in cache, lock or transaction behavior (`cachingBehavior`, `lockBehavior` and `transactionBehavior` were removed in 5.0). A `GenericBehavior` of about 15 lines does the job on top of the library you already use, and you control its details. This page gives one recipe for each.
 
 A `GenericBehavior` receives the request, `next` (the rest of the pipeline) and the request context. Pass it to `createMediator({ behaviors: [...] })` for every request, or to `register` for one request type.
 

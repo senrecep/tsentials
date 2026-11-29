@@ -7,7 +7,7 @@ Retry, timeout and fallback for operations that return `Result<T>`. Import from 
 ## When to use
 
 - A call to a network service or database can fail for a short time and should be retried.
-- A failing dependency should be cut off for a while: use the circuit breaker of cockatiel. `withCircuitBreaker` is deprecated.
+- A failing dependency should be cut off for a while: use the circuit breaker of cockatiel. tsentials has none (`withCircuitBreaker` was removed in 5.0).
 - An attempt must not run longer than a limit, or a failure should fall back to a default value.
 
 ## Import
@@ -47,7 +47,6 @@ console.log(result.ok && result.value, calls); // data 3
 |--------|---------|
 | `withRetry(options?)` | `maxAttempts` (retries, default 3), `delay` (default 1000 ms), `backoff`: `'constant' \| 'linear' \| 'exponential'` (default exponential: 1 s, 2 s, 4 s), `exponentialBackoff` (legacy boolean; `backoff` wins), `useJitter` (×0.75 to ×1.25, default off), `maxDelay` (caps the backoff after jitter, not the `retryAfterMs` wait), `shouldRetry(error)` (replaces the retryable check; a throw stops retrying), `maxRetryAfterMs` (default 30 s) |
 | `withTimeout(ms \| { timeout })` | per attempt when added after `withRetry`; 10 ms to 1 day; `{}` means 30 000 ms |
-| `withCircuitBreaker(options?)` (deprecated) | `minimumThroughput` (≥ 2, default 10), `samplingDuration` (default 60 s), `breakDuration` (default 30 s), `failureRatio` (default 0.5); durations 500 ms to 1 day |
 | `withFallback(signal => value)` / `withFallbackResult(action)` | value or `Result` used when the call fails or throws |
 
 Invalid option values make the `with…` call throw `RangeError`. A failure whose first error has `retryAfterMs` metadata (set by `fetchResult` from `Retry-After`) waits at least that long, capped at `maxRetryAfterMs`.
@@ -69,28 +68,18 @@ const slow = (signal: AbortSignal) =>
 
 const timedOut = await ResiliencePolicy.create().withTimeout(20).execute(slow);
 console.log(!timedOut.ok && timedOut.errors[0]?.code === ResilienceErrorCode.Timeout); // true
-
-// Deprecated, removed in 5.0: use cockatiel's circuit breaker instead (see the README).
-const breaker = ResiliencePolicy.create().withCircuitBreaker({ minimumThroughput: 2 });
-const boom = () => {
-  throw new Error('down');
-};
-await breaker.execute(boom);
-await breaker.execute(boom); // 2 calls, 100% failed: the circuit opens
-const rejected = await breaker.execute(() => Result.success('ok'));
-console.log(!rejected.ok && rejected.errors[0]?.code); // Resilience.CircuitBroken
 ```
 
 | Code | When | Type |
 |------|------|------|
 | `Resilience.Timeout` | the timeout aborted an attempt | `Failure` |
-| `Resilience.CircuitBroken` | the open circuit rejected the call (deprecated `withCircuitBreaker`) | `Failure` |
+| `Resilience.CircuitBroken` | never produced by tsentials; map a circuit-breaker library's open-circuit error to it | `Failure` |
 
 Compare with `ResilienceErrorCode.Timeout` and `ResilienceErrorCode.CircuitBroken`. The timeout is cooperative: an action that ignores its signal keeps running.
 
-### Circuit breaker (deprecated)
+### Circuit breaker
 
-`withCircuitBreaker`, `CircuitBreakerOptions` and the `circuitBreaker` option of `create` are deprecated and will be removed in 5.0. Use cockatiel's `circuitBreaker`. Inside `breaker.execute`, throw on a retryable failure so the breaker counts it, then turn that error back into the failure. Map cockatiel's `BrokenCircuitError` to `Err.failure(ResilienceErrorCode.CircuitBroken, ...)` so callers keep the same code. The README section "Circuit breaker" has the full example.
+`withCircuitBreaker`, `CircuitBreakerOptions` and the `circuitBreaker` option of `create` were removed in 5.0. Use cockatiel's `circuitBreaker`. Inside `breaker.execute`, throw on a retryable failure so the breaker counts it, then turn that error back into the failure. Map cockatiel's `BrokenCircuitError` to `Err.failure(ResilienceErrorCode.CircuitBroken, ...)` so callers keep the same code. The README section "Circuit breaker" has the full example.
 
 ### Fallback
 
@@ -127,15 +116,14 @@ console.log(result.ok && result.value, attempts); // 42 2
 
 ## What is retryable
 
-A failure is retryable unless its first error is `Validation`, `Domain`, `NotFound`, `Unauthorized` or `Forbidden`. Thrown values are retryable, except the caller's abort. `isRetryable(result)` applies this rule. The deprecated circuit breaker counts the same failures; the five non-retryable types count as successes.
+A failure is retryable unless its first error is `Validation`, `Domain`, `NotFound`, `Unauthorized` or `Forbidden`. Thrown values are retryable, except the caller's abort. `isRetryable(result)` applies this rule.
 
 ## Gotchas
 
 - `maxAttempts` counts retries: the action runs at most `maxAttempts + 1` times.
 - The caller's abort rejects with `signal.reason` and is never retried. Any other error, a timeout included, becomes a failure.
 - Order matters. `.withRetry().withTimeout()` limits each attempt; `.withTimeout().withRetry()` limits the whole retry sequence.
-- With the deprecated `withCircuitBreaker`, build the policy once and reuse it. Its state is created by `withCircuitBreaker` and shared by policies derived from it; a new policy per call never opens.
-- There is no public constructor. Use `ResiliencePolicy.create(options?)`. `create({ retry, timeout })` adds them in that order (the deprecated `circuitBreaker` goes between them).
+- There is no public constructor. Use `ResiliencePolicy.create(options?)`. `create({ retry, timeout })` adds them in that order.
 
 ## Related skills
 

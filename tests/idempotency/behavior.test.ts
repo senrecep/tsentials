@@ -9,12 +9,7 @@ import {
   idempotencyBehavior,
   idempotencyScopes,
 } from '../../src/idempotency/index.js';
-import {
-  createMediator,
-  type GenericBehavior,
-  type TransactionRunner,
-  transactionBehavior,
-} from '../../src/mediator/index.js';
+import { createMediator, type GenericBehavior } from '../../src/mediator/index.js';
 import { Result } from '../../src/result/index.js';
 import { createFakeDateTimeProvider } from '../../src/time/index.js';
 
@@ -247,17 +242,9 @@ describe('idempotencyBehavior', () => {
   });
 
   it('releases failures of transactional requests so a retry runs again', async () => {
-    const runner: TransactionRunner = {
-      execute: async (work, shouldCommit) => {
-        const result = await work(undefined);
-        shouldCommit(result);
-        return result;
-      },
-    };
     const { mediator, fn } = setup(
       idempotencyBehavior({ store: new InMemoryIdempotencyStore() }),
       () => Result.failure(Err.conflict('Order.Closed', 'closed')),
-      [transactionBehavior(runner)],
     );
     await mediator.send('Capture', capture({ transactional: true }));
     await mediator.send('Capture', capture({ transactional: true }));

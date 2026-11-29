@@ -59,18 +59,6 @@ export interface MustOptions {
   readonly expression?: string;
 }
 
-const MAX_EMAIL_LENGTH = 254;
-const WHITESPACE = /\s/;
-
-// Linear-time `local@domain.tld` check (no backtracking regex, safe on hostile input).
-function isEmailShaped(value: string): boolean {
-  if (value.length > MAX_EMAIL_LENGTH || WHITESPACE.test(value)) return false;
-  const at = value.indexOf('@');
-  if (at < 1 || value.indexOf('@', at + 1) !== -1) return false;
-  const lastDot = value.lastIndexOf('.');
-  return lastDot > at + 1 && lastDot < value.length - 1;
-}
-
 // Unbounded: only pass a known, finite set of string patterns.
 const regexCache = new Map<string, RegExp>();
 
@@ -427,26 +415,6 @@ export class RuleChain<TProp> {
   }
 
   // ─── STRING FORMAT ──────────────────────────────────────────────────────────
-
-  /**
-   * Fails when the string is not `local@domain.tld` shaped → `<path>.EmailAddress`.
-   *
-   * @deprecated Check the shape with `matches(pattern)` or `must(predicate, code, message)`, and confirm the address by sending mail to it. Removed in 5.0.
-   */
-  emailAddress<S extends string | null | undefined>(
-    this: RuleChain<S>,
-    message?: ValidationMessage,
-  ): RuleChain<S> {
-    const value = this.value;
-    if (!this.hasFailed && !isNullish(value) && !isEmailShaped(value)) {
-      this.#fail(
-        'EmailAddress',
-        message,
-        () => `'${this.propertyName}' is not a valid email address.`,
-      );
-    }
-    return this;
-  }
 
   /**
    * Fails when the string does not match `pattern` (searched, not anchored, add `^…$`

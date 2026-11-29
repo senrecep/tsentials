@@ -203,14 +203,13 @@ export function makeIdempotencyBehavior(
  *   behaviors: [
  *     validationBehavior(...),
  *     idempotencyBehavior({ store, forRequest: { CapturePayment: { profile: 'payments' } } }),
- *     lockBehavior(locks),
- *     transactionBehavior(runner),
+ *     // your own lock and transaction behaviors
  *   ],
  * });
  * await mediator.send('CapturePayment', { orderId, idempotencyKey, idempotencyScope });
  * ```
  *
- * Place it after validation and before lock and transaction behaviors.
+ * Place it after validation and before your own lock and transaction behaviors.
  *
  * - The namespace is the request name (`forRequest[name].namespace` overrides it).
  * - A key without a scope → Validation `Idempotency.ScopeRequired` (the key comes from code,

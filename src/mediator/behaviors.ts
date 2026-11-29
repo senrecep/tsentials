@@ -3,7 +3,6 @@ import { safeString } from '../errors/safe-string.js';
 import { isAbortError, isCallerAbort, Result, throwIfAborted } from '../result/index.js';
 import { jsonResultSerializer, type ResultSerializer } from '../result/serializer.js';
 import type { GenericBehavior, NextHandler, RequestContext } from './mediator.js';
-import { formatDuration, type ResourceLock } from './resource-lock.js';
 
 export { jsonResultSerializer, type ResultSerializer };
 
@@ -386,281 +385,24 @@ export function loggingBehavior(options: LoggingBehaviorOptions): GenericBehavio
   };
 }
 
-// ---------------------------------------------------------------------------
-// Caching
-// ---------------------------------------------------------------------------
-
-/**
- * Cache settings of a request.
- *
- * @deprecated Write a small `GenericBehavior` over a cache such as keyv or lru-cache, as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
- */
-export interface CacheSettings {
-  readonly cacheKey: string;
-  readonly bypassCache?: boolean | undefined;
-  readonly cacheFailures?: boolean | undefined;
-  /** Absolute expiration relative to now, in milliseconds. Ignored unless greater than 0. */
-  readonly expirationMs?: number | undefined;
-}
-
-/**
- * Async string cache.
- *
- * @deprecated Write a small `GenericBehavior` over a cache such as keyv or lru-cache, as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
- */
-export interface CacheStore {
-  get(key: string, signal?: AbortSignal): Promise<string | null | undefined>;
-  set(
-    key: string,
-    value: string,
-    options: { readonly expirationMs?: number | undefined },
-    signal?: AbortSignal,
-  ): Promise<void>;
-}
-
-function defaultCacheSettings(request: unknown): CacheSettings | undefined {
-  if (typeof request !== 'object' || request === null) return undefined;
-  const r = request as Partial<Record<keyof CacheSettings, unknown>>;
-  if (typeof r.cacheKey !== 'string') return undefined;
-  return {
-    cacheKey: r.cacheKey,
-    bypassCache: r.bypassCache === true,
-    cacheFailures: r.cacheFailures === true,
-    expirationMs: typeof r.expirationMs === 'number' ? r.expirationMs : undefined,
-  };
-}
-
-/**
- * Options of {@link cachingBehavior}.
- *
- * @deprecated Write a small `GenericBehavior` over a cache such as keyv or lru-cache, as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
- */
-export interface CachingBehaviorOptions {
-  readonly cache: CacheStore;
-  readonly logger?: MediatorLogger | undefined;
-  readonly serializer?: ResultSerializer | undefined;
-  /**
-   * Cache settings of a request; `undefined` skips caching. Default: reads `cacheKey`,
-   * `bypassCache`, `cacheFailures` and `expirationMs` from the request object.
-   */
-  readonly settings?:
-    | ((request: unknown, context: RequestContext) => CacheSettings | undefined)
-    | undefined;
-}
-
-/**
- * Caches results by key. A non-empty cache entry short-circuits the
- * handler; an entry that does not deserialize to a result (the serializer returns `undefined`
- * or throws) logs a warning and is treated as a miss: the handler runs and its result
- * overwrites the entry. Failed results are not stored unless `cacheFailures` is set.
- *
- * @deprecated Write a small `GenericBehavior` over a cache such as keyv or lru-cache, as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
- */
-export function cachingBehavior(options: CachingBehaviorOptions): GenericBehavior {
-  const { cache, logger } = options;
-  const serializer = options.serializer ?? jsonResultSerializer;
-  const settingsOf = options.settings ?? defaultCacheSettings;
-  const log = (level: MediatorLogLevel, message: string, key: string): void => {
-    // A throwing logger never fails the request: logging is best effort.
-    try {
-      if (logger !== undefined && enabled(logger, level)) {
-        logger.log(level, message, { CacheKey: key });
-      }
-    } catch {
-      // Ignored: see above.
-    }
-  };
-
-  return async <TReq, TRes>(
-    request: TReq,
-    next: NextHandler<TReq, TRes>,
-    context: RequestContext,
-  ): Promise<Result<TRes>> => {
-    const settings = settingsOf(request, context);
-    if (settings === undefined || settings.bypassCache === true) return next();
-    const key = settings.cacheKey;
-
-    const cached = await cache.get(key, context.signal);
-    if (cached !== null && cached !== undefined && cached.length > 0) {
-      let hit: Result<unknown> | undefined;
-      try {
-        hit = serializer.deserialize(cached);
-      } catch {
-        // An unreadable entry is a miss: see below.
-      }
-      if (hit !== undefined) {
-        log('information', `Cache hit for key ${key}`, key);
-        return hit as Result<TRes>;
-      }
-      log(
-        'warning',
-        `Cached value for key ${key} could not be deserialized; calling the handler`,
-        key,
-      );
-    } else {
-      log('information', `Cache miss for key ${key}`, key);
-    }
-    const result = await next();
-    if (settings.cacheFailures !== true && !result.ok) return result;
-
-    const expirationMs = settings.expirationMs;
-    await cache.set(
-      key,
-      serializer.serialize(result),
-      expirationMs !== undefined && expirationMs > 0 ? { expirationMs } : {},
-      context.signal,
-    );
-    log('information', `Cache set for key ${key}`, key);
-    return result;
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Lock
-// ---------------------------------------------------------------------------
-
-/**
- * Lock settings of a request.
- *
- * @deprecated Write a small `GenericBehavior` over async-mutex (one process) or redlock or `pg_advisory_xact_lock` (several processes), as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
- */
-export interface LockSettings {
-  readonly key: string;
-  /** Maximum wait in milliseconds; `undefined` waits until the request is aborted. */
-  readonly timeoutMs?: number | undefined;
-}
-
-/**
- * Options of {@link lockBehavior}.
- *
- * @deprecated Write a small `GenericBehavior` over async-mutex (one process) or redlock or `pg_advisory_xact_lock` (several processes), as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
- */
-export interface LockBehaviorOptions {
-  /** Default: reads `lockKey` and `lockTimeoutMs` from the request object. */
-  readonly settings?:
-    | ((request: unknown, context: RequestContext) => LockSettings | undefined)
-    | undefined;
-  /** Receives a `warning` when releasing the lock throws. Without it the error is dropped. */
-  readonly logger?: MediatorLogger | undefined;
-}
-
-function defaultLockSettings(request: unknown): LockSettings | undefined {
-  if (typeof request !== 'object' || request === null) return undefined;
-  const { lockKey, lockTimeoutMs } = request as { lockKey?: unknown; lockTimeoutMs?: unknown };
-  if (typeof lockKey !== 'string') return undefined;
-  return { key: lockKey, timeoutMs: typeof lockTimeoutMs === 'number' ? lockTimeoutMs : undefined };
-}
-
-/**
- * Runs the rest of the pipeline while holding the lock for the request's key
- *; requests without lock settings pass through. The lock is released
- * when the pipeline settles, also when it throws; an error thrown by the release itself is
- * logged (`options.logger`) and never masks the handler's result or error. A lock that is
- * not acquired in time throws
- * `LockTimeoutError`. Place it before the transaction behavior for process locks
- * or after it for transaction-scoped locks.
- *
- * @deprecated Write a small `GenericBehavior` over async-mutex (one process) or redlock or `pg_advisory_xact_lock` (several processes), as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
- */
-export function lockBehavior(
-  resourceLock: ResourceLock,
-  options: LockBehaviorOptions = {},
-): GenericBehavior {
-  const settingsOf = options.settings ?? defaultLockSettings;
-  return async <TReq, TRes>(
-    request: TReq,
-    next: NextHandler<TReq, TRes>,
-    context: RequestContext,
-  ): Promise<Result<TRes>> => {
-    const settings = settingsOf(request, context);
-    if (settings === undefined) return next();
-    const handle = await resourceLock.acquire(settings.key, settings.timeoutMs, context.signal);
-    try {
-      return await next();
-    } finally {
-      // A failing release must not replace the handler's result or its original error.
-      try {
-        await handle.release();
-      } catch (releaseError) {
-        // The logger is guarded too, so the handler's result or error always wins.
-        try {
-          const { logger } = options;
-          if (logger !== undefined && enabled(logger, 'warning')) {
-            logger.log('warning', `Releasing the lock '${settings.key}' failed`, {
-              LockKey: settings.key,
-              RequestName: context.requestName,
-              Exception: releaseError,
-            });
-          }
-        } catch {
-          // Ignored: logging the release failure is best effort.
-        }
-      }
-    }
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Transaction
-// ---------------------------------------------------------------------------
-
-/**
- * Runs work in a transaction.
- *
- * @deprecated Write a small `GenericBehavior` that runs `next()` inside your database transaction (Prisma `$transaction`, Drizzle `db.transaction`), as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
- */
-export interface TransactionRunner {
-  /**
-   * Runs `work` in a transaction and commits when `shouldCommit(result)` is true;
-   * rolls back otherwise and when `work` throws.
-   */
-  execute<T>(
-    work: (signal: AbortSignal | undefined) => Promise<T>,
-    shouldCommit: (result: T) => boolean,
-    signal: AbortSignal | undefined,
-  ): Promise<T>;
-}
-
-/**
- * Options of {@link transactionBehavior}.
- *
- * @deprecated Write a small `GenericBehavior` that runs `next()` inside your database transaction (Prisma `$transaction`, Drizzle `db.transaction`), as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
- */
-export interface TransactionBehaviorOptions {
-  /** Default: `request.transactional === true`. */
-  readonly isTransactional?: ((request: unknown, context: RequestContext) => boolean) | undefined;
-}
-
-function defaultIsTransactional(request: unknown): boolean {
+/** Formats milliseconds as `[-][d.]hh:mm:ss[.fffffff]` for log messages. */
+function formatDuration(ms: number): string {
+  let ticks = Math.round(ms * 10_000);
+  const negative = ticks < 0;
+  if (negative) ticks = -ticks;
+  const ticksPerSecond = 10_000_000;
+  const fraction = ticks % ticksPerSecond;
+  let seconds = Math.floor(ticks / ticksPerSecond);
+  const days = Math.floor(seconds / 86_400);
+  seconds -= days * 86_400;
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const secs = seconds % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
   return (
-    typeof request === 'object' &&
-    request !== null &&
-    (request as { transactional?: unknown }).transactional === true
+    (negative ? '-' : '') +
+    (days > 0 ? `${days}.` : '') +
+    `${pad(hours)}:${pad(minutes)}:${pad(secs)}` +
+    (fraction > 0 ? `.${String(fraction).padStart(7, '0')}` : '')
   );
-}
-
-/**
- * Runs transactional requests through `runner`. The transaction
- * commits unless the result is a failure or the pipeline throws. The runner's signal is
- * passed down the pipeline.
- *
- * @deprecated Write a small `GenericBehavior` that runs `next()` inside your database transaction (Prisma `$transaction`, Drizzle `db.transaction`), as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
- */
-export function transactionBehavior(
-  runner: TransactionRunner,
-  options: TransactionBehaviorOptions = {},
-): GenericBehavior {
-  const isTransactional = options.isTransactional ?? defaultIsTransactional;
-  return <TReq, TRes>(
-    request: TReq,
-    next: NextHandler<TReq, TRes>,
-    context: RequestContext,
-  ): Promise<Result<TRes>> => {
-    if (!isTransactional(request, context)) return next();
-    return runner.execute(
-      (signal) => next(request, signal),
-      (result) => result.ok,
-      context.signal,
-    );
-  };
 }

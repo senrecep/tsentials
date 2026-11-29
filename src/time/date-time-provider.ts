@@ -18,8 +18,7 @@ export interface DateTimeProvider {
   /** Current timestamp in milliseconds (Date.now() equivalent). */
   utcNowMs(): number;
   /**
-   * IANA time zone of the provider's local calendar, used by
-   * calendar helpers such as `getAge`. When absent, those helpers fall back to `'UTC'`.
+   * IANA time zone of the provider's local calendar. Optional; tsentials does not read it.
    */
   readonly timeZone?: string;
 }

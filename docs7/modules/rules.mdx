@@ -183,7 +183,7 @@ console.log(outcome); // cancelled
 - `RuleEngine.if(...)` builds a rule. It does not take a context. Evaluate the returned rule.
 - `evaluate` is sync, so do not `await` it. Fold it into an async pipeline with `fromAsync(p).andThen((v) => RuleEngine.evaluate(rule, v))`.
 - `and` stops at the first failure. Only `andAll` collects every error.
-- `linear` and `linearAsync` are deprecated and will be removed in 5.0. They behave exactly like `and` and `andAsync`; use those.
+- `linear` and `linearAsync` were removed in 5.0. Use `and` and `andAsync`, which behave the same.
 - Errors use `description`, not `message`.
 
 ## Related skills

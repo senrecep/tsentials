@@ -7,7 +7,10 @@ import type { Result } from '../result/result.js';
 export const ResilienceErrorCode = {
   /** The timeout strategy cancelled the operation, `Err.failure('Resilience.Timeout', …)`. */
   Timeout: 'Resilience.Timeout',
-  /** The circuit breaker rejected the call: `Err.failure('Resilience.CircuitBroken', …)`. */
+  /**
+   * Not produced by tsentials. Map the open-circuit error of a circuit-breaker library to
+   * `Err.failure('Resilience.CircuitBroken', …)` so callers can check one code.
+   */
   CircuitBroken: 'Resilience.CircuitBroken',
 } as const;
 
@@ -22,13 +25,6 @@ export class TimeoutRejectedError extends Error {
   override readonly name = 'TimeoutRejectedError';
 }
 
-/**
- * Thrown inside the pipeline when the circuit breaker rejects a call. Mapped to {@link ResilienceErrorCode.CircuitBroken} at the boundary.
- */
-export class BrokenCircuitError extends Error {
-  override readonly name = 'BrokenCircuitError';
-}
-
 const NON_RETRYABLE: ReadonlySet<ErrorType> = new Set<ErrorType>([
   ErrorType.Unauthorized,
   ErrorType.Forbidden,
@@ -38,7 +34,7 @@ const NON_RETRYABLE: ReadonlySet<ErrorType> = new Set<ErrorType>([
 ]);
 
 /**
- * The default transient-failure rule shared by retry, circuit breaker and the
+ * The default transient-failure rule shared by retry and the
  * cancellation check: a failed result is retryable
  * unless its FIRST error is `Unauthorized`, `Forbidden`, `NotFound`, `Validation` or `Domain` —
  * running the operation again would give the same answer. Every other failure type
@@ -52,13 +48,10 @@ export function isRetryable<T>(result: Result<T>): boolean {
 
 /**
  * Converts a thrown value to the error a policy returns for it:
- * timeout → `Resilience.Timeout`, open circuit → `Resilience.CircuitBroken` (both `Failure`),
+ * timeout → `Resilience.Timeout` (`Failure`),
  * anything else → `Err.fromException(e, Unexpected)`.
  */
 export function toResilienceError(error: unknown): AppError {
-  if (error instanceof BrokenCircuitError) {
-    return Err.failure(ResilienceErrorCode.CircuitBroken, 'Circuit breaker is open.');
-  }
   if (error instanceof TimeoutRejectedError) {
     return Err.failure(ResilienceErrorCode.Timeout, 'Operation timed out.');
   }

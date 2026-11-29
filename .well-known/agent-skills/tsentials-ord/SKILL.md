@@ -1,6 +1,6 @@
 ---
 name: tsentials-ord
-description: Use when you need type-safe ordering. Ord<T> with compare for sorting and range checks, reverse for descending order, and contramap/struct for ordering objects by fields. sortBy, min, max, clamp, between and betweenExclusive are deprecated.
+description: Use when you need type-safe ordering. Ord<T> with compare for sorting and range checks, reverse for descending order, and contramap/struct for ordering objects by fields. sortBy, min, max, clamp, between and betweenExclusive were removed in 5.0; use compare.
 ---
 
 # tsentials/ord
@@ -63,11 +63,11 @@ console.log(compare(10, 0) >= 0 && compare(10, 10) <= 0); // true (bounds includ
 console.log(compare(10, 0) > 0 && compare(10, 10) < 0); // false (bounds excluded)
 ```
 
-## Deprecated
+## Removed in 5.0
 
-These are deprecated and will be removed in 5.0. They still work.
+These were deprecated in 4.3 and removed in 5.0. See `docs/MIGRATION-5.md`.
 
-| Deprecated | Use instead |
+| Removed | Use instead |
 |------------|-------------|
 | `sortBy(items, ord)` | `[...items].sort(ord.compare)` |
 | `min(ord, a, b)` | `ord.compare(a, b) <= 0 ? a : b` |

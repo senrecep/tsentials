@@ -364,63 +364,6 @@ describe('ResultChain sync extras', () => {
     if (r.ok) expect(r.value).toBe(6);
   });
 
-  it('tapIf runs side effect when condition true', () => {
-    const seen: number[] = [];
-    chain(Result.success(7)).tapIf(true, (n) => seen.push(n));
-    expect(seen).toEqual([7]);
-  });
-
-  it('tapIf skips side effect when condition false', () => {
-    const seen: number[] = [];
-    chain(Result.success(7)).tapIf(false, (n) => seen.push(n));
-    expect(seen).toHaveLength(0);
-  });
-
-  it('tapErrorIf runs on failure when condition true', () => {
-    const seen: string[] = [];
-    chain(Result.failure(err)).tapErrorIf(true, (errs) => seen.push(errs[0]!.code));
-    expect(seen).toEqual(['Test.Invalid']);
-  });
-
-  it('tapErrorIf skips on failure when condition false', () => {
-    const seen: string[] = [];
-    chain(Result.failure(err)).tapErrorIf(false, (errs) => seen.push(errs[0]!.code));
-    expect(seen).toHaveLength(0);
-  });
-
-  it('tapErrorIf supports function condition', () => {
-    const seen: string[] = [];
-    chain(Result.failure(err)).tapErrorIf(
-      (errs) => errs.length > 0,
-      (errs) => seen.push(errs[0]!.code),
-    );
-    expect(seen).toEqual(['Test.Invalid']);
-  });
-
-  it('compensateFirst recovers using first error', () => {
-    const r = chain(Result.failure<number>(err))
-      .compensateFirst((firstErr) => {
-        expect(firstErr.code).toBe('Test.Invalid');
-        return Result.success(55);
-      })
-      .unwrap();
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value).toBe(55);
-  });
-
-  it('compensateFirst passes through success', () => {
-    const called: boolean[] = [];
-    const r = chain(Result.success(3))
-      .compensateFirst(() => {
-        called.push(true);
-        return Result.success(0);
-      })
-      .unwrap();
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value).toBe(3);
-    expect(called).toHaveLength(0);
-  });
-
   it('recover recovers matching error', () => {
     const r = chain(Result.failure<number>(err))
       .recover(
@@ -450,27 +393,6 @@ describe('ResultChain sync extras', () => {
   it('always runs fn unconditionally on failure', () => {
     const v = chain(Result.failure(err)).always((r) => (r.ok ? 'yes' : 'no'));
     expect(v).toBe('no');
-  });
-});
-
-describe('ResultChain.elseWith', () => {
-  it('returns value when chain is success', () => {
-    const val = chain(Result.success(42)).elseWith(() => 0);
-    expect(val).toBe(42);
-  });
-
-  it('calls factory with errors when chain is failure', () => {
-    const err2 = Err.validation('Code', 'msg');
-    const val = chain(Result.failure<number>(err2)).elseWith((errs) => errs.length * 10);
-    expect(val).toBe(10);
-  });
-
-  it('works when T is a function type', () => {
-    const fn = () => 99;
-    const val = chain(Result.failure<() => number>(Err.validation('Code', 'msg'))).elseWith(
-      () => fn,
-    );
-    expect(val).toBe(fn);
   });
 });
 
@@ -518,26 +440,6 @@ describe('ResultChain async API continued', () => {
     expect(called).toHaveLength(0);
   });
 
-  it('compensateFirstAsync recovers using first error', async () => {
-    const r = await chain(Result.failure<number>(err)).compensateFirstAsync(async (firstErr) => {
-      expect(firstErr.code).toBe('Test.Invalid');
-      return Result.success(99);
-    });
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value).toBe(99);
-  });
-
-  it('compensateFirstAsync passes through success', async () => {
-    const called: boolean[] = [];
-    const r = await chain(Result.success(7)).compensateFirstAsync(async () => {
-      called.push(true);
-      return Result.success(0);
-    });
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value).toBe(7);
-    expect(called).toHaveLength(0);
-  });
-
   it('recoverAsync recovers matching error', async () => {
     const r = await chain(Result.failure<number>(err)).recoverAsync(
       (e) => e.code === 'Test.Invalid',
@@ -559,5 +461,12 @@ describe('ResultChain async API continued', () => {
     const r = await chain(Result.failure<number>(err)).elseAsync(async (errs) => errs.length * 10);
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.value).toBe(10);
+  });
+});
+
+describe('ResultChain.toAsync', () => {
+  it('lifts the chain into a ResultAsync', async () => {
+    expect(await chain(Result.success(3)).toAsync()).toEqual(Result.success(3));
+    expect(await chain(Result.failure<number>(err)).toAsync()).toEqual(Result.failure(err));
   });
 });

@@ -1,6 +1,5 @@
 import {
   createPaginationResponse,
-  normalizeCursorRequest,
   normalizePaginationRequest,
   PAGINATION_DEFAULTS,
   paginate,
@@ -88,38 +87,6 @@ describe('skipCount', () => {
     [INT_MIN, INT_MAX, 0],
   ])('page %i size %i → %i', (pageNumber, pageSize, expected) => {
     expect(skipCount({ pageNumber, pageSize })).toBe(expected);
-  });
-});
-
-describe('normalizeCursorRequest', () => {
-  it('default limit is ten', () => {
-    expect(normalizeCursorRequest({}).limit).toBe(10);
-  });
-
-  it('raises a negative limit and trims search', () => {
-    expect(normalizeCursorRequest({ limit: -3, search: ' x ' })).toEqual({
-      cursor: undefined,
-      limit: 1,
-      search: 'x',
-    });
-  });
-
-  it('does not lower a large limit without cap', () => {
-    expect(normalizeCursorRequest({ limit: 10_000 }).limit).toBe(10_000);
-  });
-
-  it('applies a cap', () => {
-    expect(normalizeCursorRequest({ limit: 50 }, 50).limit).toBe(50);
-    expect(normalizeCursorRequest({ limit: 51 }, 50).limit).toBe(50);
-    expect(normalizeCursorRequest({ limit: -1 }, 50).limit).toBe(1);
-  });
-
-  it.each([0, -1])('throws for invalid cap %i', (cap) => {
-    expect(() => normalizeCursorRequest({}, cap)).toThrow(RangeError);
-  });
-
-  it('keeps the cursor', () => {
-    expect(normalizeCursorRequest({ cursor: 42, limit: 5 }).cursor).toBe(42);
   });
 });
 
