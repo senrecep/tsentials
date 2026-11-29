@@ -934,6 +934,8 @@ This applies to `Result.tryAsync`, `Result.traverseAsync`, `Result.sequenceAsync
 
 `Validator.validateAsync` differs: a caller abort rejects with `signal.reason`, and an exception thrown by an async rule predicate or by `configure` rejects too. It is never turned into a failure. Use `mustAsync` predicates that return `false` for validation failures.
 
+`fromStandardSchemaAsync` differs the same way: a caller abort rejects with `signal.reason`, and an exception thrown by the schema's `validate` rejects too. Only the schema's issues become a failure.
+
 ```ts
 import { Result, isCallerAbort } from 'tsentials/result';
 
@@ -1005,7 +1007,30 @@ console.log(isJson(cyclic)); // false (a cycle returns false instead of throwing
 | `Json.SyntaxError` | `JSON.parse` failed on malformed input |
 | `Json.ValidationError` | The parsed value is not valid JSON data |
 | `Json.TypeValidationError` | `parseAndValidate`: the type guard returned `false` |
+| `<path>.Invalid` | `parseAndValidate` with a Standard Schema: one error per issue |
 | `Json.StringifyFailed` | `JSON.stringify` failed, for example on a cycle |
+
+`parseAndValidate` also takes a Standard Schema (zod, valibot, ...) in place of the guard. Each issue becomes `Err.validation('<path>.Invalid', message)`, as in [`fromStandardSchema`](#standard-schema).
+
+```ts
+import { parseAndValidate } from 'tsentials/json';
+import type { StandardSchemaV1 } from 'tsentials/validation';
+
+const idSchema: StandardSchemaV1<unknown, { id: number }> = {
+  '~standard': {
+    version: 1,
+    vendor: 'example',
+    validate: (v) =>
+      typeof (v as { id?: unknown }).id === 'number'
+        ? { value: v as { id: number } }
+        : { issues: [{ message: 'id must be a number', path: ['id'] }] },
+  },
+};
+
+console.log(parseAndValidate('{"id":7}', idSchema)); // { ok: true, value: { id: 7 } }
+const wrong = parseAndValidate('{"id":"x"}', idSchema);
+console.log(!wrong.ok && wrong.errors[0]?.code); // id.Invalid
+```
 
 `isJsonObject` accepts plain objects only and rejects `Date`, `Map`, `RegExp` and class instances.
 
@@ -1327,6 +1352,37 @@ console.log(codes(Validator.validateWith(Result.success(user), (rules) => rules.
 
 Other rules: `must(pred)`, `must(pred, code, message)`, `notNull`, `length`, `matches`, `greaterThan`, `inclusiveBetween`, `minCount`, `isDefinedEnum`, `isOneOf`, `setValidator`, `satisfies(rule)`. `validate()` throws `TypeError` when `configure` returns a promise or leaves an async rule un-awaited. `validateAsync` rejects on a caller abort and on an exception in an async predicate (see [Cancellation](#cancellation-abortsignal)).
 
+### Standard Schema
+
+`fromStandardSchema(schema, value)` validates with any [Standard Schema](https://standardschema.dev) (zod, valibot, arktype, effect Schema) and returns a `Result`. Each issue becomes `Err.validation('<path>.Invalid', message)`. The path has the same format as `Validator` codes (`address.city`, `items[0].sku`). An issue without a path has the code `Invalid`.
+
+```ts
+import { fromStandardSchema, fromStandardSchemaAsync, type StandardSchemaV1 } from 'tsentials/validation';
+
+// A hand-written schema. A zod or valibot schema works the same way.
+const userSchema: StandardSchemaV1<unknown, { name: string }> = {
+  '~standard': {
+    version: 1,
+    vendor: 'example',
+    validate: (value) => {
+      const name = (value as { name?: unknown }).name;
+      return typeof name === 'string' && name !== ''
+        ? { value: { name } }
+        : { issues: [{ message: 'Name is required.', path: ['name'] }] };
+    },
+  },
+};
+
+console.log(fromStandardSchema(userSchema, { name: 'Ada' })); // { ok: true, value: { name: 'Ada' } }
+const bad = fromStandardSchema(userSchema, {});
+console.log(!bad.ok && bad.errors[0]?.code, !bad.ok && bad.errors[0]?.description); // name.Invalid Name is required.
+
+const checked = await fromStandardSchemaAsync(userSchema, { name: 'Bo' }, { signal: AbortSignal.timeout(1_000) });
+console.log(checked.ok); // true
+```
+
+`fromStandardSchema` throws a `TypeError` when the schema validates asynchronously; use `fromStandardSchemaAsync` for those. `fromStandardSchemaAsync` rejects on a caller abort and when the schema throws.
+
 ---
 
 ## Resilience
@@ -1440,6 +1496,19 @@ console.log(Status.wireNames); // [ 'pending', 'on', 'disabled', 'unknown' ]
 ```
 
 Parsing is case-insensitive and accepts wire names, member names, aliases and numbers. An invalid value is a `Validation` failure that lists the allowed values. `mode: 'data'` returns the fallback member instead. An enum has at most one fallback, and a duplicate wire name or alias throws `TypeError`.
+
+An enum definition is also a Standard Schema (vendor `tsentials`). Pass it where a Standard Schema is expected. Strings go through `parse` and numbers through `parseNumber`. Other values are rejected. Through the bridge, the error code is `Invalid`, not `Enum.InvalidValue`, and the enum metadata is dropped: only the message is kept. Call `parse` when you need the specific code.
+
+```ts
+import { defineEnum } from 'tsentials/enums';
+import { fromStandardSchema } from 'tsentials/validation';
+
+const Color = defineEnum('Color', { Red: {}, Green: {} });
+console.log(Color['~standard'].validate('green')); // { value: 'Green' }
+console.log(fromStandardSchema(Color, 0)); // { ok: true, value: 'Red' }
+const nope = fromStandardSchema(Color, 'blue');
+console.log(!nope.ok && nope.errors[0]?.description); // 'blue' is not a valid Color. Allowed values: red, green.
+```
 
 ---
 

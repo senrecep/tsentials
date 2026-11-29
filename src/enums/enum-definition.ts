@@ -1,5 +1,6 @@
 import { type AppError, Err, ErrorMetadata } from '../errors/index.js';
 import { Result } from '../result/index.js';
+import type { StandardSchemaV1Props } from '../validation/standard-schema.js';
 import { convertEnumName, type EnumNaming } from './naming.js';
 
 const INT32_MIN = -2_147_483_648;
@@ -103,6 +104,11 @@ export interface EnumDefinition<K extends string> {
   is(value: unknown): value is K;
   /** Builds the rejection details for `value`. */
   createError(value: string, mode?: EnumParseMode, path?: string): EnumValueError;
+  /**
+   * Standard Schema support: the definition can be passed where a Standard Schema is
+   * expected. Strings go through `parse`, numbers through `parseNumber` (input mode).
+   */
+  readonly '~standard': StandardSchemaV1Props<unknown, K>;
 }
 
 /** Member name union of a definition: `type Status = EnumMember<typeof Status>`. */
@@ -428,5 +434,19 @@ export function defineEnum<K extends string>(
     infoOf,
     is: (value: unknown): value is K => typeof value === 'string' && byName.has(value),
     createError,
+    '~standard': Object.freeze({
+      version: 1 as const,
+      vendor: 'tsentials',
+      validate: (value: unknown) => {
+        if (typeof value !== 'string' && typeof value !== 'number') {
+          const got = value === null ? 'null' : typeof value;
+          return { issues: [{ message: `Expected a string or number for ${name}, got ${got}.` }] };
+        }
+        const result = typeof value === 'string' ? parse(value) : parseNumber(value);
+        return result.ok
+          ? { value: result.value }
+          : { issues: result.errors.map((e) => ({ message: e.description })) };
+      },
+    }),
   });
 }

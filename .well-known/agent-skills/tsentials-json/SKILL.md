@@ -1,6 +1,6 @@
 ---
 name: tsentials-json
-description: Use when parsing or stringifying JSON without exceptions in tsentials. safeJsonParse and safeJsonStringify return Result instead of throwing, parseAndValidate parses and checks the value with your own type guard, and the Json, JsonObject, JsonArray and JsonPrimitive types with the isJson, isJsonObject, isJsonArray and isJsonPrimitive guards check JSON structure at compile time and at runtime.
+description: Use when parsing or stringifying JSON without exceptions in tsentials. safeJsonParse and safeJsonStringify return Result instead of throwing, parseAndValidate parses and checks the value with your own type guard, and the Json, JsonObject, JsonArray and JsonPrimitive types with the isJson, isJsonObject, isJsonArray and isJsonPrimitive guards check JSON structure at compile time and at runtime. parseAndValidate also accepts a Standard Schema in place of the guard.
 ---
 
 # tsentials/json
@@ -66,6 +66,28 @@ console.log(user.ok && user.value.name); // Alice
 
 const wrong = parseAndValidate('{"name":"Alice"}', isUser);
 if (!wrong.ok) console.log(wrong.errors[0]?.code); // Json.TypeValidationError
+```
+
+`parseAndValidate(text, schema)` takes a Standard Schema (zod, valibot, ...) in place of the guard and returns the schema's output type. Each issue becomes `Err.validation('<path>.Invalid', message)`. An async schema throws a `TypeError`.
+
+```ts
+import { parseAndValidate } from 'tsentials/json';
+import type { StandardSchemaV1 } from 'tsentials/validation';
+
+const idSchema: StandardSchemaV1<unknown, { id: number }> = {
+  '~standard': {
+    version: 1,
+    vendor: 'example',
+    validate: (v) =>
+      typeof (v as { id?: unknown }).id === 'number'
+        ? { value: v as { id: number } }
+        : { issues: [{ message: 'id must be a number', path: ['id'] }] },
+  },
+};
+
+console.log(parseAndValidate('{"id":7}', idSchema)); // { ok: true, value: { id: 7 } }
+const bad = parseAndValidate('{"id":"x"}', idSchema);
+if (!bad.ok) console.log(bad.errors[0]?.code, bad.errors[0]?.description); // id.Invalid id must be a number
 ```
 
 ## safeJsonStringify

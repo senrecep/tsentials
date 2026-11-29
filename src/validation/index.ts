@@ -20,5 +20,15 @@ export type { Comparable, ValidationMessage } from './internal.js';
 export type { CollectionPath, ElementOf, PathValue, PropertyPath } from './property-path.js';
 export type { EqualOptions, MustOptions, RuleChain } from './rule-chain.js';
 export type { RuleContext } from './rule-context.js';
+export type {
+  StandardSchemaOutput,
+  StandardSchemaV1,
+  StandardSchemaV1Issue,
+  StandardSchemaV1PathSegment,
+  StandardSchemaV1Props,
+  StandardSchemaV1Result,
+  StandardSchemaV1Types,
+} from './standard-schema.js';
+export { fromStandardSchema, fromStandardSchemaAsync } from './standard-schema.js';
 export type { AsyncConfigure, Configure } from './validator.js';
 export { Validator } from './validator.js';

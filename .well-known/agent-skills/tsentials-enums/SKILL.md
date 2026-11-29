@@ -1,6 +1,6 @@
 ---
 name: tsentials-enums
-description: Use when you need enums with wire names, aliases and safe parsing in TypeScript with tsentials/enums. defineEnum() declares members with explicit or derived wire names, int32 values, aliases and an optional fallback member; parse/parseNumber return Result<T> instead of throwing; format converts a member back to its wire name or number.
+description: Use when you need enums with wire names, aliases and safe parsing in TypeScript with tsentials/enums. defineEnum() declares members with explicit or derived wire names, int32 values, aliases and an optional fallback member; parse/parseNumber return Result<T> instead of throwing; format converts a member back to its wire name or number. A definition is also a Standard Schema through its ~standard property.
 ---
 
 # tsentials/enums
@@ -117,6 +117,21 @@ const Status = defineEnum('Status', { Pending: {}, Active: 'on', Unknown: { fall
 const json = JSON.stringify([Status.format('Active'), 'archived']);
 const read = (JSON.parse(json) as string[]).map((text) => Status.parse(text, { mode: 'data' }));
 console.log(read.map((r) => (r.ok ? r.value : 'failed')).join(', ')); // Active, Unknown
+```
+
+## Standard Schema
+
+Every definition has a `'~standard'` property (vendor `tsentials`), so it is a Standard Schema. Strings go through `parse` and numbers through `parseNumber`, both in input mode. Other values are rejected. A failure becomes one issue with the error description as its message. `fromStandardSchema` then reports the code `Invalid`, not `Enum.InvalidValue`, and drops the enum metadata (`enumType`, `value`, `allowedValues`). Call `parse` when you need the specific code.
+
+```ts
+import { defineEnum } from 'tsentials/enums';
+import { fromStandardSchema } from 'tsentials/validation';
+
+const Color = defineEnum('Color', { Red: {}, Green: {} });
+console.log(Color['~standard'].validate('green')); // { value: 'Green' }
+console.log(fromStandardSchema(Color, 1)); // { ok: true, value: 'Green' }
+const bad = fromStandardSchema(Color, 'blue');
+if (!bad.ok) console.log(bad.errors[0]?.code); // Invalid
 ```
 
 ## Gotchas

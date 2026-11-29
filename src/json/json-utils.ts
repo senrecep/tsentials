@@ -1,6 +1,8 @@
 import { Err } from '../errors/app-error.js';
 import type { Result } from '../result/result.js';
 import { Result as R } from '../result/result.js';
+import type { StandardSchemaOutput, StandardSchemaV1 } from '../validation/standard-schema.js';
+import { fromStandardSchema } from '../validation/standard-schema.js';
 import { isJson } from './json-guards.js';
 import type { Json } from './json-types.js';
 
@@ -67,6 +69,19 @@ export function safeJsonStringify(value: Json): Result<string> {
 export function parseAndValidate<T>(
   jsonString: string,
   guard: (value: unknown) => value is T,
+): Result<T>;
+/**
+ * Parses a JSON string and validates it with a Standard Schema (zod, valibot, ...).
+ * Each issue becomes `Err.validation('<path>.Invalid', message)`. Throws a TypeError when
+ * the schema validates asynchronously.
+ */
+export function parseAndValidate<S extends StandardSchemaV1>(
+  jsonString: string,
+  schema: S,
+): Result<StandardSchemaOutput<S>>;
+export function parseAndValidate<T>(
+  jsonString: string,
+  guard: ((value: unknown) => value is T) | StandardSchemaV1<unknown, T>,
 ): Result<T> {
   let parsed: unknown;
   try {
@@ -76,6 +91,8 @@ export function parseAndValidate<T>(
     return R.failure(Err.validation('Json.SyntaxError', msg));
   }
 
+  // Checked first: some schemas (arktype) are callable functions.
+  if ('~standard' in guard) return fromStandardSchema(guard, parsed);
   if (guard(parsed)) {
     return R.success(parsed);
   }

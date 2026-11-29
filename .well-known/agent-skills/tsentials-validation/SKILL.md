@@ -1,6 +1,6 @@
 ---
 name: tsentials-validation
-description: Use when validating an object's properties with tsentials/validation. Validator.validate(model, rules => rules.for('path').notEmpty().maxLength(50)) returns Result<T> with error codes like 'address.city.NotEmpty'. Covers nested paths, forEach for collections, cascade modes, Validator<T> subclasses, enum rules, validateAsync with mustAsync and AbortSignal, and validateWith as a railway step.
+description: Use when validating an object's properties with tsentials/validation. Validator.validate(model, rules => rules.for('path').notEmpty().maxLength(50)) returns Result<T> with error codes like 'address.city.NotEmpty'. Covers nested paths, forEach for collections, cascade modes, Validator<T> subclasses, enum rules, validateAsync with mustAsync and AbortSignal, and validateWith as a railway step. fromStandardSchema and fromStandardSchemaAsync turn a Standard Schema (zod, valibot, arktype) into a Result with <path>.Invalid codes.
 ---
 
 # tsentials/validation
@@ -197,6 +197,34 @@ const failed = Validator.validateWith(Result.failure<{ name: string }>(Err.notFo
   rules.for('name').notEmpty();
 });
 console.log(ok.ok, failed.ok ? '' : failed.errors[0]?.code); // true User.NotFound
+```
+
+## Standard Schema
+
+`fromStandardSchema(schema, value)` validates with any Standard Schema (zod, valibot, arktype, effect Schema) and returns `Result<Output>`. Each issue becomes `Err.validation('<path>.Invalid', message)`. Paths use the `Validator` format: `address.city`, `items[0].sku`. An issue without a path has the code `Invalid`. The sync form throws a `TypeError` when the schema is async; `fromStandardSchemaAsync(schema, value, { signal })` handles both and rejects on a caller abort or when the schema throws.
+
+```ts
+import { fromStandardSchema, fromStandardSchemaAsync, type StandardSchemaV1 } from 'tsentials/validation';
+
+const orderSchema: StandardSchemaV1<unknown, { items: { sku: string }[] }> = {
+  '~standard': {
+    version: 1,
+    vendor: 'example',
+    validate: (value) => {
+      const items = (value as { items?: { sku?: unknown }[] }).items ?? [];
+      const issues = items.flatMap((item, i) =>
+        typeof item.sku === 'string' ? [] : [{ message: 'SKU is required.', path: ['items', i, 'sku'] }],
+      );
+      return issues.length > 0 ? { issues } : { value: value as { items: { sku: string }[] } };
+    },
+  },
+};
+
+const r = fromStandardSchema(orderSchema, { items: [{ sku: 'A1' }, {}] });
+console.log(r.ok ? 'ok' : r.errors.map((e) => e.code)); // [ 'items[1].sku.Invalid' ]
+
+const ok = await fromStandardSchemaAsync(orderSchema, { items: [{ sku: 'A1' }] });
+console.log(ok.ok); // true
 ```
 
 ## Gotchas
