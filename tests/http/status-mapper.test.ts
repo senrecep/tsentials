@@ -1,3 +1,4 @@
+import { ErrorMetadata } from '../../src/errors/error-metadata.js';
 import { ErrorType } from '../../src/errors/error-type.js';
 import {
   extractErrorDescription,
@@ -441,15 +442,30 @@ describe('problemDetailsToErrors with errorCodes', () => {
   });
 
   it('keeps errors entries whose code is not in errorCodes after the listed codes', () => {
-    const errors = problemDetailsToErrors(400, {
-      title: 'Bad Request',
+    const errors = problemDetailsToErrors(409, {
+      title: 'Conflict',
       errorCodes: ['A', 7, 'A'],
       errors: { Email: ['Email is invalid'] },
     });
     expect(pick(errors)).toEqual([
-      ['A', ErrorType.Validation, 'Bad Request'],
+      ['A', ErrorType.Conflict, 'Conflict'],
       ['Email', ErrorType.Validation, 'Email is invalid'],
     ]);
+  });
+
+  it('keeps the listed codes without entries next to field entries of a validation response', () => {
+    const errors = problemDetailsToErrors(400, {
+      title: 'Bad Request',
+      errorCodes: ['A', 'B'],
+      errors: { Email: ['Email is invalid'], B: 'b' },
+    });
+    expect(pick(errors)).toEqual([
+      ['A', ErrorType.Validation, 'Bad Request'],
+      ['B', ErrorType.Validation, 'b'],
+      ['Email', ErrorType.Validation, 'Email is invalid'],
+    ]);
+    expect(ErrorMetadata.getField(errors[2]?.metadata)).toBe('Email');
+    expect(errors[1]?.metadata).toBeUndefined();
   });
 
   it('ignores an errorCodes value that is not an array of codes', () => {

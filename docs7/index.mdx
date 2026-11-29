@@ -639,7 +639,7 @@ console.log(Result.firstError(r).code); // Order.Shipped
 ### Error metadata
 
 ```ts
-import { Err, ErrorMetadata } from 'tsentials/errors';
+import { Err, ErrorMetadata, groupErrorsByField } from 'tsentials/errors';
 
 const meta = ErrorMetadata.fromRecord({ field: 'email', constraint: 'unique' });
 const err = Err.validation('Email.Taken', 'Email is taken', meta);
@@ -659,9 +659,13 @@ console.log(ErrorMetadata.fromException(sysErr).get('code')); // ECONNREFUSED
 // The field an error belongs to, under ErrorMetadata.FIELD_KEY ('field')
 const fieldErr = Err.validation('Email.Invalid', 'Invalid format', ErrorMetadata.forField('email'));
 console.log(ErrorMetadata.getField(fieldErr.metadata)); // email
+
+// Descriptions grouped by field; an error without a field is grouped by its code
+console.log(groupErrorsByField([fieldErr, Err.conflict('User.Exists', 'Taken')]));
+// { email: [ 'Invalid format' ], 'User.Exists': [ 'Taken' ] }
 ```
 
-`ErrorMetadata.fromException` sets `exceptionType`, `exceptionMessage` and `exceptionStackTrace` (not `exceptionStack`), plus a nested `innerException` map when `error.cause` is an `Error`. It also copies the error's own enumerable string, number and boolean fields, such as `code`, `errno`, `syscall` and `detail`, without replacing those keys. For an `AggregateError` it adds `innerExceptions`, a map from each index of `errors` to that error's details (a non-Error entry becomes a string). `ErrorMetadata.withStackTrace()` captures the current call stack under `stackTrace`. `getField` returns `undefined` when the field is missing or not a string.
+`ErrorMetadata.fromException` sets `exceptionType`, `exceptionMessage` and `exceptionStackTrace` (not `exceptionStack`), plus a nested `innerException` map when `error.cause` is an `Error`. It also copies the error's own enumerable string, number and boolean fields, such as `code`, `errno`, `syscall` and `detail`, without replacing those keys. For an `AggregateError` it adds `innerExceptions`, a map from each index of `errors` to that error's details (a non-Error entry becomes a string). `ErrorMetadata.withStackTrace()` captures the current call stack under `stackTrace`. `getField` returns `undefined` when the field is missing or not a string. `groupErrorsByField(errors, { naming? })` groups the descriptions by `field` metadata, else by code; `naming` renames each segment of a field path (such as `toCamelCase` from `tsentials/string`) and keeps `[i]`.
 
 ---
 
@@ -805,7 +809,7 @@ console.log(HttpCodes.TooEarly); // 425
 
 The mapping is not the inverse of `errorTypeToHttpStatus`: 500 maps to `Unexpected`, while `Failure` maps back to 500. `HttpCodes` holds 40 typed status constants from 2xx to 5xx.
 
-Error responses in `application/problem+json` (RFC 9457) are read by `problemDetailsToErrors`. An `errors` extension (list or dictionary) gives one `AppError` per entry; entries without a valid `type` are `Validation`. An `errorCodes` extension keeps the server's domain codes, such as `User.NotFound` instead of `Http.404`. Otherwise `detail`, then `title`, becomes the description.
+Error responses in `application/problem+json` (RFC 9457) are read by `problemDetailsToErrors`. An `errors` extension (list or dictionary) gives one `AppError` per entry; entries without a valid `type` are `Validation`. A dictionary key that `errorCodes` does not list is a field name: the error gets it as `field` metadata. An `errorCodes` extension keeps the server's domain codes, such as `User.NotFound` instead of `Http.404`. Otherwise `detail`, then `title`, becomes the description.
 
 ### Problem responses
 
@@ -837,27 +841,40 @@ console.log(res.status, res.headers.get('content-type')); // 400 application/pro
 
 The primary error is the one with the highest status (the first on a tie). It gives `status`, `title` and `detail`. `errorCodes` lists every code once, in order, and `errors` lists the `Validation` errors as `{ code, description }`. Options: `status`, `title`, `detail`, `typeUri`, `extensions` and, for responses, `headers`.
 
+A body with a status of 500 or more hides exception details: `detail` is `SERVER_ERROR_DETAIL` (`An unexpected error occurred.`, also over the `detail` option), and the `extensions` members `exception`, `exceptionType`, `exceptionMessage`, `exceptionStackTrace`, `innerException`, `innerExceptions` and `stackTrace` are left out. `title`, `type` and `errorCodes` stay. This covers every error whose status is 500 or more, so a `Failure` error such as `Err.failure('Order.Locked', 'The order is locked.')` loses its description too; give such business errors a 4xx status with `statusOf`, or pass `exposeExceptionDetails: true` to keep everything, for example in development.
+
 More options and helpers:
 
-- `statusOf` gives the status of each error. The default is `errorTypeToHttpStatus(e.type)`. `statusOf: defaultErrorStatus` answers `Http.PreconditionFailed` 412, `Http.PreconditionRequired` 428, `Http.UnsupportedMediaType` 415, `Http.PayloadTooLarge` 413, `Idempotency.KeyReused` 422, `Idempotency.InFlight` 409 and the other key errors 400.
+- `statusOf` gives the status of each error. The default is `defaultErrorStatus`: a `Conflict` `Http.PreconditionFailed` 412, `Http.PreconditionRequired` 428, `Http.UnsupportedMediaType` 415, `Http.PayloadTooLarge` 413, `Idempotency.KeyReused` 422, `Idempotency.InFlight` 409, the other key errors 400, and `errorTypeToHttpStatus(e.type)` for any other error. Pass `(e) => errorTypeToHttpStatus(e.type)` to use the type alone.
+- `errorsShape` sets the shape of the `Validation` errors in `errors`: `'list'` (default) `[{ code, description }]`, `'dictionary'` `{ [code]: description[] }`, or `'byField'` `{ [field]: description[] }`. `byField` groups by the `field` metadata, else by the code (`groupErrorsByField` from `tsentials/errors`), and leaves the codes of the errors written under a field key out of `errorCodes`; `fieldName` renames each segment of a field path and keeps `[i]` (it applies only to `byField`). Each shape reads back with `problemDetailsToErrors`; `byField` gives one error per message with the field as code and `field` metadata, and every other error once. A `dictionary` written with `errorFields: { codes: false }` reads back with each code also as `field` metadata, since only `errorCodes` tells codes from fields.
+- `errorFields: { codes, validationErrors, messages, allErrors }` picks the error members. `codes: false` leaves out `errorCodes`, `validationErrors: false` leaves out `errors` (whatever `errorsShape` is), `messages: true` adds the description of every error, and `allErrors: true` writes every error in `errors` as `Err.toJSON` gives it, which reads back exactly. In a body with exception details hidden, an error whose own status is 500 or more, and the primary error, are written in `allErrors` and `messages` with the description `SERVER_ERROR_DETAIL` and no metadata.
 - `request` adds `instance` (the URL path, or `PUT /items/7` with `instance: 'methodAndPath'`) and `traceId` (from a valid `traceparent` header). The query string is never written.
 - An `Idempotency.*` primary error adds a top-level `code`, and `Idempotency.InFlight` with finite, non-negative `retryAfterMs` metadata adds `retry-after`.
 - `resultToResponse(result, { success: { status, headers } })` changes the success response. `resultToCreated(result, (v) => location)` answers 201 with `Location`. `resultToNoContent(result)` answers 204.
 
 ```ts
-import { defaultErrorStatus, resultToCreated, toProblemDetails } from 'tsentials/http';
+import { resultToCreated, toProblemDetails } from 'tsentials/http';
 import { Result } from 'tsentials/result';
-import { Err } from 'tsentials/errors';
+import { Err, ErrorMetadata } from 'tsentials/errors';
+import { toCamelCase } from 'tsentials/string';
 
 const request = new Request('https://example.com/items/7?page=2', {
   headers: { traceparent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01' },
 });
-const body = toProblemDetails([Err.validation('Http.PayloadTooLarge', 'Too big.')], {
-  statusOf: defaultErrorStatus,
-  request,
-});
+const body = toProblemDetails([Err.validation('Http.PayloadTooLarge', 'Too big.')], { request });
 console.log(body.status, body.title, body.instance, body['traceId']);
 // 413 Payload Too Large /items/7 0af7651916cd43dd8448eb211c80319c
+
+const crash = Err.unexpected('Db.Down', 'password authentication failed');
+console.log(toProblemDetails([crash], { extensions: { exceptionMessage: 'secret' } }).detail);
+// An unexpected error occurred.
+
+const invalid = [
+  Err.validation('Sku.Empty', 'Sku is required.', ErrorMetadata.forField('Items[0].Sku')),
+  Err.validation('Order.Empty', 'The order has no items.'),
+];
+console.log(toProblemDetails(invalid, { errorsShape: 'byField', fieldName: toCamelCase }).errors);
+// { 'items[0].sku': [ 'Sku is required.' ], 'Order.Empty': [ 'The order has no items.' ] }
 
 const created = resultToCreated(Result.success({ id: 7 }), (item) => `/items/${item.id}`);
 console.log(created.status, created.headers.get('location')); // 201 /items/7
@@ -867,21 +884,18 @@ console.log(created.status, created.headers.get('location')); // 201 /items/7
 
 `withProblemDetails(handler, options?)` wraps a fetch-style handler `(request, ...rest)` so it always answers a `Response`. A returned `Response` is sent as is and a returned `Result` goes through `resultToResponse`. A throw caused by the request's own abort answers 499. Any other throw goes to `onError`, then to the first of `mappers` that returns a problem, then a `DomainError` answers its errors, and anything else answers 500 `An unexpected error occurred.` without the thrown message.
 
-`readJsonBody(request, { maxBytes?, guard?, signal? })` reads a JSON body as a `Result`. A content type that is not JSON fails with `Http.UnsupportedMediaType`. A body over `maxBytes` (default 1 MiB; `0` or `Infinity` turns it off; NaN or a negative value rejects with a `RangeError`) fails with `Http.PayloadTooLarge`, and reading stops there. An empty or malformed body, or a value the `guard` rejects, fails with code `$`. All three are `Validation`; with `statusOf: defaultErrorStatus` they answer 415, 413 and 400. The caller's abort rejects.
+`readJsonBody(request, { maxBytes?, guard?, signal? })` reads a JSON body as a `Result`. A content type that is not JSON fails with `Http.UnsupportedMediaType`. A body over `maxBytes` (default 1 MiB; `0` or `Infinity` turns it off; NaN or a negative value rejects with a `RangeError`) fails with `Http.PayloadTooLarge`, and reading stops there. An empty or malformed body, or a value the `guard` rejects, fails with code `$`. All three are `Validation`; the problem helpers answer them with 415, 413 and 400. The caller's abort rejects.
 
 ```ts
-import { defaultErrorStatus, readJsonBody, withProblemDetails } from 'tsentials/http';
+import { readJsonBody, withProblemDetails } from 'tsentials/http';
 import { Result } from 'tsentials/result';
 
-const echo = withProblemDetails(
-  async (request: Request) => {
-    const body = await readJsonBody(request, { maxBytes: 100 });
-    if (!body.ok) return body;
-    if (body.value === 'crash') throw new Error('secret detail');
-    return Result.success({ received: body.value });
-  },
-  { statusOf: defaultErrorStatus },
-);
+const echo = withProblemDetails(async (request: Request) => {
+  const body = await readJsonBody(request, { maxBytes: 100 });
+  if (!body.ok) return body;
+  if (body.value === 'crash') throw new Error('secret detail');
+  return Result.success({ received: body.value });
+});
 
 const post = (body: string, type = 'application/json') =>
   new Request('https://example.com/echo', { method: 'POST', body, headers: { 'content-type': type } });

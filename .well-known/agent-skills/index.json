@@ -17,7 +17,7 @@
     },
     {
       "name": "tsentials-errors",
-      "description": "Use when creating or reading structured error values in tsentials. Covers the Err factories (failure, validation, notFound, conflict, unauthorized, forbidden, domain, unexpected, unknown, fromException, combine, equals, with, toJSON, fromJSON), the Err.is/Err.isAnyOf type guards, AppError<K> (code, description, type, metadata) and its narrowed aliases (NotFoundError, DomainKindError, ...), the ErrorType enum, ErrorMetadata maps, errorTypeToHttpStatus, and DomainError for throwing typed errors.",
+      "description": "Use when creating or reading structured error values in tsentials. Covers the Err factories (failure, validation, notFound, conflict, unauthorized, forbidden, domain, unexpected, unknown, fromException, combine, equals, with, toJSON, fromJSON), the Err.is/Err.isAnyOf type guards, AppError<K> (code, description, type, metadata) and its narrowed aliases (NotFoundError, DomainKindError, ...), the ErrorType enum, ErrorMetadata maps, groupErrorsByField, errorTypeToHttpStatus, and DomainError for throwing typed errors.",
       "files": ["SKILL.md"]
     },
     {
@@ -32,7 +32,7 @@
     },
     {
       "name": "tsentials-http",
-      "description": "Use when making HTTP calls that return Result<T> instead of throwing, or answering HTTP requests on the server with tsentials. Client side covers fetchResult (get/post/put/patch/delete/send), RequestBuilder (headers, query, route placeholders, json/raw body, timeout, signal, responseType, idempotencyKey, send<T>()), status-to-AppError mapping (httpStatusToError, httpStatusToErrorType, problemDetailsToErrors, extractErrorDescription), responseToResult (turn a Response from fetch or another client into a Result), retry metadata and idempotentRetryClassifier. Server side covers problem+json responses (toProblemDetails, toProblemResponse, resultToResponse, resultToCreated, resultToNoContent, defaultErrorStatus, instance and traceId), fetch-style handlers (withProblemDetails for thrown errors, readJsonBody), conditional requests (computeETag, formatETag, etagFromVersion, notModified for 304, withValidators, ifMatches, ifMatchVersion, checkIfMatch for 412/428), SSRF checks (isBlockedAddress, checkOutboundUrl, guardedFetch with per-redirect checks), and HttpCodes constants.",
+      "description": "Use when making HTTP calls that return Result<T> instead of throwing, or answering HTTP requests on the server with tsentials. Client side covers fetchResult (get/post/put/patch/delete/send), RequestBuilder (headers, query, route placeholders, json/raw body, timeout, signal, responseType, idempotencyKey, send<T>()), status-to-AppError mapping (httpStatusToError, httpStatusToErrorType, problemDetailsToErrors, extractErrorDescription), responseToResult (turn a Response from fetch or another client into a Result), retry metadata and idempotentRetryClassifier. Server side covers problem+json responses (toProblemDetails, toProblemResponse, resultToResponse, resultToCreated, resultToNoContent, defaultErrorStatus, instance and traceId, list/dictionary/byField errors shapes, SERVER_ERROR_DETAIL and hidden 5xx details), fetch-style handlers (withProblemDetails for thrown errors, readJsonBody), conditional requests (computeETag, formatETag, etagFromVersion, notModified for 304, withValidators, ifMatches, ifMatchVersion, checkIfMatch for 412/428), SSRF checks (isBlockedAddress, checkOutboundUrl, guardedFetch with per-redirect checks), and HttpCodes constants.",
       "files": ["SKILL.md"]
     },
     {

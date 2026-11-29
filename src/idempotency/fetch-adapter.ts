@@ -142,7 +142,14 @@ function rejection(code: IdempotencyErrorCode, retryAfterMs: number | null): Res
     RETRY_AFTER_CODES.has(code) && retryAfterMs !== null
       ? { 'retry-after': String(Math.max(1, Math.ceil(retryAfterMs / 1000))) }
       : {};
-  return toProblemResponse([error], { status, title, extensions: { code: error.code }, headers });
+  // The 503 reservation-lost detail holds nothing secret, so it is kept.
+  return toProblemResponse([error], {
+    status,
+    title,
+    extensions: { code: error.code },
+    headers,
+    exposeExceptionDetails: true,
+  });
 }
 
 /** Method, path with query and body hash, each length-prefixed so parts cannot run together. */

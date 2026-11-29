@@ -6,6 +6,7 @@ import type { Result } from '../result/result.js';
 import {
   type ProblemResponseOptions,
   resultToResponse,
+  SERVER_ERROR_DETAIL,
   toProblemResponse,
 } from './problem-response.js';
 import { httpStatusToError } from './status-mapper.js';
@@ -35,8 +36,6 @@ export interface ProblemHandlerOptions extends ProblemResponseOptions {
   /** Called with every thrown value except the caller's abort; an error it throws is ignored. */
   readonly onError?: ((error: unknown, request: Request) => void) | undefined;
 }
-
-const UNEXPECTED = 'An unexpected error occurred.';
 
 /**
  * Wraps a fetch-style handler `(request, ...rest)` so it always answers a `Response`:
@@ -91,7 +90,7 @@ function exceptionResponse(
       const list =
         errors !== undefined && errors.length > 0
           ? errors
-          : [httpStatusToError(status ?? 500, detail ?? UNEXPECTED)];
+          : [httpStatusToError(status ?? 500, detail ?? SERVER_ERROR_DETAIL)];
       return toProblemResponse(list, {
         ...opts,
         status: status ?? opts.status,
@@ -105,5 +104,8 @@ function exceptionResponse(
   } catch {
     // A failing mapper falls through to the generic 500.
   }
-  return toProblemResponse([Err.unexpected('Unexpected', UNEXPECTED)], { ...opts, status: 500 });
+  return toProblemResponse([Err.unexpected('Unexpected', SERVER_ERROR_DETAIL)], {
+    ...opts,
+    status: 500,
+  });
 }

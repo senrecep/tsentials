@@ -1,6 +1,6 @@
 ---
 name: tsentials-errors
-description: Use when creating or reading structured error values in tsentials. Covers the Err factories (failure, validation, notFound, conflict, unauthorized, forbidden, domain, unexpected, unknown, fromException, combine, equals, with, toJSON, fromJSON), the Err.is/Err.isAnyOf type guards, AppError<K> (code, description, type, metadata) and its narrowed aliases (NotFoundError, DomainKindError, ...), the ErrorType enum, ErrorMetadata maps, errorTypeToHttpStatus, and DomainError for throwing typed errors.
+description: Use when creating or reading structured error values in tsentials. Covers the Err factories (failure, validation, notFound, conflict, unauthorized, forbidden, domain, unexpected, unknown, fromException, combine, equals, with, toJSON, fromJSON), the Err.is/Err.isAnyOf type guards, AppError<K> (code, description, type, metadata) and its narrowed aliases (NotFoundError, DomainKindError, ...), the ErrorType enum, ErrorMetadata maps, groupErrorsByField, errorTypeToHttpStatus, and DomainError for throwing typed errors.
 ---
 
 # tsentials/errors
@@ -201,6 +201,21 @@ import { ErrorMetadata } from 'tsentials/errors';
 const merged = ErrorMetadata.combine(ErrorMetadata.forField('email'), ErrorMetadata.fromRecord({ field: 'other', max: 254 }));
 console.log(ErrorMetadata.getField(merged)); // email
 console.log(ErrorMetadata.toRecord(merged)); // { field: 'email', max: 254 }
+```
+
+`groupErrorsByField(errors, { naming? })` groups the descriptions of errors by their `field` metadata. An error without a field is grouped by its code. Keys and descriptions keep the order of the errors. `naming` renames each segment of a field path and keeps the `[i]` indexes; a code is not renamed. The http problem helpers use it for `errorsShape: 'byField'`.
+
+```ts
+import { Err, ErrorMetadata, groupErrorsByField } from 'tsentials/errors';
+import { toCamelCase } from 'tsentials/string';
+
+const errors = [
+  Err.validation('Sku.Empty', 'Sku is required.', ErrorMetadata.forField('Items[0].Sku')),
+  Err.validation('Sku.Format', 'Sku is malformed.', ErrorMetadata.forField('Items[0].Sku')),
+  Err.conflict('Order.Closed', 'The order is closed.'),
+];
+console.log(groupErrorsByField(errors, { naming: toCamelCase }));
+// { 'items[0].sku': [ 'Sku is required.', 'Sku is malformed.' ], 'Order.Closed': [ 'The order is closed.' ] }
 ```
 
 ## DomainError: throw typed errors

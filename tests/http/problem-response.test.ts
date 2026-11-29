@@ -3,6 +3,7 @@ import type { ErrorType } from '../../src/errors/error-type.js';
 import {
   resultToResponse,
   rfc9110TypeUri,
+  SERVER_ERROR_DETAIL,
   toProblemDetails,
   toProblemResponse,
 } from '../../src/http/index.js';
@@ -71,11 +72,12 @@ describe('toProblemDetails', () => {
       type: 'https://tools.ietf.org/html/rfc9110#section-15.6.4',
       title: 'Service Unavailable',
       status: 503,
-      detail: 'lost',
+      detail: SERVER_ERROR_DETAIL,
       errorCodes: ['Lost'],
     });
     const body = toProblemDetails([error], {
       status: 503,
+      exposeExceptionDetails: true,
       title: 'Reservation lost',
       typeUri: () => undefined,
       extensions: { code: 'Lost', traceId: 't' },
@@ -128,7 +130,7 @@ describe('round trip through problemDetailsToErrors', () => {
       'validation errors with the primary error',
       [Err.validation('Name.Empty', 'a'), Err.conflict('User.Exists', 'taken')],
     ],
-    ['a server error', [Err.unexpected('Db.Down', 'database is down')]],
+    ['a server error', [Err.unexpected('Db.Down', SERVER_ERROR_DETAIL)]],
   ])('keeps %s', async (_, errors) => {
     const response = toProblemResponse(errors);
     expect(shape(problemDetailsToErrors(response.status, await response.json()))).toEqual(

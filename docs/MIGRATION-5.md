@@ -1040,3 +1040,115 @@ assert.equal(errors.length, 2);
 assert.equal(Err.is(error, ErrorType.Conflict), true);
 assert.equal(Err.isAnyOf(error, ErrorType.NotFound, ErrorType.Domain), false);
 ```
+
+### http: problem status by code
+
+Why: a stale `If-Match`, a reused idempotency key, an unsupported media type or a body that is too large has its own HTTP status. The problem helpers now answer it by default.
+
+`toProblemDetails`, `toProblemResponse`, `resultToResponse`, `resultToCreated`, `resultToNoContent` and `withProblemDetails` use `defaultErrorStatus` as the default `statusOf`. A `Conflict` `Http.PreconditionFailed` answers 412 (was 409), `Idempotency.KeyReused` 422 (was 400), `Http.PreconditionRequired` 428, `Http.UnsupportedMediaType` 415 and `Http.PayloadTooLarge` 413 (were 400). The `title` of these bodies is the reason phrase of the new status.
+
+```ts ignore
+toProblemDetails([Err.conflict('Http.PreconditionFailed', 'stale')]).status; // 409
+toProblemDetails([Err.conflict('Http.PreconditionFailed', 'stale')], { statusOf: defaultErrorStatus }).status; // 412
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err, errorTypeToHttpStatus } from 'tsentials/errors';
+import { toProblemDetails } from 'tsentials/http';
+
+const stale = Err.conflict('Http.PreconditionFailed', 'stale');
+assert.equal(toProblemDetails([stale]).status, 412);
+assert.equal(toProblemDetails([stale]).title, 'Precondition Failed');
+
+// The old statuses, by type alone:
+const byType = toProblemDetails([stale], { statusOf: (e) => errorTypeToHttpStatus(e.type) });
+assert.equal(byType.status, 409);
+assert.equal(byType.title, 'Conflict');
+```
+
+### http: hidden details in 5xx problems
+
+Why: the description of a server error often holds a connection string, a SQL message or a stack trace. A body with a status of 500 or more no longer sends it to the client.
+
+`detail` is `SERVER_ERROR_DETAIL` (`An unexpected error occurred.`), also over the `detail` option and a `withProblemDetails` mapper's `detail`. The `extensions` members `exception`, `exceptionType`, `exceptionMessage`, `exceptionStackTrace`, `innerException`, `innerExceptions` and `stackTrace` are left out. The decision uses the final status, after the `status` option. With `errorFields: { allErrors: true }` or `{ messages: true }`, every error whose own status is 500 or more, and the primary error, are written with the description `SERVER_ERROR_DETAIL` and no metadata.
+
+This covers every error with a status of 500 or more, not only exceptions: a `Failure` error (500 by default) such as `Err.failure('Order.Locked', 'The order is locked.')` loses its description too. Give such business errors a 4xx status with `statusOf`. Log server errors on the server; pass `exposeExceptionDetails: true` where the client may see everything, for example in development.
+
+```ts ignore
+toProblemDetails([Err.unexpected('Db.Down', 'connection refused')]).detail; // 'connection refused'
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { type AppError, Err } from 'tsentials/errors';
+import { defaultErrorStatus, SERVER_ERROR_DETAIL, toProblemDetails } from 'tsentials/http';
+
+const down = Err.unexpected('Db.Down', 'connection refused');
+const body = toProblemDetails([down], { extensions: { exceptionMessage: 'secret', tenant: 'acme' } });
+assert.equal(body.detail, SERVER_ERROR_DETAIL);
+assert.equal(body['exceptionMessage'], undefined);
+assert.equal(body['tenant'], 'acme');
+assert.deepEqual(body.errorCodes, ['Db.Down']);
+
+// The old body, for development only:
+const dev = toProblemDetails([down], { exposeExceptionDetails: true });
+assert.equal(dev.detail, 'connection refused');
+
+// A business failure: answer it with a 4xx status to keep its description.
+const locked = Err.failure('Order.Locked', 'The order is locked.');
+assert.equal(toProblemDetails([locked]).detail, SERVER_ERROR_DETAIL);
+const statusOf = (e: AppError) => (e.code === 'Order.Locked' ? 409 : defaultErrorStatus(e));
+assert.equal(toProblemDetails([locked], { statusOf }).detail, 'The order is locked.');
+```
+
+### http: field metadata from problem dictionaries
+
+Why: an `errors` dictionary such as `{ "email": ["Email is invalid."] }` is keyed by field. `problemDetailsToErrors` keeps the key as the `field` metadata, so a form can show the message next to its field.
+
+A dictionary key that `errorCodes` does not list gives errors with `field` metadata. Compare errors by `code`, `type` and `description` instead of the whole error, or expect the metadata.
+
+```ts ignore
+const [error] = problemDetailsToErrors(400, { errors: { email: ['Email is invalid.'] } });
+assert.deepEqual(error, Err.validation('email', 'Email is invalid.')); // no metadata
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err, ErrorMetadata } from 'tsentials/errors';
+import { problemDetailsToErrors } from 'tsentials/http';
+
+const [error] = problemDetailsToErrors(400, { errors: { email: ['Email is invalid.'] } });
+assert.ok(error);
+assert.ok(Err.equals(error, Err.validation('email', 'Email is invalid.', ErrorMetadata.forField('email'))));
+assert.equal(ErrorMetadata.getField(error.metadata), 'email');
+```
+
+### http: the `ProblemDetails` type
+
+Why: the body shape is now configurable (`errorsShape`, `errorFields`), so its type covers every shape.
+
+`errorCodes` is optional, `errors` is a list or a `{ [key]: string[] }` dictionary, and `messages` is new. Narrow before use: `Array.isArray(body.errors)` gives the list in one branch and the dictionary in the other.
+
+```ts ignore
+const codes: readonly string[] = body.errorCodes;
+const first = body.errors?.[0]?.code;
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err } from 'tsentials/errors';
+import { toProblemDetails } from 'tsentials/http';
+
+const body = toProblemDetails([Err.validation('Name.Empty', 'Name is required.')]);
+const codes = body.errorCodes ?? [];
+const first: string | undefined = Array.isArray(body.errors) ? body.errors[0]?.code : undefined;
+assert.deepEqual(codes, ['Name.Empty']);
+assert.equal(first, 'Name.Empty');
+
+const dictionary = toProblemDetails([Err.validation('Name.Empty', 'Name is required.')], {
+  errorsShape: 'dictionary',
+});
+const messages = Array.isArray(dictionary.errors) ? [] : (dictionary.errors?.['Name.Empty'] ?? []);
+assert.deepEqual(messages, ['Name is required.']);
+```

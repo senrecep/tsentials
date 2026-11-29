@@ -1,6 +1,8 @@
 import type { AppError } from '../errors/app-error.js';
-import { errorTypeToHttpStatus } from '../errors/app-error.js';
+import { Err, errorTypeToHttpStatus } from '../errors/app-error.js';
+import { ErrorMetadata } from '../errors/error-metadata.js';
 import { ErrorType } from '../errors/error-type.js';
+import { groupErrorsByField } from '../errors/group-by-field.js';
 import type { Result } from '../result/result.js';
 
 /** Options of {@link toProblemDetails}. */
@@ -9,8 +11,9 @@ export interface ProblemDetailsOptions {
   readonly status?: number | undefined;
   /**
    * The status of one error: it picks the primary error and gives the default `status`.
-   * Default: `errorTypeToHttpStatus(e.type)`. Pass {@link defaultErrorStatus} to answer the
-   * precondition, media type, payload size and idempotency codes with their own status.
+   * Default: {@link defaultErrorStatus}, which answers the precondition, media type, payload size
+   * and idempotency codes with their own status. Pass `(e) => errorTypeToHttpStatus(e.type)` to
+   * use the type alone.
    */
   readonly statusOf?: ((error: AppError) => number) | undefined;
   /**
@@ -18,8 +21,33 @@ export interface ProblemDetailsOptions {
    * from that type's status, the status reason phrase (none for a status without one).
    */
   readonly title?: string | undefined;
-  /** Replaces the detail. Default: the primary error's description. */
+  /**
+   * Replaces the detail. Default: the primary error's description. A status of 500 or more
+   * (a `Failure`, `Unexpected` or `Unknown` primary error by default) writes
+   * {@link SERVER_ERROR_DETAIL} instead, unless `exposeExceptionDetails` is `true`.
+   */
   readonly detail?: string | undefined;
+  /**
+   * `true` keeps the detail, the exception members of `extensions` and the descriptions and
+   * metadata of the hidden errors (5xx errors, and the primary error of a 5xx body) in a body
+   * with a status of 500 or more. Default: `false`.
+   */
+  readonly exposeExceptionDetails?: boolean | undefined;
+  /**
+   * The shape of the `Validation` errors in `errors`: `'list'` (default) is
+   * `[{ code, description }]`, `'dictionary'` is `{ [code]: description[] }` and `'byField'` is
+   * `{ [field]: description[] }` ({@link groupErrorsByField}: the `field` metadata, else the
+   * code). With `'byField'`, `errorCodes` leaves out the codes of the errors written under a
+   * field key. `errorFields.validationErrors: false` and `errorFields.allErrors` override it.
+   */
+  readonly errorsShape?: 'list' | 'dictionary' | 'byField' | undefined;
+  /**
+   * Renames each segment of a field path, such as `toCamelCase`. Used only with
+   * `errorsShape: 'byField'`; ignored by the other shapes.
+   */
+  readonly fieldName?: ((segment: string) => string) | undefined;
+  /** The error members written. Unset members use their defaults. */
+  readonly errorFields?: ProblemErrorFields | undefined;
   /** Maps the status to `type`; return `undefined` to leave it out. Default: {@link rfc9110TypeUri}. */
   readonly typeUri?: ((status: number) => string | undefined) | undefined;
   /** Extra members, written after `detail` and before `errorCodes` and `errors`. */
@@ -36,6 +64,30 @@ export interface ProblemDetailsOptions {
    * `traceId`; `'none'` leaves it out.
    */
   readonly traceId?: 'w3c' | 'none' | undefined;
+}
+
+/** The error members of a problem body. */
+export interface ProblemErrorFields {
+  /** Writes `errorCodes`. Default: `true`. */
+  readonly codes?: boolean | undefined;
+  /** Writes the `Validation` errors as `errors`, in the `errorsShape` shape. Default: `true`. */
+  readonly validationErrors?: boolean | undefined;
+  /** Writes `messages`: the description of every error, in order. Default: `false`. */
+  readonly messages?: boolean | undefined;
+  /**
+   * Writes every error as `errors`, each as `Err.toJSON` gives it, in place of the `Validation`
+   * errors. Default: `false`.
+   */
+  readonly allErrors?: boolean | undefined;
+}
+
+/** An entry of a problem `errors` list. */
+export interface ProblemErrorEntry {
+  readonly code: string;
+  readonly description: string;
+  readonly type?: ErrorType;
+  readonly numericType?: number;
+  readonly metadata?: Readonly<Record<string, unknown>>;
 }
 
 /** Options of {@link toProblemResponse}. */
@@ -55,7 +107,7 @@ export interface ResultResponseOptions<T> extends ProblemResponseOptions {
     | undefined;
 }
 
-/** A problem body (RFC 9457) with `errorCodes` and `errors` extensions. */
+/** A problem body (RFC 9457) with `errorCodes`, `errors` and `messages` extensions. */
 export interface ProblemDetails {
   readonly type?: string;
   readonly title?: string;
@@ -63,10 +115,16 @@ export interface ProblemDetails {
   readonly detail: string;
   /** The request path (see {@link ProblemDetailsOptions.instance}). */
   readonly instance?: string;
-  /** Codes of every error, distinct, in order. */
-  readonly errorCodes: readonly string[];
-  /** The `Validation` errors; left out when there are none. */
-  readonly errors?: readonly { readonly code: string; readonly description: string }[];
+  /** Codes of every error, distinct, in order; left out with `errorFields.codes: false`. */
+  readonly errorCodes?: readonly string[];
+  /**
+   * The `Validation` errors in the `errorsShape` shape, or every error with
+   * `errorFields.allErrors`; left out when there are none. The list is typed mutable so that
+   * `Array.isArray` narrows both members of the union.
+   */
+  readonly errors?: ProblemErrorEntry[] | Readonly<Record<string, readonly string[]>>;
+  /** The description of every error, with `errorFields.messages`. */
+  readonly messages?: readonly string[];
   readonly [extension: string]: unknown;
 }
 
@@ -144,7 +202,7 @@ const codeStatuses: Readonly<Record<string, number>> = {
  * is 412, `Http.PreconditionRequired` 428, `Http.UnsupportedMediaType` 415,
  * `Http.PayloadTooLarge` 413, `Idempotency.KeyReused` 422, `Idempotency.InFlight` 409, and
  * `Idempotency.KeyMissing`, `KeyInvalid` and `ScopeRequired` 400. Any other error gets
- * `errorTypeToHttpStatus(error.type)`. Pass it as the `statusOf` option of the problem helpers.
+ * `errorTypeToHttpStatus(error.type)`. It is the default `statusOf` of the problem helpers.
  */
 export function defaultErrorStatus(error: AppError): number {
   if (error.code === 'Http.PreconditionFailed' && error.type === ErrorType.Conflict) return 412;
@@ -154,6 +212,36 @@ export function defaultErrorStatus(error: AppError): number {
 }
 
 const typeStatus = (error: AppError): number => errorTypeToHttpStatus(error.type);
+
+/** The detail of a problem body with a status of 500 or more that hides exception details. */
+export const SERVER_ERROR_DETAIL = 'An unexpected error occurred.';
+
+// Extension members that carry exception details; left out of a hidden body.
+const EXCEPTION_MEMBERS: ReadonlySet<string> = new Set([
+  'exception',
+  'exceptionType',
+  'exceptionMessage',
+  'exceptionStackTrace',
+  'innerException',
+  'innerExceptions',
+  'stackTrace',
+]);
+
+function validationMembers(
+  errors: readonly AppError[],
+  options: ProblemDetailsOptions,
+): ProblemDetails['errors'] {
+  const validation = errors.filter((e) => e.type === ErrorType.Validation);
+  if (validation.length === 0) return undefined;
+  if (options.errorsShape === 'byField') {
+    return groupErrorsByField(validation, { naming: options.fieldName });
+  }
+  if (options.errorsShape === 'dictionary') {
+    // Without metadata, the code is the key.
+    return groupErrorsByField(validation.map((e) => Err.with(e, { metadata: undefined })));
+  }
+  return validation.map(({ code, description }) => ({ code, description }));
+}
 
 const TRACEPARENT = /^([0-9a-f]{2})-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$/;
 
@@ -195,11 +283,20 @@ export function rfc9110TypeUri(status: number): string | undefined {
 
 /**
  * Builds a problem body (RFC 9457) from errors. The primary error is the one with the highest
- * status (`statusOf`; the first wins a tie): it gives `status`, `title` and `detail`.
- * `errorCodes` lists every code once, in order, and `errors` lists the `Validation` errors as
- * `{ code, description }`. A primary error with an `Idempotency.*` code also gives a top-level
- * `code`. With `request`, the body has `instance` and `traceId`; an `extensions` member of the
- * same name wins. The body reads back with `problemDetailsToErrors`.
+ * status (`statusOf`, default {@link defaultErrorStatus}; the first wins a tie): it gives
+ * `status`, `title` and `detail`. `errorCodes` lists every code once, in order, and `errors`
+ * lists the `Validation` errors in the `errorsShape` shape (default `{ code, description }`).
+ * A primary error with an `Idempotency.*` code also gives a top-level `code`. With `request`, the
+ * body has `instance` and `traceId`; an `extensions` member of the same name wins.
+ *
+ * When the status is 500 or more and `exposeExceptionDetails` is not `true`, `detail` is
+ * {@link SERVER_ERROR_DETAIL} (also over the `detail` option), the `extensions` members
+ * `exception`, `exceptionType`, `exceptionMessage`, `exceptionStackTrace`, `innerException`,
+ * `innerExceptions` and `stackTrace` are left out. Without `exposeExceptionDetails`, an error whose
+ * own status is 500 or more, and the primary error of such a body, are written in `allErrors` and
+ * `messages` with the description {@link SERVER_ERROR_DETAIL} and no metadata.
+ *
+ * The body reads back with `problemDetailsToErrors`.
  *
  * @throws {TypeError} when `errors` is empty.
  */
@@ -209,27 +306,60 @@ export function toProblemDetails(
 ): ProblemDetails {
   const [first, ...rest] = errors;
   if (first === undefined) throw new TypeError('toProblemDetails: at least one error is required');
-  const statusOf = options.statusOf ?? typeStatus;
+  const statusOf = options.statusOf ?? defaultErrorStatus;
   const primary = rest.reduce((best, e) => (statusOf(e) > statusOf(best) ? e : best), first);
   const status = options.status ?? statusOf(primary);
   const title =
     options.title ??
     (status === typeStatus(primary) ? titles[primary.type] : reasonPhrases[status]);
   const type = (options.typeUri ?? rfc9110TypeUri)(status);
-  const validation = errors
-    .filter((e) => e.type === ErrorType.Validation)
-    .map(({ code, description }) => ({ code, description }));
+  const expose = options.exposeExceptionDetails === true;
+  const hideBody = !expose && status >= 500;
+  // The primary error gave the hidden detail, so it is hidden too, also under a `status` override.
+  const hidden = (e: AppError): boolean =>
+    !expose && (statusOf(e) >= 500 || (hideBody && e === primary));
+  const fields = options.errorFields ?? {};
+  const errorList =
+    fields.allErrors === true
+      ? errors.map((e) => Err.toJSON(hidden(e) ? hiddenError(e) : e))
+      : fields.validationErrors === false
+        ? undefined
+        : validationMembers(errors, options);
+  // A byField key stands for the codes of its field errors, so the reader does not read them twice.
+  const byField =
+    options.errorsShape === 'byField' && fields.allErrors !== true && errorList !== undefined;
+  const listedCodes = errors
+    .filter(
+      (e) =>
+        !byField ||
+        e.type !== ErrorType.Validation ||
+        ErrorMetadata.getField(e.metadata) === undefined,
+    )
+    .map((e) => e.code);
+  const extensions =
+    hideBody && options.extensions !== undefined
+      ? Object.fromEntries(
+          Object.entries(options.extensions).filter(([key]) => !EXCEPTION_MEMBERS.has(key)),
+        )
+      : options.extensions;
   return {
     ...(type === undefined ? {} : { type }),
     ...(title === undefined ? {} : { title }),
     status,
-    detail: options.detail ?? primary.description,
+    detail: hideBody ? SERVER_ERROR_DETAIL : (options.detail ?? primary.description),
     ...requestMembers(options),
     ...(primary.code.startsWith('Idempotency.') ? { code: primary.code } : {}),
-    ...options.extensions,
-    errorCodes: [...new Set(errors.map((e) => e.code))],
-    ...(validation.length === 0 ? {} : { errors: validation }),
+    ...extensions,
+    ...(fields.codes === false ? {} : { errorCodes: [...new Set(listedCodes)] }),
+    ...(errorList === undefined ? {} : { errors: errorList }),
+    ...(fields.messages === true
+      ? { messages: errors.map((e) => (hidden(e) ? SERVER_ERROR_DETAIL : e.description)) }
+      : {}),
   };
+}
+
+function hiddenError(error: AppError): AppError {
+  return Err.with(error, { description: SERVER_ERROR_DETAIL, metadata: undefined });
 }
 
 /**
