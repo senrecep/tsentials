@@ -1183,3 +1183,18 @@ if (!r.ok) {
 ```
 
 A custom validator that recorded `chain.addError(Err.validation(code, description))` still works and still has no field. Use `chain.addError(code, description)` to get the field.
+
+### uuid: subpath-only
+
+The root `tsentials` entry no longer exports the uuid helpers (`uuidv7`, `monotonicUuidv7`, `uuidv5`, `createUuidv5`, `UuidNamespaces`, `sqlServerUuid`, `uuidToBase64Url`, `uuidFromBase64Url` and the `UuidBase64UrlOptions` and `UuidByteOrder` types). Import them from `tsentials/uuid`. The functions are unchanged.
+
+```ts ignore
+import { uuidv7 } from 'tsentials';
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { uuidv7 } from 'tsentials/uuid';
+
+assert.equal(uuidv7().length, 36);
+```

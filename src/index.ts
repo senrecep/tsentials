@@ -89,14 +89,3 @@ export { RuleEngine } from './rules/rule-engine.js';
 export type { DateTimeProvider } from './time/date-time-provider.js';
 export { createFakeDateTimeProvider, SystemDateTimeProvider } from './time/date-time-provider.js';
 export { drawTree, Tree, type Tree as TreeType } from './tree/index.js';
-export type { UuidBase64UrlOptions, UuidByteOrder } from './uuid/index.js';
-export {
-  createUuidv5,
-  monotonicUuidv7,
-  sqlServerUuid,
-  UuidNamespaces,
-  uuidFromBase64Url,
-  uuidToBase64Url,
-  uuidv5,
-  uuidv7,
-} from './uuid/index.js';

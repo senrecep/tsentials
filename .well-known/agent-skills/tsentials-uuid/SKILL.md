@@ -5,7 +5,7 @@ description: Use when generating ids. uuidv7(at?) makes RFC 9562 time-ordered UU
 
 # tsentials/uuid
 
-Use it for ids that sort by creation time (primary keys, event ids) or for ids derived from a name.
+Use it for ids that sort by creation time (primary keys, event ids) or for ids derived from a name. Import from `tsentials/uuid`; the root `tsentials` entry does not export it.
 
 ```ts
 import {

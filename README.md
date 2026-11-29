@@ -90,7 +90,7 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. The package is ESM onl
 | `tsentials/testing` | `expectSuccess`, `expectFailure`, `expectError`, `expectSome`, `expectNone`, `expectProblem`, `expectValidationProblem` |
 | `tsentials/db` | `createTransactionRunner`, `createCommitCallbacks`, `tryDb`, `translateSqlState`, `SqlState`, `isTransientDbError` |
 
-The root `tsentials` entry does not re-export `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `outbox`, `outbox-sql`, `testing` or `db`. Import them from their subpath, such as `tsentials/validation`.
+The root `tsentials` entry does not re-export `string`, `uuid`, `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `outbox`, `outbox-sql`, `testing` or `db`. Import them from their subpath, such as `tsentials/validation`.
 
 ---
 
@@ -1340,6 +1340,8 @@ Import them from `tsentials/string`. The root `tsentials` entry does not export 
 ## UUID
 
 Version 7 ids (RFC 9562) start with a 48-bit Unix millisecond timestamp, followed by random bits from `crypto.getRandomValues`. They sort by creation time, which keeps database indexes compact.
+
+Import them from `tsentials/uuid`. The root `tsentials` entry does not export them.
 
 ```ts
 import { uuidv7, monotonicUuidv7, uuidv5, createUuidv5, UuidNamespaces } from 'tsentials/uuid';

@@ -35,7 +35,7 @@ Getting these wrong breaks `await` or fails at runtime.
 | HTTP call | `fetchResult<T>(url)` | `fetchResult.get<T>(url)` | One method per HTTP verb |
 | `RequestBuilder` terminal | `.fetchResult<T>()` | `.send<T>()` | |
 | Combining predicates | `Predicate.and(a, b)` (removed in 5.0) | `(v) => a(v) && b(v)`, `[a, b].every((p) => p(v))` | `tsentials/predicate` was removed |
-| Subpath-only modules | `import { Validator } from 'tsentials'` | `from 'tsentials/validation'` | `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `outbox`, `outbox-sql`, `testing`, `db` are not in the root entry |
+| Subpath-only modules | `import { Validator } from 'tsentials'` | `from 'tsentials/validation'` | `string`, `uuid`, `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `outbox`, `outbox-sql`, `testing`, `db` are not in the root entry |
 | String case | `toCamelCase(s, opts)` | `toCamelCase(s)` | One argument, no options |
 
 ## Result and Err
