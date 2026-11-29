@@ -48,6 +48,9 @@ jobs:
       - name: Check bundle size
         run: node scripts/size.mjs
 
+      - name: Check that every doc example type-checks and runs
+        run: npm run check:docs
+
       - name: Test
         if: matrix.node-version != '22.x'
         run: npm test
