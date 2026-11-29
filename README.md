@@ -94,7 +94,7 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. The package is ESM onl
 | `tsentials/pagination` | `paginate`, `keysetOrdering`, `keysetPaginate`, cursor helpers |
 | `tsentials/enums` | `defineEnum` |
 | `tsentials/mediator` | `createMediator`, `pipeline`, behaviors |
-| `tsentials/idempotency` | `createIdempotency`, `idempotent`, `idempotencyBehavior`, `withIdempotency`, stores, keys, scopes |
+| `tsentials/idempotency` | `createIdempotency`, `idempotent`, `executeIdempotent`, `processMessage`, `idempotencyBehavior`, `withIdempotency`, stores, keys, scopes |
 | `tsentials/outbox` | `saveWithOutbox`, `createOutboxProcessor`, `runOutboxProcessor`, `createOutboxEventRegistry`, `createOutboxEvent`, `InMemoryOutboxStore` |
 | `tsentials/outbox-sql` | `createSqlOutboxStore`, `outboxClaimSql` (PostgreSQL, SQL Server, SQLite) |
 | `tsentials/testing` | `expectSuccess`, `expectFailure`, `expectError`, `expectSome`, `expectNone`, `expectProblem`, `expectValidationProblem` |

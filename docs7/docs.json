@@ -78,7 +78,8 @@
         "group": "Examples",
         "pages": [
           "examples/idempotency-redis",
-          "examples/idempotency-sql"
+          "examples/idempotency-sql",
+          "examples/outbox-sql"
         ]
       }
     ]
