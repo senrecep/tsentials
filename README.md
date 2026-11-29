@@ -580,17 +580,19 @@ An `AppError` has `code`, `description`, `type` (an `ErrorType`) and optional `m
 
 ```ts
 import { Err, ErrorType, DomainError } from 'tsentials/errors';
+import type { AppError } from 'tsentials/errors';
 import { Result } from 'tsentials/result';
 
 const e = Err.notFound('User.NotFound', 'User does not exist');
 console.log(e.code, e.description, e.type === ErrorType.NotFound); // User.NotFound User does not exist true
 
-// Other factories: validation, unexpected, conflict, unauthorized, forbidden, failure.
+// Other factories: validation, domain, unexpected, conflict, unauthorized, forbidden, failure.
 // Without arguments the code is the type name.
 console.log(Err.notFound().code); // NotFound
 
-// From an exception: type Failure by default, code from the constructor name
-console.log(Err.fromException(new TypeError('bad')).code); // TypeError
+// From an exception: type Unexpected by default, code from the constructor name
+const thrown = Err.fromException(new TypeError('bad'));
+console.log(thrown.code, thrown.type); // TypeError Unexpected
 const net = Err.fromException(new Error('timeout'), ErrorType.Unexpected, 'Network.Timeout');
 console.log(net.code, net.type === ErrorType.Unexpected); // Network.Timeout true
 const db = Err.fromException(new Error('ECONNREFUSED'), ErrorType.Unexpected, { code: 'Db.Down', description: 'Database is unreachable' });
@@ -601,6 +603,15 @@ console.log(Err.with(e, { code: `Api.${e.code}` }).code); // Api.User.NotFound
 
 console.log(Err.equals(e, Err.notFound('User.NotFound', 'User does not exist'))); // true
 console.log(Err.combine(e, [net, db]).length); // 3
+
+// A business rule rejected an otherwise valid request: type Domain, HTTP 422.
+const shipped = Err.domain('Order.Shipped', 'A shipped order cannot be cancelled');
+console.log(shipped.type); // Domain
+
+// Each factory returns a narrowed type (Err.notFound() is a NotFoundError); annotate AppError to mix types.
+// Err.is and Err.isAnyOf narrow an AppError by type.
+const some: AppError = shipped;
+console.log(Err.is(some, ErrorType.Domain), Err.isAnyOf(some, ErrorType.Validation, ErrorType.NotFound)); // true false
 
 // JSON wire shape: { code, description, type, numericType, metadata? }
 const json = JSON.stringify(Err.validation('Field.Required', 'Name is required'));
@@ -621,6 +632,8 @@ const r = Result.try(() => {
 });
 console.log(Result.firstError(r).code); // Order.Shipped
 ```
+
+`ErrorType.Domain` (from `Err.domain`) is an error type; the `DomainError` class is an `Error` you throw to carry errors of any type. `AppError<K>` takes the type as a parameter: `NotFoundError`, `ValidationError`, `DomainKindError` and the other aliases are `AppError<'NotFound'>` and so on (the Domain alias is not called `DomainError`, which is the class). `Err.with` and `Err.combine` return the wide `AppError`.
 
 `Err.equals` compares code, description, type and metadata (same keys; nested maps and errors by value, other values with `Object.is`). `Err.fromJSON` and `Result.fromJSON` accept any key case and the type as a name or a number, so payloads from other versions still parse. An unknown type name or number reads as `ErrorType.Unknown`. `Result.fromJSON` also reads the `{ isSuccess, value, errors }` shape.
 
@@ -783,7 +796,7 @@ console.log(HttpCodes.TooEarly); // 425
 
 | Status | ErrorType |
 |--------|-----------|
-| 400, 411, 413, 414, 415, 416, 417, 422 | `Validation` |
+| 400, 411, 413, 414, 415, 416, 417, 422 | `Validation` (no status maps to `Domain`) |
 | 401, 407 | `Unauthorized` |
 | 403 | `Forbidden` |
 | 404, 410 | `NotFound` |
@@ -1631,7 +1644,7 @@ console.log(checked.ok); // true
 
 - A policy is immutable. Each `with…` returns a new policy and adds its strategy inside the previous ones, so the first one added is the outermost. `withFallback` is always outermost.
 - `execute` never rejects, except with the caller's abort reason.
-- A failure is retried when its first error is not `Validation`, `NotFound`, `Unauthorized` or `Forbidden`. Thrown values are retried too.
+- A failure is retried when its first error is not `Validation`, `Domain`, `NotFound`, `Unauthorized` or `Forbidden`. Thrown values are retried too.
 - `maxAttempts` counts retries, so the action runs at most `maxAttempts + 1` times.
 
 ```ts
@@ -1816,7 +1829,7 @@ console.log(Result.firstError(invalid).code); // Id.Invalid
 ```
 
 - `send(name, request, { signal })` returns a `Promise<Result<T>>`. It rejects when no handler is registered, and `register` throws on a duplicate name.
-- `exceptionHandlingBehavior()` turns a thrown handler error into `Err.fromException(e)` (`Failure`). Abort-like errors (`AbortError`, `TimeoutError`) still propagate, whoever aborted, so a cancellation never becomes an error result.
+- `exceptionHandlingBehavior()` turns a thrown handler error into `Err.fromException(e)` (`Unexpected`). Abort-like errors (`AbortError`, `TimeoutError`) still propagate, whoever aborted, so a cancellation never becomes an error result.
 - `loggingBehavior` logs each request and how long it took.
 - `cachingBehavior`, `lockBehavior` (with `InProcessResourceLock`, `ResourceLock`, `LockHandle`, `LockTimeoutError`, `formatDuration`), `transactionBehavior` and their option types are deprecated and will be removed in 5.0. Write a small `GenericBehavior` on top of your cache, lock or database library instead. The [mediator recipes](./docs/MEDIATOR-RECIPES.md) have one for each.
 

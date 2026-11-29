@@ -9,6 +9,8 @@ import { ErrorType } from '../errors/error-type.js';
  * 400/411/413/414/415/416/417/422 → Validation, 401/407 → Unauthorized, 403 → Forbidden,
  * 404/410 → NotFound, 409/412/429 → Conflict, 408 → Unexpected, ≥500 → Unexpected,
  * anything else (other 4xx, 1xx–3xx) → Failure.
+ * No status maps to `Domain`: a 422 is read as `Validation`. A problem body's `errors` entry
+ * with `type: 'Domain'` keeps that type (see {@link problemDetailsToErrors}).
  */
 export function httpStatusToErrorType(status: number): ErrorType {
   switch (status) {
@@ -62,6 +64,8 @@ export const createError = (
       return Err.unexpected(code, description, metadata);
     case ErrorType.Unknown:
       return Err.unknown(code, description, metadata);
+    case ErrorType.Domain:
+      return Err.domain(code, description, metadata);
     default:
       return Err.failure(code, description, metadata);
   }

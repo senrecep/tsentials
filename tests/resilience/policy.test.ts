@@ -30,6 +30,7 @@ const NON_RETRYABLE: Array<[string, AppError]> = [
   ['Forbidden', Err.forbidden()],
   ['NotFound', Err.notFound()],
   ['Validation', Err.validation()],
+  ['Domain', Err.domain()],
 ];
 
 /** Abortable sleep the action can use (rejects with the signal's reason). */

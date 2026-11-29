@@ -22,6 +22,7 @@ Deprecating an API does not change what it does. Behaviour changes are listed in
 - [resilience: withCircuitBreaker](#resilience-withcircuitbreaker)
 - [mediator: caching, lock and transaction behaviors](#mediator-caching-lock-and-transaction-behaviors)
 - [Removed modules: these, union, predicate, record, entity](#removed-modules-these-union-predicate-record-entity)
+- [Breaking changes in 5.0](#breaking-changes-in-50)
 
 ## result
 
@@ -948,4 +949,94 @@ order.place(new Date('2024-01-01T00:00:00Z'));
 
 assert.equal(order.pullEvents().length, 1);
 assert.equal(order.events.length, 0);
+```
+
+## Breaking changes in 5.0
+
+These change what existing code does or whether it compiles. Each one is also listed in [BEHAVIOUR-CHANGES.md](./BEHAVIOUR-CHANGES.md).
+
+### errors: `ErrorType.Domain`
+
+`ErrorType` has a ninth member, `Domain` (numeric value 8), made with `Err.domain(code?, description?, metadata?)`. Use it when a business rule rejects a request that is otherwise valid. `errorTypeToHttpStatus` maps it to 422, the problem title is `Domain Error`, and `tsentials/resilience` does not retry it.
+
+An exhaustive `switch` or a `Record<ErrorType, ...>` no longer compiles until it handles `Domain`.
+
+`ErrorType.Domain` is not the `DomainError` class. `DomainError` is the `Error` you throw to carry `AppError` values of any type; it is unchanged.
+
+On the client, a 422 is still read as `Validation`. Only a problem `errors` entry with `type: 'Domain'` reads as `Domain`. A `Domain` error that a server sends with `toProblemResponse` therefore comes back as a 422 `Validation` error with the same code. Match on the code, not the type, across HTTP.
+
+```ts ignore
+const statusText: Record<ErrorType, string> = {
+  Failure: 'failed', Unexpected: 'failed', Validation: 'invalid', Conflict: 'conflict',
+  NotFound: 'missing', Unauthorized: 'login', Forbidden: 'denied', Unknown: 'failed',
+};
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err, ErrorType, errorTypeToHttpStatus } from 'tsentials/errors';
+
+const statusText: Record<ErrorType, string> = {
+  Failure: 'failed', Unexpected: 'failed', Validation: 'invalid', Conflict: 'conflict',
+  NotFound: 'missing', Unauthorized: 'login', Forbidden: 'denied', Unknown: 'failed',
+  Domain: 'rejected',
+};
+
+const shipped = Err.domain('Order.Shipped', 'A shipped order cannot be cancelled.');
+assert.equal(statusText[shipped.type], 'rejected');
+assert.equal(errorTypeToHttpStatus(shipped.type), 422);
+```
+
+### errors: `Err.fromException` defaults to `Unexpected`
+
+`Err.fromException(e)` without a type now gives an `Unexpected` error (it was `Failure`). So do `Result.try`, `Result.tryAsync`, `Result.tryCatch` and `Result.tryCatchAsync` without an error mapper, the mediator's `exceptionHandlingBehavior`, and the `Validator.Exception` error of `validationBehavior`. The status stays 500; the problem title becomes `Unexpected Error`, and idempotency keeps these failures for `serverErrorRetentionMs`. Pass the type to keep the old one.
+
+```ts ignore
+const error = Err.fromException(new Error('boom')); // type Failure
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err, ErrorType } from 'tsentials/errors';
+import { Result } from 'tsentials/result';
+
+assert.equal(Err.fromException(new Error('boom')).type, ErrorType.Unexpected);
+
+// The old type, passed explicitly:
+assert.equal(Err.fromException(new Error('boom'), ErrorType.Failure).type, ErrorType.Failure);
+const r = Result.try(
+  () => JSON.parse('{oops'),
+  (e) => Err.fromException(e, ErrorType.Failure),
+);
+assert.equal(!r.ok && r.errors[0]?.type, ErrorType.Failure);
+```
+
+### errors: narrowed `AppError` types
+
+`AppError` takes the error type as a parameter, `AppError<K extends ErrorType = ErrorType>`, and each factory returns its narrowed type: `Err.notFound()` is a `NotFoundError` (`AppError<'NotFound'>`). The aliases are `FailureError`, `UnexpectedError`, `ValidationError`, `ConflictError`, `NotFoundError`, `UnauthorizedError`, `ForbiddenError`, `UnknownError` and `DomainKindError` (not `DomainError`, which is the class). `Err.with` and `Err.combine` still return the wide `AppError`. Nothing changes at run time.
+
+A variable, default parameter or generic inferred from one factory no longer accepts an error of another type. The same goes for an array literal built from one factory (it is `NotFoundError[]`) and for a `reduce` accumulator seeded with a factory result. Annotate it as `AppError` or `AppError[]`. To narrow an `AppError`, use `Err.is` and `Err.isAnyOf`.
+
+```ts ignore
+let error = Err.notFound('User.NotFound', 'No user.');
+error = Err.conflict('User.Taken', 'Taken.'); // no longer compiles
+
+const errors = [Err.notFound()];
+errors.push(Err.conflict()); // no longer compiles
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err, ErrorType } from 'tsentials/errors';
+import type { AppError } from 'tsentials/errors';
+
+let error: AppError = Err.notFound('User.NotFound', 'No user.');
+error = Err.conflict('User.Taken', 'Taken.');
+
+const errors: AppError[] = [Err.notFound()];
+errors.push(Err.conflict());
+assert.equal(errors.length, 2);
+
+assert.equal(Err.is(error, ErrorType.Conflict), true);
+assert.equal(Err.isAnyOf(error, ErrorType.NotFound, ErrorType.Domain), false);
 ```

@@ -62,6 +62,7 @@ describe('toProblemDetails', () => {
     expect(titleOf(Err.unauthorized('X', 'x'))).toBe('Unauthorized');
     expect(titleOf(Err.forbidden('X', 'x'))).toBe('Forbidden');
     expect(titleOf(Err.validation('X', 'x'))).toBe('Validation Error');
+    expect(titleOf(Err.domain('X', 'x'))).toBe('Domain Error');
   });
 
   it('applies status, title, type and extensions options', () => {
@@ -169,5 +170,23 @@ describe('resultToResponse', () => {
     expect(response.status).toBe(403);
     expect(response.headers.get('content-type')).toBe('application/problem+json');
     expect(await response.json()).toMatchObject({ detail: 'no', traceId: 't' });
+  });
+});
+
+describe('Domain errors in a problem body', () => {
+  it('answer 422 and win over a Conflict but not over a 5xx', () => {
+    expect(toProblemDetails([Err.conflict('C', 'c'), Err.domain('D', 'd')])).toMatchObject({
+      status: 422,
+      title: 'Domain Error',
+      detail: 'd',
+    });
+    expect(toProblemDetails([Err.domain('D', 'd'), Err.unexpected('U', 'u')]).status).toBe(500);
+  });
+
+  it('read back as Validation: the body has no typed entry for them and 422 is Validation', () => {
+    const body = toProblemDetails([Err.domain('Order.Shipped', 'Shipped')]);
+    expect(problemDetailsToErrors(body.status, body)).toEqual([
+      Err.validation('Order.Shipped', 'Shipped'),
+    ]);
   });
 });

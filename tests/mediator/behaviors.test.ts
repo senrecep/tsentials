@@ -84,7 +84,7 @@ describe('exceptionHandlingBehavior', () => {
     expect(r1.ok || r1.errors[0]).toMatchObject({
       code: 'TypeError',
       description: 'sync',
-      type: ErrorType.Failure,
+      type: ErrorType.Unexpected,
     });
     expect(r2.ok || r2.errors[0]).toMatchObject({ code: 'Error', description: 'after await' });
   });
@@ -398,7 +398,7 @@ describe('cachingBehavior', () => {
   it('reads a cached failure whose type this version does not know as Unknown', async () => {
     const { store } = memoryCache({
       'user:1':
-        '{"ok":false,"errors":[{"code":"A","description":"a","type":"Domain","numericType":8}]}',
+        '{"ok":false,"errors":[{"code":"A","description":"a","type":"Quota","numericType":9}]}',
     });
     const handler = vi.fn(() => Result.success('fresh'));
     const r = await cachingBehavior({ cache: store })(request, nextOf(handler), ctx());
@@ -592,7 +592,7 @@ describe('jsonResultSerializer', () => {
       JSON.stringify({
         ok: false,
         errors: [
-          { code: 'A', description: 'a', type: 'Domain', metadata: { n: 1 } },
+          { code: 'A', description: 'a', type: 'Quota', metadata: { n: 1 } },
           { Code: 'B', Description: 'b', Type: 'notfound' },
           { code: 'C', description: 'c', type: 3 },
           { code: 'D', description: 'd', type: 'constructor' },

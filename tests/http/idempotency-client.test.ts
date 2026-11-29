@@ -13,8 +13,10 @@ import {
 } from '../../src/http/index.js';
 import { ResiliencePolicy } from '../../src/resilience/index.js';
 
-const errorWith = (meta: Record<string, unknown>, error = Err.failure('X', 'x')): AppError =>
-  ({ ...error, metadata: ErrorMetadata.fromRecord(meta) }) as AppError;
+const errorWith = (
+  meta: Record<string, unknown>,
+  error: AppError = Err.failure('X', 'x'),
+): AppError => ({ ...error, metadata: ErrorMetadata.fromRecord(meta) }) as AppError;
 
 function stubFetch(response: () => Response) {
   const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response());

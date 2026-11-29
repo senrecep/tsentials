@@ -63,7 +63,7 @@ console.log(mediator.has('GetUser')); // true
 
 | Behavior | What it does |
 |----------|--------------|
-| `exceptionHandlingBehavior()` | A thrown error becomes `Err.fromException(e)` (type `Failure`). A thrown `DomainError` becomes a failure with its own errors. Abort errors are rethrown. |
+| `exceptionHandlingBehavior()` | A thrown error becomes `Err.fromException(e)` (type `Unexpected`). A thrown `DomainError` becomes a failure with its own errors. Abort errors are rethrown. |
 | `validationBehavior(validators, { defaultMode, observers })` | Runs validators before the handler. A validator is a function, a `Rule<T>`, an `{ order, validate }` object or a `Validator<T>` instance (its `validateAsync` gets the signal). Lower `order` runs first; the same order runs concurrently. A throwing validator gives code `Validator.Exception`. Mode comes from `request.validationMode`: `'enforce'` (default), `'logOnly'` or `'off'`. |
 | `loggingBehavior({ logger })` | Logs request and response through a `MediatorLogger` (`log(level, message, properties)`). |
 | `cachingBehavior({ cache })` (deprecated) | Caches results by `request.cacheKey` in a `CacheStore` (string `get`/`set`). Failures are not cached unless `cacheFailures: true`. An unreadable entry logs a warning and counts as a miss. |

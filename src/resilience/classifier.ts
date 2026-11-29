@@ -34,12 +34,13 @@ const NON_RETRYABLE: ReadonlySet<ErrorType> = new Set<ErrorType>([
   ErrorType.Forbidden,
   ErrorType.NotFound,
   ErrorType.Validation,
+  ErrorType.Domain,
 ]);
 
 /**
  * The default transient-failure rule shared by retry, circuit breaker and the
  * cancellation check: a failed result is retryable
- * unless its FIRST error is `Unauthorized`, `Forbidden`, `NotFound` or `Validation` —
+ * unless its FIRST error is `Unauthorized`, `Forbidden`, `NotFound`, `Validation` or `Domain` —
  * running the operation again would give the same answer. Every other failure type
  * (`Failure`, `Unexpected`, `Conflict`, `Unknown`) is transient. A success is never retryable.
  */

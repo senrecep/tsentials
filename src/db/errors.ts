@@ -23,7 +23,7 @@ export type SqlState = (typeof SqlState)[keyof typeof SqlState];
 const SQLSTATE = /^[0-9A-Z]{5}$/;
 
 type Translation = readonly [
-  factory: typeof Err.conflict,
+  factory: (code: string, description: string, metadata?: ErrorMetadata) => AppError,
   code: string,
   description: string,
   retryable: boolean,

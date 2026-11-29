@@ -186,7 +186,7 @@ if (!notSent.ok) console.log(notSent.errors[0]?.code, notSent.errors[0]?.type); 
 
 | Status | ErrorType |
 |--------|-----------|
-| 400, 411, 413, 414, 415, 416, 417, 422 | `Validation` |
+| 400, 411, 413, 414, 415, 416, 417, 422 | `Validation` (no status maps to `Domain`) |
 | 401, 407 | `Unauthorized` |
 | 403 | `Forbidden` |
 | 404, 410 | `NotFound` |

@@ -93,7 +93,7 @@ const circuitBreakerHandle = (outcome: Outcome<unknown>): boolean =>
  *   `Err.fromException(e, Unexpected)`;
  * - an abort of the caller's `signal` rejects the returned promise with the abort reason, also
  *   when the last attempt returned a retryable failure while the caller was aborting;
- * - non-retryable failures (Validation, NotFound, Unauthorized, Forbidden) pass straight through.
+ * - non-retryable failures (Validation, Domain, NotFound, Unauthorized, Forbidden) pass straight through.
  *
  * @example
  * const policy = ResiliencePolicy.create()
@@ -154,7 +154,7 @@ export class ResiliencePolicy<T = never> {
 
   /**
    * Adds a circuit breaker (defaults: minimumThroughput 10, samplingDuration 60 s,
-   * breakDuration 30 s, failureRatio 0.5). Counts thrown values and retryable failures; Validation /
+   * breakDuration 30 s, failureRatio 0.5). Counts thrown values and retryable failures; Validation / Domain /
    * NotFound / Unauthorized / Forbidden count as successes. The circuit state is created here and
    * shared by every policy derived from the returned one.
    * @throws RangeError for out-of-range options (see {@link CircuitBreakerOptions}).
@@ -203,7 +203,7 @@ export class ResiliencePolicy<T = never> {
 
 /**
  * Retries `operation` while it returns a retryable failure or throws.
- * Unauthorized, Forbidden, NotFound and Validation failures are not retried (unless a custom
+ * Unauthorized, Forbidden, NotFound, Validation and Domain failures are not retried (unless a custom
  * `shouldRetry` says so). An abort of `options.signal` is never retried and rejects the returned
  * promise with the abort reason. `maxAttempts` counts RETRIES: the operation runs at most
  * `maxAttempts + 1` times.

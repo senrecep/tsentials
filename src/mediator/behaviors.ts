@@ -56,7 +56,7 @@ function isCancellation(error: unknown, signal: AbortSignal | undefined): boolea
 
 /**
  * Converts anything the rest of the pipeline throws into a failed Result with
- * `Err.fromException(error)`. A thrown DomainError becomes a failure with its carried
+ * `Err.fromException(error)` (type `Unexpected`). A thrown DomainError becomes a failure with its carried
  * errors as-is. Abort errors always propagate.
  */
 export function exceptionHandlingBehavior(): GenericBehavior {
@@ -153,7 +153,7 @@ async function runSafe<T>(
     return await validate(request, signal);
   } catch (error) {
     if (isCancellation(error, signal)) throw error;
-    return Result.failure(Err.fromException(error, ErrorType.Failure, 'Validator.Exception'));
+    return Result.failure(Err.fromException(error, ErrorType.Unexpected, 'Validator.Exception'));
   }
 }
 
@@ -174,7 +174,7 @@ function dedupe(errors: readonly AppError[]): AppError[] {
  * - Validators are grouped by `order` (ascending). Groups run one after another; validators in
  *   a group run concurrently. Errors keep group order and duplicates (`Err.equals`) are
  *   removed. A single validator's errors are returned as-is.
- * - A throwing validator yields `Err.fromException(e, Failure, 'Validator.Exception')`.
+ * - A throwing validator yields `Err.fromException(e, Unexpected, 'Validator.Exception')`.
  * - On failure the observers run, then `'logOnly'` continues and `'enforce'` returns
  *   `Result.failure(errors)` without calling the handler.
  */

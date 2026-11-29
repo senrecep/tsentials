@@ -459,3 +459,27 @@ describe('problemDetailsToErrors with errorCodes', () => {
     expect(problemDetailsToErrors(404, { errorCodes: [] })).toEqual([httpStatusToError(404)]);
   });
 });
+
+describe('problemDetailsToErrors and the Domain type', () => {
+  it('keeps a Domain entry of a 422 body and reads untyped entries as Validation', () => {
+    const errors = problemDetailsToErrors(422, {
+      errors: [
+        { code: 'Order.Shipped', description: 'Shipped', type: 'Domain' },
+        { code: 'Order.Late', description: 'Late', numericType: 8 },
+        { code: 'Name.Empty', description: 'Empty' },
+      ],
+    });
+    expect(errors.map((e) => e.type)).toEqual([
+      ErrorType.Domain,
+      ErrorType.Domain,
+      ErrorType.Validation,
+    ]);
+  });
+
+  it('reads a bare 422 as Validation', () => {
+    expect(httpStatusToErrorType(422)).toBe(ErrorType.Validation);
+    expect(problemDetailsToErrors(422, { title: 'Unprocessable' })[0]?.type).toBe(
+      ErrorType.Validation,
+    );
+  });
+});

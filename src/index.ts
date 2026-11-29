@@ -53,7 +53,18 @@ export {
   createSoftDeletable,
 } from './entity/soft-deletable.js';
 export { Eq, type Eq as EqType } from './eq/index.js';
-export type { AppError } from './errors/app-error.js';
+export type {
+  AppError,
+  ConflictError,
+  DomainKindError,
+  FailureError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+  UnexpectedError,
+  UnknownError,
+  ValidationError,
+} from './errors/app-error.js';
 export { Err, errorTypeToHttpStatus } from './errors/app-error.js';
 export { DomainError } from './errors/domain-error.js';
 export { ErrorMetadata } from './errors/error-metadata.js';

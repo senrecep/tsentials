@@ -115,6 +115,7 @@ const factories: Readonly<Record<ErrorType, ErrorFactory>> = {
   Unauthorized: Err.unauthorized,
   Forbidden: Err.forbidden,
   Unknown: Err.unknown,
+  Domain: Err.domain,
 };
 
 /**

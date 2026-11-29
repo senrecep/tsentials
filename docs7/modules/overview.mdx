@@ -70,7 +70,7 @@ const doubled = await fromAsync(loadAge(3))
 console.log(doubled); // { ok: true, value: 60 }
 ```
 
-`Err` builds `AppError`s: `validation`, `notFound`, `conflict`, `unauthorized`, `forbidden`, `unexpected`, `failure`, `unknown` (each takes an optional `code`, `description` and metadata; the code defaults to the type name, such as `'NotFound'`) and `fromException(e)`. `Err.combine` flattens errors into one array and `Err.equals` compares two errors; see `tsentials-errors` for the full API. Metadata is a `ReadonlyMap<string, unknown>`; build it with `ErrorMetadata.fromRecord({...})`.
+`Err` builds `AppError`s: `validation`, `notFound`, `conflict`, `unauthorized`, `forbidden`, `domain`, `unexpected`, `failure`, `unknown` (each takes an optional `code`, `description` and metadata; the code defaults to the type name, such as `'NotFound'`) and `fromException(e)` (type `Unexpected` by default). `Err.combine` flattens errors into one array and `Err.equals` compares two errors; see `tsentials-errors` for the full API. Metadata is a `ReadonlyMap<string, unknown>`; build it with `ErrorMetadata.fromRecord({...})`.
 
 ## Rules
 

@@ -79,6 +79,7 @@ const titles: Readonly<Record<ErrorType, string>> = {
   [ErrorType.Unauthorized]: 'Unauthorized',
   [ErrorType.Forbidden]: 'Forbidden',
   [ErrorType.Unknown]: 'Unknown Error',
+  [ErrorType.Domain]: 'Domain Error',
 };
 
 // Standard reason phrases for 4xx and 5xx; shortcut: 1xx to 3xx overrides get no title, add them if a caller needs one.

@@ -17,7 +17,7 @@
     },
     {
       "name": "tsentials-errors",
-      "description": "Use when creating or reading structured error values in tsentials. Covers the Err factories (failure, validation, notFound, conflict, unauthorized, forbidden, unexpected, unknown, fromException, combine, equals, with, toJSON, fromJSON), AppError (code, description, type, metadata), the ErrorType enum, ErrorMetadata maps, errorTypeToHttpStatus, and DomainError for throwing typed errors.",
+      "description": "Use when creating or reading structured error values in tsentials. Covers the Err factories (failure, validation, notFound, conflict, unauthorized, forbidden, domain, unexpected, unknown, fromException, combine, equals, with, toJSON, fromJSON), the Err.is/Err.isAnyOf type guards, AppError<K> (code, description, type, metadata) and its narrowed aliases (NotFoundError, DomainKindError, ...), the ErrorType enum, ErrorMetadata maps, errorTypeToHttpStatus, and DomainError for throwing typed errors.",
       "files": ["SKILL.md"]
     },
     {

@@ -130,7 +130,7 @@ console.log(result.ok && result.value, attempts); // 42 2
 
 ## What is retryable
 
-A failure is retryable unless its first error is `Validation`, `NotFound`, `Unauthorized` or `Forbidden`. Thrown values are retryable, except the caller's abort. `isRetryable(result)` applies this rule. The deprecated circuit breaker counts the same failures; the four non-retryable types count as successes.
+A failure is retryable unless its first error is `Validation`, `Domain`, `NotFound`, `Unauthorized` or `Forbidden`. Thrown values are retryable, except the caller's abort. `isRetryable(result)` applies this rule. The deprecated circuit breaker counts the same failures; the five non-retryable types count as successes.
 
 ## Gotchas
 
