@@ -1,6 +1,6 @@
 ---
 name: tsentials-meta
-description: Use when deciding which tsentials module to use or what to import. Lists all 26 subpath imports by concern with their main exports and skills, marks the subpath-only modules, and gives one import block that covers every module.
+description: Use when deciding which tsentials module to use or what to import. Lists all 27 subpath imports by concern with their main exports and skills, marks the subpath-only modules, and gives one import block that covers every module.
 ---
 
 # tsentials module index
@@ -43,6 +43,7 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. ESM only.
 | `tsentials/enums` * | `defineEnum`, `EnumMember` | `tsentials-enums` |
 | `tsentials/mediator` * | `createMediator`, `pipeline`, behaviors, `InProcessResourceLock` | `tsentials-mediator` |
 | `tsentials/idempotency` * | `createIdempotency`, `idempotent`, `withIdempotency`, `idempotencyBehavior`, stores, `idempotencyKeys`, `idempotencyScopes` | `tsentials-idempotency` |
+| `tsentials/testing` * | `expectSuccess`, `expectFailure`, `expectError`, `expectSome`, `expectNone`, `expectProblem`, `expectValidationProblem`, `ResultAssertionError` | `tsentials-testing` |
 
 \* Subpath-only: not re-exported from the root `tsentials` entry. `import { Validator } from 'tsentials'` fails; use `tsentials/validation`. The time helpers (`nextDayOfWeek`, `getAge`, ...) are also exported from `tsentials/time` only.
 
@@ -78,6 +79,7 @@ import { keysetOrdering, keysetPaginate, paginate } from 'tsentials/pagination';
 import { defineEnum, type EnumMember } from 'tsentials/enums';
 import { createMediator, exceptionHandlingBehavior, validationBehavior } from 'tsentials/mediator';
 import { createIdempotency, idempotencyKeys, idempotencyScopes, withIdempotency } from 'tsentials/idempotency';
+import { expectError, expectFailure, expectSuccess } from 'tsentials/testing';
 ```
 
 ## Common mistakes

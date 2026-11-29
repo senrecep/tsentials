@@ -51,6 +51,7 @@
           "modules/result",
           "modules/rules",
           "modules/string",
+          "modules/testing",
           "modules/these",
           "modules/time",
           "modules/tree",

@@ -25,5 +25,6 @@
   "tsentials/pagination": 8750,
   "tsentials/enums": 7600,
   "tsentials/mediator": 9170,
-  "tsentials/idempotency": 19540
+  "tsentials/idempotency": 19540,
+  "tsentials/testing": 3610
 }

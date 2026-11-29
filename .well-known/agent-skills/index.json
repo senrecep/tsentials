@@ -2,7 +2,7 @@
   "skills": [
     {
       "name": "tsentials",
-      "description": "Master skill for tsentials, a railway-oriented programming toolkit for TypeScript. Load it first when working with any tsentials module. It has the naming rules that cause bugs when missed, the core Result/Err/RuleEngine patterns, the abort convention, and a table that maps each problem to one of the 26 module skills.",
+      "description": "Master skill for tsentials, a railway-oriented programming toolkit for TypeScript. Load it first when working with any tsentials module. It has the naming rules that cause bugs when missed, the core Result/Err/RuleEngine patterns, the abort convention, and a table that maps each problem to one of the 27 module skills.",
       "files": ["SKILL.md"]
     },
     {
@@ -52,7 +52,7 @@
     },
     {
       "name": "tsentials-json",
-      "description": "Use when parsing or stringifying JSON without exceptions in tsentials. safeJsonParse and safeJsonStringify return Result instead of throwing, parseAndValidate parses and checks the value with your own type guard, and the Json, JsonObject, JsonArray and JsonPrimitive types with the isJson, isJsonObject, isJsonArray and isJsonPrimitive guards check JSON structure at compile time and at runtime. parseAndValidate also accepts a Standard Schema in place of the guard.",
+      "description": "Use when parsing or stringifying JSON without exceptions in tsentials. safeJsonParse and safeJsonStringify return Result instead of throwing, parseAndValidate parses and checks the value with your own type guard or a Standard Schema, and the Json, JsonObject, JsonArray and JsonPrimitive types with the isJson, isJsonObject, isJsonArray and isJsonPrimitive guards check JSON structure at compile time and at runtime. defineDiscriminated reads and writes polymorphic JSON with a $type discriminator as a plain TypeScript discriminated union.",
       "files": ["SKILL.md"]
     },
     {
@@ -136,8 +136,13 @@
       "files": ["SKILL.md"]
     },
     {
+      "name": "tsentials-testing",
+      "description": "Use when writing tests for code that returns Result<T>, Maybe<T> or problem+json responses with tsentials/testing. expectSuccess/expectFailure/expectError/expectSome/expectNone unwrap a value or throw ResultAssertionError with every error listed; expectProblem/expectValidationProblem check a Fetch API Response. Works with any test runner; it imports none.",
+      "files": ["SKILL.md"]
+    },
+    {
       "name": "tsentials-meta",
-      "description": "Use when deciding which tsentials module to use or what to import. Lists all 26 subpath imports by concern with their main exports and skills, marks the subpath-only modules, and gives one import block that covers every module.",
+      "description": "Use when deciding which tsentials module to use or what to import. Lists all 27 subpath imports by concern with their main exports and skills, marks the subpath-only modules, and gives one import block that covers every module.",
       "files": ["SKILL.md"]
     }
   ]

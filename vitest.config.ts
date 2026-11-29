@@ -28,6 +28,7 @@ export default defineConfig({
         'src/idempotency/**': FULL_COVERAGE,
         'src/time/extensions.ts': FULL_COVERAGE,
         'src/uuid/**': FULL_COVERAGE,
+        'src/testing/**': FULL_COVERAGE,
       },
     },
   },

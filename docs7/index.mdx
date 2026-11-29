@@ -1,6 +1,6 @@
 ---
 title: "tsentials"
-description: "Railway-oriented programming for TypeScript. Functions return `Result<T>` or `Maybe<T>` instead of throwing, and you chain steps that run only while everything succeeds. The package also has a rule engine, DDD entity helpers, an HTTP client that returns results, validation, resilience policies, pagination, enums, a mediator and idempotency."
+description: "Railway-oriented programming for TypeScript. Functions return `Result<T>` or `Maybe<T>` instead of throwing, and you chain steps that run only while everything succeeds. The package also has a rule engine, DDD entity helpers, an HTTP client that returns results, validation, resilience policies, pagination, enums, a mediator, idempotency and test assertions."
 ---
 
 [![npm version](https://img.shields.io/npm/v/tsentials?style=flat-square&color=blue)](https://www.npmjs.com/package/tsentials)
@@ -12,7 +12,7 @@ description: "Railway-oriented programming for TypeScript. Functions return `Res
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0%2B-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22-339933?style=flat-square&logo=node.js)](https://nodejs.org)
 
-Railway-oriented programming for TypeScript. Functions return `Result<T>` or `Maybe<T>` instead of throwing, and you chain steps that run only while everything succeeds. The package also has a rule engine, DDD entity helpers, an HTTP client that returns results, validation, resilience policies, pagination, enums, a mediator and idempotency.
+Railway-oriented programming for TypeScript. Functions return `Result<T>` or `Maybe<T>` instead of throwing, and you chain steps that run only while everything succeeds. The package also has a rule engine, DDD entity helpers, an HTTP client that returns results, validation, resilience policies, pagination, enums, a mediator, idempotency and test assertions.
 
 > **[Your Function Signature Is Lying →](https://www.senrecep.com/en/blog/your-function-signature-is-lying)**
 > Why `try/catch` falls short in TypeScript, and the design decisions behind `tsentials`.
@@ -48,6 +48,7 @@ Railway-oriented programming for TypeScript. Functions return `Result<T>` or `Ma
 - [Enums](#enums)
 - [Mediator](#mediator)
 - [Idempotency](#idempotency)
+- [Testing](#testing)
 - [Design notes](#design-notes)
 - [AI skills](#ai-skills)
 
@@ -89,8 +90,9 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. The package is ESM onl
 | `tsentials/enums` | `defineEnum` |
 | `tsentials/mediator` | `createMediator`, `pipeline`, behaviors |
 | `tsentials/idempotency` | `createIdempotency`, `idempotent`, `idempotencyBehavior`, `withIdempotency`, stores, keys, scopes |
+| `tsentials/testing` | `expectSuccess`, `expectFailure`, `expectError`, `expectSome`, `expectNone`, `expectProblem`, `expectValidationProblem` |
 
-The root `tsentials` entry does not re-export `validation`, `resilience`, `pagination`, `enums`, `mediator` or `idempotency`. Import them from their subpath, such as `tsentials/validation`. The date helpers (`nextDayOfWeek`, `getAge`, …) are exported from `tsentials/time` only.
+The root `tsentials` entry does not re-export `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency` or `testing`. Import them from their subpath, such as `tsentials/validation`. The date helpers (`nextDayOfWeek`, `getAge`, …) are exported from `tsentials/time` only.
 
 ---
 
@@ -1790,6 +1792,43 @@ What `idempotent()` and the mediator behavior keep after the operation returns (
 Stores: `InMemoryIdempotencyStore`, `RedisIdempotencyStore` (bring your own client through `RedisLike`, which needs only `eval`) and any store that passes `describeIdempotencyStoreContract`. Use a store with atomic compare-and-set. An eventually consistent key-value store such as Cloudflare KV is not safe as a lock. On the client side, `tsentials/http` has `withIdempotencyKey`, `RequestBuilder.idempotencyKey()` and `idempotentRetryClassifier`.
 
 The [idempotency guide](/guides/idempotency) covers settings, the HTTP response table, lease and retry budgets, a transactional PostgreSQL store, webhooks and rollout.
+
+---
+
+## Testing
+
+Assertion helpers for tests (`tsentials/testing`). Each one returns the inner value when the check passes and throws `ResultAssertionError` when it fails, so any test runner reports it. The module imports no test framework.
+
+```ts
+import { Err } from 'tsentials/errors';
+import { toProblemResponse } from 'tsentials/http';
+import { Maybe } from 'tsentials/maybe';
+import { Result } from 'tsentials/result';
+import { expectError, expectProblem, expectSome, expectSuccess, expectValidationProblem } from 'tsentials/testing';
+
+console.log(expectSuccess(Result.success(42))); // 42
+const failed = Result.failure<number>(Err.notFound('User.NotFound', 'No user 42'));
+console.log(expectError(failed, 'User.NotFound').description); // No user 42
+console.log(expectSome(Maybe.from('a'))); // a
+
+try {
+  expectSuccess(failed);
+} catch (e) {
+  console.log((e as Error).message);
+  // Expected a success, got a failure:
+  // [0] NotFound User.NotFound: No user 42
+}
+
+const res = toProblemResponse([Err.validation('name.NotEmpty', 'Name is required')]);
+const body = await expectProblem(res, { status: 400, code: 'name.NotEmpty' });
+console.log(body['title']); // Validation Error
+await expectValidationProblem(res, 'name'); // 'name' matches the code name.NotEmpty
+```
+
+- `expectFailure(r)` returns the errors. `expectNone(m)` checks for a None.
+- `expectError(r, match)` returns the first matching error. `match` is a code, an `ErrorType` name (matches the code or the type) or a predicate.
+- Failure messages list errors one per line as `[i] <Type> <code>: <description>`; `formatErrors(errors)` gives the same text.
+- `expectProblem` and `expectValidationProblem` read a clone of the response and fail on a status below 400, a body that was already read, or a body that is not a JSON object. `expectValidationProblem` counts only the `Validation` errors listed in the body's `errors` or `errorCodes`.
 
 ---
 

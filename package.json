@@ -113,6 +113,10 @@
     "./idempotency": {
       "types": "./dist/idempotency/index.d.ts",
       "import": "./dist/idempotency/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js"
     }
   },
   "sideEffects": false,
