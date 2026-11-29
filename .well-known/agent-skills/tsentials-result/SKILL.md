@@ -339,4 +339,3 @@ These still work and are removed in 5.0. Do not use them in new code. The same n
 - `tsentials-maybe`: optional values; `Maybe.toResult`.
 - `tsentials-http`: `fetchResult` returns `Result`; HTTP status to `ErrorType` mapping.
 - `tsentials-rules` and `tsentials-validation`: rules and validators that return `Result`.
-- `tsentials-these`: partial success (value and errors together).

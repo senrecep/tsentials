@@ -17,41 +17,6 @@ export {
 } from './array/index.js';
 export type { Cloneable } from './clone/cloneable.js';
 export { cloneArray, deepClone } from './clone/cloneable.js';
-export type {
-  /** @deprecated Declare the audit fields on your class, or use your ORM's audit columns. Removed in 5.0. */
-  CreationAudit,
-  /** @deprecated Declare the audit fields on your class, or use your ORM's audit columns. Removed in 5.0. */
-  FullAudit,
-  /** @deprecated Declare the audit fields on your class, or use your ORM's audit columns. Removed in 5.0. */
-  ModificationAudit,
-} from './entity/audit.js';
-// Entity / DDD base classes (deprecated, removed in 5.0)
-export type {
-  /** @deprecated Declare your own event type, for example `interface DomainEvent { readonly occurredOn: Date }`. Removed in 5.0. */
-  DomainEvent,
-  /** @deprecated Declare your own event type, for example `interface DomainEvent { readonly occurredOn: Date }`. Removed in 5.0. */
-  DomainEventTiming,
-} from './entity/domain-event.js';
-export type {
-  /** @deprecated Declare the fields on your class, keep events in `readonly events: DomainEvent[] = []` with `pullEvents() { return this.events.splice(0); }`, and use your ORM for audit and soft delete. Removed in 5.0. */
-  EntityBase,
-  /** @deprecated Declare the fields on your class, keep events in `readonly events: DomainEvent[] = []` with `pullEvents() { return this.events.splice(0); }`, and use your ORM for audit and soft delete. Removed in 5.0. */
-  EntityBaseWithId,
-} from './entity/entity-base.js';
-export {
-  /** @deprecated Declare the fields on your class, keep events in `readonly events: DomainEvent[] = []` with `pullEvents() { return this.events.splice(0); }`, and use your ORM for audit and soft delete. Removed in 5.0. */
-  createEntityBase,
-  /** @deprecated Declare the fields on your class, keep events in `readonly events: DomainEvent[] = []` with `pullEvents() { return this.events.splice(0); }`, and use your ORM for audit and soft delete. Removed in 5.0. */
-  createEntityBaseWithId,
-} from './entity/entity-base.js';
-export type {
-  /** @deprecated Declare `deletedAt` and `deletedBy` fields on your class, or use your ORM's soft delete. Removed in 5.0. */
-  SoftDeletable,
-} from './entity/soft-deletable.js';
-export {
-  /** @deprecated Declare `deletedAt` and `deletedBy` fields on your class, or use your ORM's soft delete. Removed in 5.0. */
-  createSoftDeletable,
-} from './entity/soft-deletable.js';
 export { Eq, type Eq as EqType } from './eq/index.js';
 export type {
   AppError,
@@ -111,18 +76,6 @@ export {
   tryLast,
 } from './maybe/index.js';
 export { Ord, type Ord as OrdType, type Ordering } from './ord/index.js';
-export {
-  /** @deprecated Use plain `(value) => boolean` functions and type guards, combined with `&&`, `||`, `!`, `every` and `some`. Removed in 5.0. */
-  Predicate,
-  /** @deprecated Use plain `(value) => boolean` functions and type guards, combined with `&&`, `||`, `!`, `every` and `some`. Removed in 5.0. */
-  type Predicate as PredicateType,
-  /** @deprecated Use plain `(value) => boolean` functions and type guards, combined with `&&`, `||`, `!`, `every` and `some`. Removed in 5.0. */
-  type Refinement,
-} from './predicate/index.js';
-export {
-  /** @deprecated Use the native `Object` functions (`Object.keys`, `Object.entries`, `Object.fromEntries`, `Object.hasOwn`, `Object.groupBy`) and spread syntax. Removed in 5.0. */
-  Record,
-} from './record/index.js';
 export type { AbortOptions } from './result/abort.js';
 export {
   isAbortError,
@@ -189,20 +142,9 @@ export const toTrainCase = str.toTrainCase;
  * @deprecated Import toUnderscoreCamelCase from 'tsentials/string'. Removed in 5.0.
  */
 export const toUnderscoreCamelCase = str.toUnderscoreCamelCase;
-export {
-  /** @deprecated Return `Result<{ value: T; warnings: AppError[] }>` for partial success, or use `These` from fp-ts when you need lawful These semantics. Removed in 5.0. */
-  These,
-  /** @deprecated Return `Result<{ value: T; warnings: AppError[] }>` for partial success, or use `These` from fp-ts when you need lawful These semantics. Removed in 5.0. */
-  type These as TheseType,
-} from './these/index.js';
 export type { DateTimeProvider } from './time/date-time-provider.js';
 export { createFakeDateTimeProvider, SystemDateTimeProvider } from './time/date-time-provider.js';
 export { drawTree, Tree, type Tree as TreeType } from './tree/index.js';
-// Utilities
-export {
-  /** @deprecated Use a native discriminated union with a `switch` on `tag` and a `never` check. Removed in 5.0. */
-  Union,
-} from './union/union.js';
 export type { UuidBase64UrlOptions, UuidByteOrder } from './uuid/index.js';
 export {
   createUuidv5,

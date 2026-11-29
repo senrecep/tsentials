@@ -96,5 +96,4 @@ console.log(working[0] instanceof Product); // true
 
 ## Related skills
 
-- `tsentials-entity`: aggregate roots that may implement `Cloneable<T>`.
 - `tsentials-json`: `safeJsonStringify` when you need a serialised copy instead.

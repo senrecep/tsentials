@@ -241,15 +241,6 @@
     <div class="feature">
       <div class="feature-icon">
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M6.429 9.75 2.25 12l4.179 2.25m0-4.5 5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0L21.75 12l-4.179 2.25m0 0 4.179 2.25L12 21.75 2.25 16.5l4.179-2.25m11.142 0-5.571 3-5.571-3" />
-        </svg>
-      </div>
-      <h4>DDD-ready</h4>
-      <p>Entity base classes, domain events, and soft-delete via mixin factory pattern.</p>
-    </div>
-    <div class="feature">
-      <div class="feature-icon">
-        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
         </svg>
       </div>
@@ -289,10 +280,6 @@
       <div class="module-desc">Rule&lt;T&gt; function type and RuleEngine — composable validation rules</div>
     </div>
     <div class="module-card">
-      <div class="module-import">tsentials/entity</div>
-      <div class="module-desc">createEntityBase(), createSoftDeletable(), DomainEvent — DDD building blocks. Deprecated, removed in 5.0.</div>
-    </div>
-    <div class="module-card">
       <div class="module-import">tsentials/http</div>
       <div class="module-desc">fetchResult(), RequestBuilder — type-safe HTTP calls returning Result&lt;T&gt;</div>
     </div>
@@ -303,10 +290,6 @@
     <div class="module-card">
       <div class="module-import">tsentials/clone</div>
       <div class="module-desc">Cloneable&lt;T&gt; interface, deepClone(), cloneArray()</div>
-    </div>
-    <div class="module-card">
-      <div class="module-import">tsentials/union</div>
-      <div class="module-desc">Union&lt;T&gt; — discriminated union utility with exhaustive match. Deprecated, removed in 5.0.</div>
     </div>
     <div class="module-card">
       <div class="module-import">tsentials/json</div>
@@ -329,20 +312,8 @@
       <div class="module-desc">Ord&lt;T&gt; — type-safe ordering with compare, reverse, contramap, struct</div>
     </div>
     <div class="module-card">
-      <div class="module-import">tsentials/predicate</div>
-      <div class="module-desc">Predicate&lt;T&gt;, Refinement&lt;A,B&gt; — composable boolean conditions with and/or/not/all/any. Deprecated, removed in 5.0.</div>
-    </div>
-    <div class="module-card">
-      <div class="module-import">tsentials/these</div>
-      <div class="module-desc">These&lt;E,A&gt; — partial success, a value together with errors/warnings. Deprecated, removed in 5.0.</div>
-    </div>
-    <div class="module-card">
       <div class="module-import">tsentials/tree</div>
       <div class="module-desc">Tree&lt;T&gt; — recursive hierarchies with map, filter, fold, drawTree</div>
-    </div>
-    <div class="module-card">
-      <div class="module-import">tsentials/record</div>
-      <div class="module-desc">Functional object utilities — map, filter, pick, omit, reduce, partition. Deprecated, removed in 5.0.</div>
     </div>
     <div class="module-card">
       <div class="module-import">tsentials/string</div>
@@ -536,7 +507,7 @@ doubleAndStringify(<span class="num">5</span>); <span class="cmt">// "10"</span>
       <pre><code><span class="kw">import</span> { <span class="type">Result</span> } <span class="kw">from</span> <span class="str">'tsentials/result'</span>;
 <span class="kw">import</span> { <span class="type">Err</span>, <span class="kw">type</span> <span class="type">AppError</span> } <span class="kw">from</span> <span class="str">'tsentials/errors'</span>;
 
-<span class="cmt">// Replaces the deprecated These: return the value together with its warnings</span>
+<span class="cmt">// Return the value together with its warnings</span>
 <span class="kw">const</span> parseAge = (raw: <span class="type">string</span>): <span class="type">Result</span>&lt;{ value: <span class="type">number</span>; warnings: <span class="type">AppError</span>[] }&gt; => {
   <span class="kw">const</span> age = <span class="type">Number</span>(raw);
   <span class="kw">if</span> (<span class="type">Number</span>.<span class="fn">isNaN</span>(age)) <span class="kw">return</span> <span class="type">Result</span>.<span class="fn">failure</span>(<span class="type">Err</span>.<span class="fn">validation</span>(<span class="str">'Age.NaN'</span>, <span class="str">'Not a number'</span>));

@@ -28,9 +28,7 @@ Upgrading to 5.0? Read [Deprecated in 4.3, removed in 5.0](/guides/migration-5) 
 - [Result and Maybe bridge](#result-and-maybe-bridge)
 - [Rule Engine](#rule-engine)
 - [Errors](#errors)
-- [Entity base (DDD)](#entity-base-ddd)
 - [HTTP](#http)
-- [Union\<T\>](#uniont)
 - [Time](#time)
 - [Clone](#clone)
 - [Cancellation (AbortSignal)](#cancellation-abortsignal)
@@ -38,10 +36,7 @@ Upgrading to 5.0? Read [Deprecated in 4.3, removed in 5.0](/guides/migration-5) 
 - [pipe and flow](#pipe-and-flow)
 - [NonEmptyArray\<T\>](#nonemptyarrayt)
 - [Eq\<T\> and Ord\<T\>](#eqt-and-ordt)
-- [Predicate\<T\>](#predicatet)
-- [These\<E, A\>](#these-e-a)
 - [Tree\<T\>](#treet)
-- [Record](#record)
 - [String](#string)
 - [UUID](#uuid)
 - [Validation](#validation)
@@ -72,20 +67,15 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. The package is ESM onl
 | `tsentials/maybe` | `Maybe<T>`, `MaybeAsync<T>` (deprecated), `tryFirst`, `tryLast`, `tryFind`, `choose`, `asMaybe` |
 | `tsentials/errors` | `AppError`, `ErrorType`, `Err`, `ErrorMetadata`, `DomainError` |
 | `tsentials/rules` | `Rule<T>`, `RuleEngine` |
-| `tsentials/entity` | Deprecated, removed in 5.0: `createEntityBase`, `createEntityBaseWithId`, `createSoftDeletable`, `DomainEvent` |
 | `tsentials/http` | `fetchResult`, `RequestBuilder`, `responseToResult`, `HttpCodes`, problem responses, conditional requests, SSRF checks (`isBlockedAddress`, `checkOutboundUrl`, `guardedFetch`) |
 | `tsentials/time` | `DateTimeProvider`, `SystemDateTimeProvider`, `createFakeDateTimeProvider`, date helpers (deprecated) |
 | `tsentials/clone` | `Cloneable<T>`, `deepClone`, `cloneArray` |
-| `tsentials/union` | Deprecated, removed in 5.0: `Union<T>` |
 | `tsentials/json` | `Json`, `JsonObject`, `JsonArray`, `JsonPrimitive`, `safeJsonParse`, `safeJsonStringify`, `parseAndValidate`, type guards |
 | `tsentials/function` | `pipe`, `flow`, `identity`, `constant` |
 | `tsentials/array` | `NonEmptyArray<T>`, `head`, `last`, `isNonEmpty`, `asNonEmptyArray` |
 | `tsentials/eq` | `Eq<T>` |
 | `tsentials/ord` | `Ord<T>`, `reverse`, `contramap`, `struct` |
-| `tsentials/predicate` | Deprecated, removed in 5.0: `Predicate<T>`, `Refinement<A, B>` |
-| `tsentials/these` | Deprecated, removed in 5.0: `These<E, A>` |
 | `tsentials/tree` | `Tree<T>`, `drawTree` |
-| `tsentials/record` | Deprecated, removed in 5.0: `Record` utilities |
 | `tsentials/string` | Case conversion (`toPascalCase`, `toCamelCase`, `toKebabCase`, …) |
 | `tsentials/uuid` | `uuidv7`, `monotonicUuidv7`, `uuidv5`, `createUuidv5`, `UuidNamespaces`, `sqlServerUuid`, `uuidToBase64Url`, `uuidFromBase64Url` |
 | `tsentials/validation` | `Validator<T>`, `RuleContext`, `RuleChain`, `CascadeMode` |
@@ -669,44 +659,6 @@ console.log(groupErrorsByField([fieldErr, Err.conflict('User.Exists', 'Taken')])
 
 ---
 
-## Entity base (DDD)
-
-> **Deprecated, removed in 5.0.** `tsentials/entity` (`createEntityBase`, `createEntityBaseWithId`, `createSoftDeletable`, `DomainEvent` and the audit types) is deprecated. Declare the fields on your class instead. That is shorter than the forwarding getters the factories need, and ORMs can persist plain fields but not closure-backed getters. For audit and soft delete, use your ORM: TypeORM `@CreateDateColumn` and `@DeleteDateColumn`, MikroORM filters, Prisma `@updatedAt`, Drizzle `$onUpdate`.
-
-```ts
-interface DomainEvent {
-  readonly occurredOn: Date;
-}
-
-interface OrderPlaced extends DomainEvent {
-  readonly orderId: string;
-}
-
-class Order {
-  readonly events: DomainEvent[] = [];
-
-  constructor(readonly id: string) {}
-
-  place(at: Date) {
-    const placed: OrderPlaced = { orderId: this.id, occurredOn: at };
-    this.events.push(placed);
-  }
-
-  pullEvents() {
-    return this.events.splice(0);
-  }
-}
-
-const order = new Order('o-1');
-order.place(new Date('2024-06-01T00:00:00Z'));
-const events = order.pullEvents();
-console.log(events.length, order.events.length); // 1 0
-```
-
-Known issues that are not fixed before removal: `markAsDeleted` does not check that its date is valid (the audit setters throw `RangeError`), and nothing in tsentials reads `DomainEvent.timing`.
-
----
-
 ## HTTP
 
 `fetchResult` returns network errors, parse errors and HTTP error responses as a failed `Result<T>`.
@@ -989,40 +941,6 @@ console.log(preview.ok); // true
 ```
 
 DNS rebinding is not prevented: `fetch` resolves the host again, and that answer can differ from the checked one. Closing that gap needs a DNS lookup hook in the HTTP client itself.
-
----
-
-## Union\<T\>
-
-> **Deprecated, removed in 5.0.** `tsentials/union` (`Union<T>` and `Union.of`, `match`, `is`, `get`, `partition`, `groupBy`) is deprecated. Use a native discriminated union and a `switch` on `tag` with a `never` check, or ts-pattern `match(...).exhaustive()`. Replace `Union.groupBy` with `Object.groupBy(items, (i) => i.tag)` and `Union.partition` with `items.filter((i) => i.tag === tag)`, then `.map((i) => i.value)` to unwrap the values, because the old helpers returned values, not items.
-
-```ts
-type Shape =
-  | { tag: 'circle'; value: { radius: number } }
-  | { tag: 'rect'; value: { w: number; h: number } };
-
-function area(shape: Shape): number {
-  switch (shape.tag) {
-    case 'circle':
-      return Math.PI * shape.value.radius ** 2;
-    case 'rect':
-      return shape.value.w * shape.value.h;
-    default: {
-      const unhandled: never = shape; // a compile error when a tag is not handled
-      throw new Error(`Unhandled tag: ${JSON.stringify(unhandled)}`);
-    }
-  }
-}
-
-const shapes: Shape[] = [
-  { tag: 'circle', value: { radius: 1 } },
-  { tag: 'rect', value: { w: 2, h: 3 } },
-];
-console.log(area(shapes[1]!)); // 6
-
-const groups = Object.groupBy(shapes, (s) => s.tag);
-console.log(groups.circle?.length, groups.rect?.length); // 1 1
-```
 
 ---
 
@@ -1378,60 +1296,6 @@ Pass `ord.compare` to `Array.prototype.sort`; copy the array first (`[...xs]`) t
 
 ---
 
-## Predicate\<T\>
-
-> **Deprecated, removed in 5.0.** `tsentials/predicate` (`Predicate<T>`, `Refinement<A, B>` and `Predicate.from`, `refinement`, `and`, `or`, `not`, `all`, `any`, `andRefinement`, `toRule`) is deprecated. Use plain functions: `p(x)` replaces `p.test(x)`, and `&&`, `||`, `!`, `every` and `some` replace the combinators. Replace `toRule(p, err)` with `RuleEngine.fromPredicate(p, err)`.
-
-```ts
-import { Err } from 'tsentials/errors';
-import { RuleEngine } from 'tsentials/rules';
-
-interface User {
-  readonly age: number;
-  readonly isActive: boolean;
-}
-
-const isAdult = (u: User) => u.age >= 18;
-const isActive = (u: User) => u.isActive;
-const user: User = { age: 20, isActive: true };
-
-console.log(isAdult(user) && isActive(user)); // true
-console.log([isAdult, isActive].every((p) => p(user))); // true
-
-// A refinement is a plain type guard.
-const isString = (v: unknown): v is string => typeof v === 'string';
-const input: unknown = 'hello';
-if (isString(input)) console.log(input.toUpperCase()); // HELLO
-
-const adultRule = RuleEngine.fromPredicate(isAdult, Err.validation('User.Minor', 'Must be 18 or older'));
-console.log(RuleEngine.evaluate(adultRule, user).ok); // true
-```
-
----
-
-## These\<E, A\>
-
-> **Deprecated, removed in 5.0.** `tsentials/these` is deprecated. For a value with warnings, return `Result<{ value: T; warnings: AppError[] }>`. If you need lawful These semantics, use `These` from fp-ts. Known issue, not fixed before removal: `These.flatMap` on a `Both` drops a left side, the original one when the function returns a `Left` and the new one when it returns a `Both`.
-
-```ts
-import { Err, type AppError } from 'tsentials/errors';
-import { Result } from 'tsentials/result';
-
-type WithWarnings<T> = { value: T; warnings: AppError[] };
-
-const parseAge = (raw: string): Result<WithWarnings<number>> => {
-  const age = Number(raw);
-  if (Number.isNaN(age)) return Result.failure(Err.validation('Age.NaN', 'Not a number'));
-  if (age < 0) return Result.success({ value: 0, warnings: [Err.validation('Age.Negative', 'Clamped to 0')] });
-  return Result.success({ value: age, warnings: [] });
-};
-
-const parsed = parseAge('-5');
-if (parsed.ok) console.log(parsed.value.value, parsed.value.warnings[0]?.code); // 0 Age.Negative
-```
-
----
-
 ## Tree\<T\>
 
 `Tree<T>` is `{ value: T; forest: Tree<T>[] }`.
@@ -1464,27 +1328,6 @@ console.log(drawTree(tree));
 ```
 
 `Tree.toArray` is pre-order, and `Tree.toArrayWithDepth` adds each node's depth. Every function walks the tree with an explicit stack, so a tree 100k levels deep does not overflow the call stack.
-
----
-
-## Record
-
-> **Deprecated, removed in 5.0.** `tsentials/record` is deprecated. Use the native `Object` functions and spread syntax: `Object.keys`, `Object.values` and `Object.entries`; `Object.hasOwn` for `has`; `Object.fromEntries` over mapped or filtered entries for `map`, `filter` and `filterMap`; `{ ...r, [k]: v }` for `upsert`; rest destructuring for `remove` and `omit`; `Object.groupBy` for `partition`. `pick`, `omit`, `mapValues` and `pickBy` from remeda or es-toolkit also work. `Object.fromEntries` creates a `__proto__` key as an own property, so it is as safe as the old helpers.
-
-```ts
-const users = { a: { name: 'Alice' }, b: { name: 'Bob' } };
-console.log(Object.fromEntries(Object.entries(users).map(([k, u]) => [k, u.name]))); // { a: 'Alice', b: 'Bob' }
-console.log(Object.fromEntries(Object.entries(users).filter(([, u]) => u.name !== 'Bob'))); // { a: { name: 'Alice' } }
-
-const scores = { math: 90, art: 40, science: 75 };
-console.log({ ...scores, art: 55 }); // { math: 90, art: 55, science: 75 }
-const { art: _art, ...withoutArt } = scores;
-console.log(withoutArt); // { math: 90, science: 75 }
-console.log(Object.hasOwn(scores, 'math'), Object.keys(scores).length); // true 3
-
-const { pass = [], fail = [] } = Object.groupBy(Object.entries(scores), ([, v]) => (v >= 60 ? 'pass' : 'fail'));
-console.log(Object.fromEntries(pass), Object.fromEntries(fail)); // { math: 90, science: 75 } { art: 40 }
-```
 
 ---
 

@@ -61,8 +61,6 @@ src/
   outbox-sql/   createSqlOutboxStore, outboxClaimSql: SQL OutboxStore for PostgreSQL, SQL Server, SQLite   (subpath-only)
   db/           createTransactionRunner, createCommitCallbacks, tryDb, translateSqlState, SqlState, isTransientDbError   (subpath-only)
   testing/      expectSuccess/Failure/Error, expectSome/None, expectProblem, expectValidationProblem   (subpath-only)
-
-  Deprecated in 4.3, removed in 5.0: entity/, union/, predicate/, these/, record/
 ```
 
 **Subpath-only policy.** `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `outbox`, `outbox-sql`, `db` and `testing` are not re-exported from the root `tsentials` entry. From `http`, the root has only `fetchResult`, `responseToResult`, `RequestBuilder`, `HttpCodes` and the status mappers; the server helpers and the SSRF checks are in `tsentials/http` only. `groupErrorsByField` is in `tsentials/errors` only. `jsonResultSerializer` is in `tsentials/result` only (`tsentials/mediator` re-exports it). The deprecated time helpers are exported from `tsentials/time` only. Everything else is also available from `tsentials`. Keep this split when adding exports; `npm run size` enforces the budgets.
@@ -487,7 +485,6 @@ Do not use these in new code. They still work in 4.x. Each carries a `@deprecate
 - **time**: `nextDayOfWeek`, `previousDayOfWeek`, `DayOfWeek`, `getAge`, `toDateOnly`, `toTimeOnly`, `TimeOnly`, `msToDate` → date-fns or `Temporal`; `msToDate(ms)` → `Maybe.map(Maybe.from(ms), (n) => new Date(n))`.
 - **resilience**: `withCircuitBreaker`, `CircuitBreakerOptions`, the `circuitBreaker` option → a circuit breaker library such as cockatiel, mapping its open-circuit error to `ResilienceErrorCode.CircuitBroken`.
 - **mediator**: `cachingBehavior`, `lockBehavior`, `transactionBehavior`, their types (`CacheSettings`, `CacheStore`, `LockSettings`, `TransactionRunner`, the `*BehaviorOptions`), and every `resource-lock.ts` export (`InProcessResourceLock`, `ResourceLock`, `LockHandle`, `LockTimeoutError`, `formatDuration`) → a small `GenericBehavior` (`docs/MEDIATOR-RECIPES.md`).
-- **Whole modules**: `these` → `Result<{ value: T; warnings: AppError[] }>`; `union` → a native discriminated union with `switch` and a `never` check; `predicate` → plain functions and type guards, `RuleEngine.fromPredicate`; `record` → `Object.*`, spread and rest; `entity` → plain class fields (`readonly events: DomainEvent[] = []`, `pullEvents() { return this.events.splice(0); }`) and ORM audit and soft delete.
 
 ## TypeScript configuration
 
@@ -498,7 +495,7 @@ Do not use these in new code. They still work in 4.x. Each carries a `@deprecate
 
 ## Testing
 
-Vitest. `npm test` runs 4163 tests in 120 files: 4156 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis or PostgreSQL).
+Vitest. `npm test` runs 4078 tests in 116 files: 4071 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis or PostgreSQL).
 
 ## Publishing
 
