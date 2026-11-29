@@ -44,6 +44,7 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. ESM only.
 | `tsentials/mediator` * | `createMediator`, `pipeline`, behaviors; deprecated: `InProcessResourceLock` | `tsentials-mediator` |
 | `tsentials/idempotency` * | `createIdempotency`, `idempotent`, `withIdempotency`, `idempotencyBehavior`, stores, `idempotencyKeys`, `idempotencyScopes` | `tsentials-idempotency` |
 | `tsentials/outbox` * | `saveWithOutbox`, `createOutboxProcessor`, `runOutboxProcessor`, `createOutboxEventRegistry`, `createOutboxEvent`, `InMemoryOutboxStore`, `describeOutboxStoreContract` | `tsentials-outbox` |
+| `tsentials/outbox-sql` * | `createSqlOutboxStore`, `outboxClaimSql`, `SqlClientLike` | `tsentials-outbox-sql` |
 | `tsentials/testing` * | `expectSuccess`, `expectFailure`, `expectError`, `expectSome`, `expectNone`, `expectProblem`, `expectValidationProblem`, `ResultAssertionError` | `tsentials-testing` |
 
 \* Subpath-only: not re-exported from the root `tsentials` entry. `import { Validator } from 'tsentials'` fails; use `tsentials/validation`. The deprecated time helpers (`nextDayOfWeek`, `getAge`, ...) are also exported from `tsentials/time` only.
@@ -81,6 +82,7 @@ import { defineEnum, type EnumMember } from 'tsentials/enums';
 import { createMediator, exceptionHandlingBehavior, validationBehavior } from 'tsentials/mediator';
 import { createIdempotency, idempotencyKeys, idempotencyScopes, withIdempotency } from 'tsentials/idempotency';
 import { createOutboxEventRegistry, createOutboxProcessor, saveWithOutbox } from 'tsentials/outbox';
+import { createSqlOutboxStore, outboxClaimSql } from 'tsentials/outbox-sql';
 import { expectError, expectFailure, expectSuccess } from 'tsentials/testing';
 ```
 

@@ -11,6 +11,7 @@ title: "Outbox guide"
 - [Retries and dead letters](#retries-and-dead-letters)
 - [Running the loop](#running-the-loop)
 - [Cancellation](#cancellation)
+- [SQL stores](#sql-stores)
 - [Writing a store](#writing-a-store)
 
 ## How it works
@@ -106,39 +107,7 @@ const result = await saveWithOutbox([order], {
 console.log(result.ok, saved, store.messages().length); // true [ 'o-1' ] 1
 ```
 
-With a SQL database, `transaction` opens a transaction, passes its client as `tx`, commits when `work` resolves and rolls back when it rejects. The example uses `node:sqlite` (built into Node 22.13 and later) with one shared connection, so it only works when saves run one after another: two saves at the same time would mix their statements across the `await`. With concurrent requests, take one connection per transaction from a pool (for example `pool.connect()` in `pg`), or run the saves through a mutex.
-
-```ts no-run
-import { DatabaseSync } from 'node:sqlite';
-import type { NewOutboxMessage, OutboxStore } from 'tsentials/outbox';
-
-const db = new DatabaseSync('app.db');
-
-const transaction = async <R>(work: (tx: DatabaseSync) => Promise<R>): Promise<R> => {
-  db.exec('BEGIN');
-  try {
-    const result = await work(db);
-    db.exec('COMMIT');
-    return result;
-  } catch (error) {
-    db.exec('ROLLBACK');
-    throw error;
-  }
-};
-
-// The add part of a SQL store: it writes with the transaction it is given.
-async function add(messages: readonly NewOutboxMessage[], options?: { tx?: DatabaseSync | undefined }) {
-  const insert = (options?.tx ?? db).prepare(
-    'INSERT INTO outbox (id, type, content, occurred_at, next_attempt_at, attempts) VALUES (?, ?, ?, ?, ?, 0)',
-  );
-  for (const m of messages) {
-    insert.run(m.id, m.type, m.content, m.occurredAt.toISOString(), m.nextAttemptAt.toISOString());
-  }
-}
-
-declare const sqlStore: OutboxStore<DatabaseSync>; // add above, plus claim, complete, retry, deadLetter, release
-console.log(typeof transaction, typeof add, typeof sqlStore);
-```
+With a SQL database, `transaction` opens a transaction, passes a client bound to it as `tx`, commits when `work` resolves and rolls back when it rejects. `tsentials/outbox-sql` has a store that writes with that `tx`; see [SQL stores](#sql-stores).
 
 `transaction` must rethrow the rejection of `work` unchanged. A failed `save` rolls back through an internal error; a runner that wraps it in another error turns the failure result into that thrown error.
 
@@ -262,6 +231,228 @@ Run one loop per process. Several processes can share one store: claims never re
 
 The caller's abort follows the library rule: `processBatch` rejects with `signal.reason`. It records nothing after the abort, even when the handler finished. The message in progress stays claimed until its lease ends, then another batch takes it. The messages not started yet are released with their attempt back, so a shutdown costs them nothing. The same happens when a store call throws during the batch. An abort-like error thrown by the handler while the caller's signal is not aborted is an ordinary failed attempt.
 
+## SQL stores
+
+`tsentials/outbox-sql` has a ready `OutboxStore` for PostgreSQL, SQL Server and SQLite. It has no runtime dependencies: you pass a `SqlClientLike`, an object with one method that runs a statement on your driver and returns the rows.
+
+```ts ignore
+interface SqlClientLike {
+  query(sql: string, values: readonly unknown[], signal?: AbortSignal): Promise<readonly Record<string, unknown>[]>;
+}
+```
+
+`createSqlOutboxStore({ client, dialect, table?, columns? })` returns an `OutboxStore<SqlClientLike>`:
+
+- `dialect` is `'postgres'`, `'sqlServer'` or `'sqlite'`.
+- `add(messages, { tx })` inserts with `tx`, a `SqlClientLike` bound to your transaction. Without `tx` it uses `client`. All messages go in one `INSERT`, and a duplicate id rejects with the driver's error.
+- `claim`, `complete`, `retry`, `deadLetter` and `release` use `client`. Each one is a single statement.
+- `table` defaults to `outbox_messages` and may be `schema.table`. `columns` renames any column, for example `{ occurredAt: 'created_at' }`. Names must be letters, digits and underscores, not starting with a digit; anything else throws `TypeError` when the store is created. Two fields mapped to the same column also throw `TypeError` (compared without case in SQL Server and SQLite). Names are quoted, so in PostgreSQL they are case-sensitive.
+- Dates are sent as `Date` objects to PostgreSQL and SQL Server, and as ISO 8601 text to SQLite.
+- The database picks the batch with `ORDER BY occurred_at, id` in its own text order (collation), and the store then sorts the claimed rows by JavaScript string order. With custom ids and equal `occurredAt`, the two orders can differ, for example under a case-insensitive SQL Server collation or a PostgreSQL `en_US.UTF-8` or ICU collation. Lower-case UUIDv7 ids sort the same in every collation.
+- `release` sends one statement per 500 ids.
+
+MySQL and MariaDB are not supported: their `UPDATE` cannot return the changed rows (there is no `RETURNING`), so a claim cannot be one statement.
+
+The store passes `describeOutboxStoreContract` on `node:sqlite`. Only the SQLite dialect is contract-tested: the PostgreSQL and SQL Server statements are checked as text, not run against a real server. Run the contract suite against your own database before you rely on them.
+
+### SQLite
+
+This example uses `node:sqlite` (built into Node 22.13 and later) with one connection. It only works when saves run one after another: two saves at the same time would mix their statements across the `await`. With concurrent requests, use a pool with one connection per transaction, as in the PostgreSQL example.
+
+```ts
+import { DatabaseSync } from 'node:sqlite';
+import { createOutboxEvent, createOutboxEventRegistry, createOutboxProcessor, type OutboxEvent, saveWithOutbox } from 'tsentials/outbox';
+import { createSqlOutboxStore, type SqlClientLike } from 'tsentials/outbox-sql';
+import { Result } from 'tsentials/result';
+
+const db = new DatabaseSync(':memory:');
+db.exec(`
+  CREATE TABLE orders (id TEXT PRIMARY KEY);
+  CREATE TABLE outbox_messages (
+    id TEXT PRIMARY KEY,
+    type TEXT NOT NULL,
+    content TEXT NOT NULL,
+    occurred_at TEXT NOT NULL,
+    next_attempt_at TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    claim_token TEXT,
+    lease_until TEXT,
+    processed_at TEXT,
+    dead_lettered_at TEXT,
+    error TEXT
+  );
+  CREATE INDEX outbox_messages_due ON outbox_messages (occurred_at, id)
+    WHERE processed_at IS NULL AND dead_lettered_at IS NULL;
+`);
+
+const client: SqlClientLike = {
+  query: async (sql, values) => db.prepare(sql).all(...(values as (string | number | null)[])),
+};
+const transaction = async <R>(work: (tx: SqlClientLike) => Promise<R>): Promise<R> => {
+  db.exec('BEGIN');
+  try {
+    const result = await work(client);
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // Keep the original error: saveWithOutbox needs it unchanged.
+    }
+    throw error;
+  }
+};
+
+type OrderPlaced = OutboxEvent<'OrderPlaced'> & { orderId: string };
+const registry = createOutboxEventRegistry<OrderPlaced>().add('OrderPlaced');
+const store = createSqlOutboxStore({ client, dialect: 'sqlite' });
+
+const events = [createOutboxEvent('OrderPlaced', { orderId: 'o-1' })];
+await saveWithOutbox([{ pullEvents: () => events.splice(0) }], {
+  store,
+  registry,
+  transaction,
+  save: async (tx) => {
+    await tx.query('INSERT INTO orders (id) VALUES (?)', ['o-1']);
+    return Result.success('o-1');
+  },
+});
+
+const processor = createOutboxProcessor({ store, registry, handler: async () => Result.ok() });
+console.log(await processor.processBatch()); // 1
+const row = db.prepare('SELECT count(*) AS done FROM outbox_messages WHERE processed_at IS NOT NULL').get() as { done: number };
+console.log(row.done); // 1
+```
+
+### PostgreSQL
+
+```sql
+CREATE TABLE outbox_messages (
+  id               text        PRIMARY KEY,
+  type             text        NOT NULL,
+  content          text        NOT NULL,
+  occurred_at      timestamptz NOT NULL,
+  next_attempt_at  timestamptz NOT NULL,
+  attempts         integer     NOT NULL DEFAULT 0,
+  claim_token      text,
+  lease_until      timestamptz,
+  processed_at     timestamptz,
+  dead_lettered_at timestamptz,
+  error            text
+);
+CREATE INDEX outbox_messages_due ON outbox_messages (occurred_at, id)
+  WHERE processed_at IS NULL AND dead_lettered_at IS NULL;
+```
+
+The claim is `UPDATE ... WHERE id IN (SELECT ... FOR UPDATE SKIP LOCKED) RETURNING ...`, so processors on several machines never claim the same message. With `pg`, take one connection from the pool per transaction:
+
+```ts no-run
+import { createSqlOutboxStore, type SqlClientLike } from 'tsentials/outbox-sql';
+
+// Stand-ins for pg: a Pool and the client that pool.connect() returns.
+interface PgClient {
+  query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+}
+declare const pool: PgClient & { connect(): Promise<PgClient & { release(destroy?: unknown): void }> };
+
+const asClient = (pg: PgClient): SqlClientLike => ({
+  query: async (sql, values) => (await pg.query(sql, [...values])).rows,
+});
+
+const store = createSqlOutboxStore({ client: asClient(pool), dialect: 'postgres' });
+
+const transaction = async <R>(work: (tx: SqlClientLike) => Promise<R>): Promise<R> => {
+  const connection = await pool.connect();
+  let rollbackError: unknown;
+  try {
+    await connection.query('BEGIN');
+    const result = await work(asClient(connection));
+    await connection.query('COMMIT');
+    return result;
+  } catch (error) {
+    // A failed ROLLBACK must not replace the original error; it destroys the connection instead.
+    rollbackError = await connection.query('ROLLBACK').then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    throw error;
+  } finally {
+    connection.release(rollbackError);
+  }
+};
+console.log(typeof store, typeof transaction); // pass both to saveWithOutbox
+```
+
+### SQL Server
+
+```sql
+CREATE TABLE outbox_messages (
+  id               nvarchar(64)      NOT NULL PRIMARY KEY,
+  type             nvarchar(256)     NOT NULL,
+  content          nvarchar(max)     NOT NULL,
+  occurred_at      datetimeoffset(3) NOT NULL,
+  next_attempt_at  datetimeoffset(3) NOT NULL,
+  attempts         int               NOT NULL DEFAULT 0,
+  claim_token      nvarchar(64)      NULL,
+  lease_until      datetimeoffset(3) NULL,
+  processed_at     datetimeoffset(3) NULL,
+  dead_lettered_at datetimeoffset(3) NULL,
+  error            nvarchar(max)     NULL
+);
+CREATE INDEX outbox_messages_due ON outbox_messages (occurred_at, id)
+  WHERE processed_at IS NULL AND dead_lettered_at IS NULL;
+```
+
+The claim is an updatable CTE with `SELECT TOP (@p1) ... WITH (ROWLOCK, UPDLOCK, READPAST)` and `OUTPUT inserted.*`. Placeholders are `@p1`, `@p2`, ...: bind `values[i]` as `p{i + 1}`. Bind dates as `datetimeoffset`: the `mssql` default type for a `Date` is `datetime`, which rounds milliseconds.
+
+- SQL Server takes at most 2 100 parameters per statement, and `add` uses 5 per message, so add at most 400 messages at a time.
+- The outbox table must have no enabled triggers. The store returns rows with `OUTPUT` without `INTO`, which SQL Server rejects on a table with an enabled trigger (error 334).
+
+```ts no-run
+import { createSqlOutboxStore, type SqlClientLike } from 'tsentials/outbox-sql';
+
+// Stand-ins for mssql: a ConnectionPool or a Transaction creates requests.
+interface MssqlRequest {
+  input(name: string, type: unknown, value: unknown): MssqlRequest;
+  input(name: string, value: unknown): MssqlRequest;
+  query(sql: string): Promise<{ recordset?: Record<string, unknown>[] }>;
+}
+declare const sql: { DateTimeOffset: unknown };
+declare const pool: { request(): MssqlRequest };
+
+const asClient = (source: { request(): MssqlRequest }): SqlClientLike => ({
+  query: async (text, values) => {
+    const request = source.request();
+    values.forEach((value, i) => {
+      if (value instanceof Date) request.input(`p${i + 1}`, sql.DateTimeOffset, value);
+      else request.input(`p${i + 1}`, value);
+    });
+    return (await request.query(text)).recordset ?? [];
+  },
+});
+
+const store = createSqlOutboxStore({ client: asClient(pool), dialect: 'sqlServer', table: 'dbo.outbox_messages' });
+console.log(typeof store); // in a transaction: store.add(messages, { tx: asClient(transaction) })
+```
+
+### The claim statement alone
+
+`outboxClaimSql(dialect, request, { table, columns })` returns `{ sql, values }` for the claim, for when you write the rest of a store yourself (for example with a query builder). The rows come back with the columns aliased to the `OutboxMessage` field names (`occurredAt`, `claimToken`, ...), in no particular order: sort them by `occurredAt`, then `id`.
+
+```ts
+import { outboxClaimSql } from 'tsentials/outbox-sql';
+
+const now = new Date('2026-01-01T00:00:00Z');
+const { sql, values } = outboxClaimSql('postgres', {
+  token: 'c0ffee',
+  batchSize: 50,
+  now,
+  leaseUntil: new Date(now.getTime() + 300_000),
+});
+console.log(sql.startsWith('UPDATE "outbox_messages" SET "claim_token" = $1'), values.length); // true 5
+```
+
 ## Writing a store
 
 `OutboxStore<Tx>` has six methods:
@@ -275,7 +466,7 @@ The caller's abort follows the library rule: `processBatch` rejects with `signal
 | `deadLetter(id, token, now, error)` | Sets `deadLetteredAt` and `error`. |
 | `release(ids, token)` | Frees unstarted messages and takes the attempt back. Returns the count. |
 
-`complete`, `retry`, `deadLetter` and `release` act only on a message the token still holds, then clear the claim. They return `false` (or count 0) otherwise. Parallel claims must never return the same message: in SQL, use one `UPDATE ... RETURNING` over a `SELECT ... FOR UPDATE SKIP LOCKED` (PostgreSQL), or a single `UPDATE` statement (SQLite).
+`complete`, `retry`, `deadLetter` and `release` act only on a message the token still holds, then clear the claim. They return `false` (or count 0) otherwise. Parallel claims must never return the same message. For PostgreSQL, SQL Server and SQLite, use [`tsentials/outbox-sql`](#sql-stores) instead of writing a store.
 
 Check a store with the contract suite. It works with any runner that has `describe` and `it`:
 
@@ -283,10 +474,10 @@ Check a store with the contract suite. It works with any runner that has `descri
 import { describe, it } from 'vitest';
 import { describeOutboxStoreContract, type OutboxStore } from 'tsentials/outbox';
 
-declare function createSqlOutboxStore(db: unknown): OutboxStore; // your store
+declare function createMyOutboxStore(db: unknown): OutboxStore; // your store
 declare function freshDatabase(): Promise<unknown>; // an empty database or schema
 
-describeOutboxStoreContract('SqlOutboxStore', async () => createSqlOutboxStore(await freshDatabase()), { describe, it });
+describeOutboxStoreContract('MyOutboxStore', async () => createMyOutboxStore(await freshDatabase()), { describe, it });
 ```
 
 The factory runs once per scenario and must return an empty store each time.

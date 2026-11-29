@@ -45,6 +45,7 @@
           "modules/meta",
           "modules/ord",
           "modules/outbox",
+          "modules/outbox-sql",
           "modules/pagination",
           "modules/predicate",
           "modules/record",

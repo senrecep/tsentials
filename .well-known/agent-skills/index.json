@@ -141,6 +141,11 @@
       "files": ["SKILL.md"]
     },
     {
+      "name": "tsentials-outbox-sql",
+      "description": "Use when the transactional outbox (tsentials/outbox) must live in a PostgreSQL, SQL Server or SQLite table. createSqlOutboxStore({ client, dialect, table?, columns? }) is a ready OutboxStore over a one-method SqlClientLike that you write for your driver; add(messages, { tx }) inserts in your transaction. outboxClaimSql(dialect, request, options) returns the claim statement as { sql, values } with validated, quoted identifiers. Includes the table DDL per dialect. No MySQL.",
+      "files": ["SKILL.md"]
+    },
+    {
       "name": "tsentials-testing",
       "description": "Use when writing tests for code that returns Result<T>, Maybe<T> or problem+json responses with tsentials/testing. expectSuccess/expectFailure/expectError/expectSome/expectNone unwrap a value or throw ResultAssertionError with every error listed; expectProblem/expectValidationProblem check a Fetch API Response. Works with any test runner; it imports none.",
       "files": ["SKILL.md"]

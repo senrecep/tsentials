@@ -151,7 +151,7 @@ await running;
 
 ## Stores
 
-`OutboxStore<Tx>`: `add(messages, { tx, signal })`, `claim({ token, batchSize, now, leaseUntil }, signal)`, `complete(id, token, now)`, `retry(id, token, nextAttemptAt, error)`, `deadLetter(id, token, now, error)`, `release(ids, token)`. Every write after `claim` is fenced by the token and returns `false` (or 0) when the token no longer holds the message. Parallel claims must be disjoint. Check a custom store with `describeOutboxStoreContract(name, factory, { describe, it })`; the factory must return an empty store each time.
+`OutboxStore<Tx>`: `add(messages, { tx, signal })`, `claim({ token, batchSize, now, leaseUntil }, signal)`, `complete(id, token, now)`, `retry(id, token, nextAttemptAt, error)`, `deadLetter(id, token, now, error)`, `release(ids, token)`. Every write after `claim` is fenced by the token and returns `false` (or 0) when the token no longer holds the message. Parallel claims must be disjoint. Check a custom store with `describeOutboxStoreContract(name, factory, { describe, it })`; the factory must return an empty store each time. For PostgreSQL, SQL Server or SQLite, use `createSqlOutboxStore` from `tsentials/outbox-sql` (skill `tsentials-outbox-sql`).
 
 ## Gotchas
 
@@ -168,3 +168,4 @@ await running;
 - `tsentials-result`: `Result`, `isCallerAbort`.
 - `tsentials-idempotency`: idempotent consumers on the receiving side.
 - `tsentials-uuid`: `uuidv7` for event ids.
+- `tsentials-outbox-sql`: the SQL store and the claim statement.

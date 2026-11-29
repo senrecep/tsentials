@@ -118,6 +118,10 @@
       "types": "./dist/outbox/index.d.ts",
       "import": "./dist/outbox/index.js"
     },
+    "./outbox-sql": {
+      "types": "./dist/outbox-sql/index.d.ts",
+      "import": "./dist/outbox-sql/index.js"
+    },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "import": "./dist/testing/index.js"
