@@ -1,68 +1,64 @@
 # Security Policy
 
-## Supported Versions
+## Supported versions
 
-The tsentials project maintains security updates for the latest minor version of each major release.
+Security fixes go to the latest minor version of each major release.
 
-| Version | Supported          |
-|---------|--------------------|
-| 1.x     | Yes (current)      |
-| < 1.0   | No                 |
+| Version | Supported |
+|---------|-----------|
+| 4.x     | Yes       |
+| < 4.0   | No        |
 
-Security patches are released as patch versions (e.g., 1.0.1 → 1.0.2) on the npm registry.
+Fixes ship as patch releases on npm, following semantic versioning.
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-We take security vulnerabilities seriously and appreciate responsible disclosure.
+Do not open a public issue for a vulnerability.
 
-### Preferred: GitHub Private Security Advisory
+### Preferred: GitHub private security advisory
 
-1. Navigate to https://github.com/senrecep/tsentials/security/advisories
-2. Click "Report a vulnerability"
-3. Provide vulnerability details:
-   - Description of the issue
-   - Affected version(s)
-   - Steps to reproduce (if applicable)
-   - Suggested fix (if you have one)
+1. Go to https://github.com/senrecep/tsentials/security/advisories.
+2. Click "Report a vulnerability".
+3. Include:
+   - a description of the issue
+   - the affected versions
+   - steps to reproduce, if you have them
+   - a suggested fix, if you have one
 
-GitHub private advisories ensure your report reaches the maintainers securely before public disclosure.
+The report stays private until a fix is published.
 
-### Fallback: Email
+### Fallback: email
 
-If you prefer email or cannot use GitHub:
-- Send to: **me@senrecep.com**
-- Subject line: `[SECURITY] tsentials vulnerability`
-- Include the same details as above
+- Send to **me@senrecep.com**.
+- Use the subject `[SECURITY] tsentials vulnerability`.
+- Include the same details as above.
 
-### Response SLA
+### What happens next
 
-We aim to respond to all security reports within **48 hours**. We will:
-1. Acknowledge receipt of your report
-2. Confirm or dispute the vulnerability
-3. Provide a timeline for a fix
-4. Discuss coordinated disclosure if applicable
+You get a reply within 48 hours. The maintainer will:
 
-We request that you do not publicly disclose the vulnerability until we have released a fix and published a security advisory.
+1. confirm receipt
+2. confirm or dispute the vulnerability
+3. give a timeline for a fix
+4. discuss coordinated disclosure where it applies
 
-## Security Updates
+Please do not disclose the vulnerability publicly until the fix is released and the advisory is published.
 
-Security vulnerabilities are addressed with priority. Fixes are released as patch versions following semantic versioning.
+## Security updates
 
-- **Patch releases** (0.1.x → 0.1.x+1) are used exclusively for security fixes
-- **Security advisories** are published on the [GitHub Security tab](https://github.com/senrecep/tsentials/security/advisories) after release
-- **Major/minor versions** continue on their normal release cycle; critical security fixes may trigger out-of-cycle releases
+- Fixes are released as patch versions. A critical fix may ship outside the normal release cycle.
+- Advisories are published on the [GitHub Security tab](https://github.com/senrecep/tsentials/security/advisories) after the release.
+- Watch GitHub releases or enable Dependabot alerts to hear about fixes.
 
-Users are encouraged to keep dependencies updated by watching GitHub releases or configuring dependabot alerts.
+## Your responsibilities
 
-## General Security Guidelines
+tsentials is a utility library. Applications that use it are responsible for:
 
-This is a utility library. Applications using tsentials are responsible for:
+- Input validation: validate untrusted input at runtime, for example with `tsentials/validation`. TypeScript types are not checked at runtime.
+- TypeScript strict mode: enable `strict: true` in your tsconfig.json.
+- Error messages: keep secrets and personal data out of error descriptions and metadata. `Err.fromException` copies the exception message and stack trace into metadata.
+- Dependencies: keep tsentials and its dependencies up to date.
 
-- **Input validation**: Use validation libraries (Zod, etc.) in addition to tsentials' type system
-- **Error handling**: Never expose sensitive information in error messages
-- **Dependencies**: Keep tsentials and its dependencies up to date
-- **TypeScript strict mode**: Use `strict: true` in your tsconfig.json
+## Questions
 
-## Questions?
-
-For non-security questions, open an issue on [GitHub](https://github.com/senrecep/tsentials/issues) or contact me@senrecep.com.
+For anything that is not a security issue, open an issue on [GitHub](https://github.com/senrecep/tsentials/issues) or email me@senrecep.com.

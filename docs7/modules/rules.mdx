@@ -2,300 +2,192 @@
 title: "tsentials/rules"
 ---
 
-Composable rule engine for TypeScript. Define business logic as small typed functions and combine them freely. Sync and async rules are separate types; async combinators accept both.
+A rule is a plain function from a context to a `Result`. `RuleEngine` combines rules and evaluates them. A rule that throws becomes a failure, so evaluation never throws.
 
-## Installation
+## When to use
 
-```bash
-npm install tsentials
-```
+- Business checks that you want to name, reuse and combine (`canRegister = and(isAdult, hasEmail)`).
+- Checks that should report every failure at once (`andAll`) or pass if any one passes (`or`).
+- Async checks such as database lookups, with abort support.
+
+For property-by-property model validation (`name.NotEmpty`), use `tsentials/validation` instead.
 
 ## Import
 
-```typescript
+```ts ignore
 import { RuleEngine } from 'tsentials/rules';
 import type { Rule, AsyncRule, TypedRule, TypedAsyncRule } from 'tsentials/rules';
 ```
 
----
-
 ## Types
 
-```typescript
-// Sync rule — returns VoidResult directly (NOT a Promise)
-type Rule<TContext> = (context: TContext) => VoidResult;
-
-// Async rule: returns Promise<VoidResult> and receives the caller's AbortSignal (if any)
-type AsyncRule<TContext> = (context: TContext, signal?: AbortSignal) => Promise<VoidResult>;
-
-// Typed rule — returns a value on success
-type TypedRule<TContext, TResult> = (context: TContext) => Result<TResult>;
-
-// Async typed rule
-type TypedAsyncRule<TContext, TResult> = (context: TContext, signal?: AbortSignal) => Promise<Result<TResult>>;
+```ts ignore
+type Rule<T> = (context: T) => VoidResult;
+type AsyncRule<T> = (context: T, signal?: AbortSignal) => Promise<VoidResult>;
+type TypedRule<T, R> = (context: T) => Result<R>;
+type TypedAsyncRule<T, R> = (context: T, signal?: AbortSignal) => Promise<Result<R>>;
 ```
 
-> **Critical:** `Rule<T>` is **sync only**. Use `AsyncRule<T>` for async predicates. Do NOT type an `async` function as `Rule<T>`.
+`Rule<T>` is sync only. Type an `async` function as `AsyncRule<T>`, never as `Rule<T>`.
 
----
+## Define and evaluate
 
-## Defining Rules
+`RuleEngine.fromPredicate(pred, error)` builds a rule. `error` is an `AppError` or a factory `(ctx) => AppError` that runs only on failure. `RuleEngine.evaluate(rule, ctx)` is sync and returns the result directly.
 
-```typescript
-import { Result } from 'tsentials/result';
+```ts
 import { Err } from 'tsentials/errors';
+import { Result } from 'tsentials/result';
+import { RuleEngine, type Rule } from 'tsentials/rules';
 
-type User = { age: number; email: string; emailVerified: boolean };
+type User = { age: number; email: string };
 
-// Sync rule
-const isAdult: Rule<User> = ctx =>
-  ctx.age >= 18
-    ? Result.ok()
-    : Result.failure(Err.validation('User.Underage', 'Must be 18 or older.'));
-
-// Async rule — note: AsyncRule<User>, NOT Rule<User>
-const hasVerifiedEmail: AsyncRule<User> = async ctx => {
-  const verified = await checkEmailVerification(ctx.email);
-  return verified
-    ? Result.ok()
-    : Result.failure(Err.validation('User.EmailUnverified', 'Verify your email first.'));
-};
-```
-
----
-
-## Factories
-
-### `RuleEngine.fromPredicate` — rule from a predicate (sync)
-
-The `error` argument can be a static `AppError` or a factory `(ctx: T) => AppError`.
-
-```typescript
-// Static error
 const isAdult = RuleEngine.fromPredicate<User>(
-  u => u.age >= 18,
-  Err.validation('User.Underage', 'Must be 18+'),
+  (u) => u.age >= 18,
+  (u) => Err.validation('User.Underage', `Age ${u.age} is under 18.`),
 );
 
-// Dynamic error (receives context)
-const hasBalance = RuleEngine.fromPredicate<Account>(
-  a => a.balance > 0,
-  a => Err.validation('Account.Insufficient', `Balance ${a.balance} is too low`),
-);
+// A rule written by hand
+const hasEmail: Rule<User> = (u) =>
+  u.email.includes('@') ? Result.ok() : Result.failure(Err.validation('User.Email', 'Email is invalid.'));
+
+const ok = RuleEngine.evaluate(isAdult, { age: 30, email: 'a@b.co' });
+const bad = RuleEngine.evaluate(hasEmail, { age: 30, email: 'nope' });
+console.log(ok.ok); // true
+console.log(bad.ok ? '' : bad.errors[0]?.code); // User.Email
 ```
 
-### `RuleEngine.fromPredicateAsync` — rule from an async predicate
+A typed rule evaluates to its `Result<R>`:
 
-```typescript
-const isEmailUnique = RuleEngine.fromPredicateAsync<User>(
-  async u => !(await emailExistsInDb(u.email)),
-  Err.validation('User.EmailTaken', 'Email already in use'),
-);
+```ts
+import { Result } from 'tsentials/result';
+import { RuleEngine, type TypedRule } from 'tsentials/rules';
+
+const discount: TypedRule<{ age: number }, number> = (u) => Result.success(u.age >= 65 ? 0.2 : 0);
+const rate = RuleEngine.evaluate(discount, { age: 70 });
+console.log(rate.ok && rate.value); // 0.2
 ```
 
----
+## Combinators
 
-## Evaluation
+Each combinator returns a new rule. Nothing runs until you evaluate it.
 
-### `evaluate` — synchronous, returns `VoidResult` directly (`Result<T>` for a typed rule)
+| Combinator | Passes when | On failure |
+|------------|-------------|------------|
+| `and(...rules)` | all pass | stops at the first failure |
+| `linear(...rules)` | all pass | stops at the first failure; use it when later rules depend on earlier ones |
+| `andAll(...rules)` | all pass | runs every rule and collects all errors |
+| `or(...rules)` | one passes | collects the errors of every rule |
+| `if(cond, onTrue, onFalse?)` | the chosen branch passes | `cond` is a rule or a boolean; false with no `onFalse` is ok |
 
-```typescript
-// evaluate() is SYNC — no await needed
-const result = RuleEngine.evaluate(isAdult, user);
+```ts
+import { Err } from 'tsentials/errors';
+import { RuleEngine } from 'tsentials/rules';
 
-if (result.ok) {
-  console.log('Passed');
-} else {
-  console.log(result.errors[0]?.description);
-}
+type Applicant = { age: number; email: string; isAdmin: boolean };
 
-// Typed rules (TypedRule) evaluate to their Result<TResult>
-const discount: TypedRule<User, number> = (u) => Result.success(u.age >= 65 ? 0.2 : 0);
-const rate = RuleEngine.evaluate(discount, user); // Result<number>
+const isAdult = RuleEngine.fromPredicate<Applicant>((a) => a.age >= 18, Err.validation('Age', 'Must be 18+.'));
+const hasEmail = RuleEngine.fromPredicate<Applicant>((a) => a.email !== '', Err.validation('Email', 'Email is required.'));
+const isAdmin = RuleEngine.fromPredicate<Applicant>((a) => a.isAdmin, Err.forbidden('Admin', 'Admins only.'));
+
+const applicant = { age: 15, email: '', isAdmin: false };
+const codes = (r: ReturnType<typeof RuleEngine.evaluate>) => (r.ok ? 'ok' : r.errors.map((e) => e.code).join(','));
+
+console.log(codes(RuleEngine.evaluate(RuleEngine.and(isAdult, hasEmail), applicant))); // Age
+console.log(codes(RuleEngine.evaluate(RuleEngine.andAll(isAdult, hasEmail), applicant))); // Age,Email
+console.log(codes(RuleEngine.evaluate(RuleEngine.or(isAdmin, isAdult), applicant))); // Admin,Age
+console.log(codes(RuleEngine.evaluate(RuleEngine.if(isAdmin, hasEmail), applicant))); // ok
+console.log(codes(RuleEngine.evaluate(RuleEngine.if(false, isAdult, hasEmail), applicant))); // Email
 ```
 
-### `evaluateAsync` — asynchronous, returns `Promise<VoidResult>` (`Promise<Result<T>>` for a typed rule)
+### Typed combinators
 
-```typescript
-// evaluateAsync() takes an AsyncRule<T> (a sync Rule<T> works too)
-const result = await RuleEngine.evaluateAsync(hasVerifiedEmail, user, { signal });
+`linearTyped`, `andTyped`, `orTyped`, `ifTyped` and their `…Async` versions take typed rules and return a typed rule.
 
-if (!result.ok) {
-  console.log(result.errors[0]?.description);
-}
+- `andTyped` runs every rule, collects all errors, and on success carries the first rule's value.
+- `orTyped` carries the value of the first rule that passes.
+- `linearTyped` stops at the first failure and carries the last rule's value.
+- `ifTyped(cond, onTrue, onFalse?)` returns the chosen branch's result. Without `onFalse`, a failing condition returns its own failure.
 
-// Typed async rules (TypedAsyncRule) evaluate to their Result<TResult>
-const loyalty: TypedAsyncRule<User, number> = async (u, signal) => Result.success(await loadPoints(u.id, signal));
-const points = await RuleEngine.evaluateAsync(loyalty, user, { signal }); // Result<number>
+```ts
+import { Err } from 'tsentials/errors';
+import { Result } from 'tsentials/result';
+import { RuleEngine, type TypedRule } from 'tsentials/rules';
+
+type Order = { coupon?: string; total: number };
+
+const couponPrice: TypedRule<Order, number> = (o) =>
+  o.coupon === 'HALF' ? Result.success(o.total / 2) : Result.failure(Err.validation('Coupon', 'No coupon.'));
+const listPrice: TypedRule<Order, number> = (o) => Result.success(o.total);
+
+const price = RuleEngine.orTyped(couponPrice, listPrice);
+const a = RuleEngine.evaluate(price, { coupon: 'HALF', total: 100 });
+const b = RuleEngine.evaluate(price, { total: 100 });
+console.log(a.ok && a.value, b.ok && b.value); // 50 100
 ```
 
-### Throwing rules: `Rule.EvaluationFailed`
+### Async rules
 
-`evaluate` never throws. A rule that throws (or an async rule that rejects) becomes a failure with code `Rule.EvaluationFailed`, type `Unexpected`, and the thrown message as description. Every combinator node is guarded the same way, so `or` can still succeed on a later child and `if` takes the else branch.
+`andAsync`, `andAllAsync`, `linearAsync`, `orAsync`, `ifAsync`, `fromPredicateAsync` and the typed async combinators return async rules. They accept sync and async rules mixed in one call. Run them with `await RuleEngine.evaluateAsync(rule, ctx, { signal })`. For a typed (async) rule, `evaluateAsync` resolves to its `Result<R>`.
 
-### Abort behaviour
+```ts
+import { Err } from 'tsentials/errors';
+import { RuleEngine } from 'tsentials/rules';
 
-With `{ signal }`, `evaluateAsync` passes the signal to the rule, and the async combinators pass it to every child and check it before each child. When the caller's signal is aborted (before the call, or when a rule throws while it is aborted), the promise rejects with `signal.reason` instead of returning a failure. An in-flight rule is awaited until it settles, so rules should observe the signal themselves.
+type User = { age: number; email: string };
+const taken = new Set(['ann@example.com']);
 
----
-
-## Sync Combinators
-
-All sync combinators accept `Rule<TContext>` and return `Rule<TContext>`.
-
-Every combinator built from an empty rule list evaluates to the Validation failure `EMPTY_RULE_ARRAY` ("The rule array is empty."); it never throws and never returns ok.
-
-### `RuleEngine.and` — all must pass, stops at first failure
-
-```typescript
-const canRegister = RuleEngine.and(isAdult, hasEmail, isAllowedRegion);
-
-const result = RuleEngine.evaluate(canRegister, user);
-// Returns the errors of the first failing rule; later rules are not evaluated
-```
-
-### `RuleEngine.andAll` — all must pass, collects ALL failures
-
-```typescript
-const canRegister = RuleEngine.andAll(isAdult, hasEmail, isAllowedRegion);
-// Every rule runs; result.errors contains errors from all failing rules
-```
-
-### `RuleEngine.linear` — all must pass, stops at first failure
-
-```typescript
-const pipeline = RuleEngine.linear(isAdult, hasEmail, hasCompletedProfile);
-// Stops at the first failing rule — subsequent rules are not evaluated
-// Use when later rules depend on earlier ones passing
-```
-
-### `RuleEngine.or` — at least one must pass
-
-```typescript
-const canAccess = RuleEngine.or(isAdmin, isPremiumUser);
-```
-
-### `RuleEngine.if` — conditional branching, returns `Rule<TContext>`
-
-`RuleEngine.if` returns a **new `Rule<TContext>`** — it does NOT take a context argument. Evaluate the returned rule separately.
-
-```typescript
-// Build a conditional rule
-const accessRule = RuleEngine.if(
-  isAdult,      // condition rule (or a plain boolean)
-  grantAccess,  // onTrue branch
-  denyAccess,   // onFalse branch (optional)
+const isAdult = RuleEngine.fromPredicate<User>((u) => u.age >= 18, Err.validation('User.Underage', 'Must be 18+.'));
+const isEmailFree = RuleEngine.fromPredicateAsync<User>(
+  async (u, signal) => {
+    signal?.throwIfAborted();
+    return !taken.has(u.email);
+  },
+  Err.conflict('User.EmailTaken', 'Email already in use.'),
 );
 
-// Evaluate the composed rule
-const result = RuleEngine.evaluate(accessRule, user);
-
-// A boolean condition: false takes onFalse, or is ok when there is no onFalse
-const featureRule = RuleEngine.if(config.strictMode, strictRule);
+const canRegister = RuleEngine.andAllAsync(isAdult, isEmailFree);
+const result = await RuleEngine.evaluateAsync(canRegister, { age: 16, email: 'ann@example.com' }, {
+  signal: AbortSignal.timeout(5_000),
+});
+console.log(result.ok ? 'ok' : result.errors.map((e) => e.code)); // [ 'User.Underage', 'User.EmailTaken' ]
 ```
 
----
+## Errors and abort
 
-## Async Combinators
+- A rule that throws, or an async rule that rejects, becomes the failure `Rule.EvaluationFailed` (type `Unexpected`, the thrown message as description). Every combinator node is guarded, so `or` can still pass on a later rule and `if` takes the `onFalse` branch.
+- A combinator built from an empty rule list evaluates to the Validation failure `EMPTY_RULE_ARRAY` (description "The rule array is empty."). It never throws and never passes.
+- `evaluateAsync` passes the signal to the rule. Async combinators pass it to every child and check it before each child.
+- If the signal is already aborted, or a rule throws after the abort, the promise rejects with `signal.reason`. An abort never becomes a failure. A rule that is already running is awaited, and if it resolves anyway, its result is returned. Rules should watch the signal themselves.
 
-All async combinators accept `AsyncRule<TContext>` or sync `Rule<TContext>` (mixed in one call) and return `AsyncRule<TContext>`.
+```ts
+import { RuleEngine, type Rule } from 'tsentials/rules';
 
-```typescript
-RuleEngine.andAsync(...rules)       // all must pass, stops on first failure
-RuleEngine.andAllAsync(...rules)    // all must pass, collects ALL failures
-RuleEngine.linearAsync(...rules)    // stops on first failure
-RuleEngine.orAsync(...rules)        // at least one must pass
-RuleEngine.ifAsync(cond, onTrue, onFalse?)  // cond: AsyncRule | Rule | boolean, returns AsyncRule<TContext>
+const broken: Rule<number> = () => {
+  throw new Error('boom');
+};
+const r = RuleEngine.evaluate(broken, 1);
+console.log(r.ok ? '' : `${r.errors[0]?.code} ${r.errors[0]?.description}`); // Rule.EvaluationFailed boom
+
+const empty = RuleEngine.evaluate(RuleEngine.and<number>(), 1);
+console.log(empty.ok ? '' : empty.errors[0]?.code); // EMPTY_RULE_ARRAY
+
+const ctrl = new AbortController();
+ctrl.abort(new Error('cancelled'));
+const outcome = await RuleEngine.evaluateAsync(RuleEngine.andAsync<number>(async () => broken(1)), 1, {
+  signal: ctrl.signal,
+}).catch((e: Error) => e.message);
+console.log(outcome); // cancelled
 ```
 
-```typescript
-const asyncRule = RuleEngine.andAsync(isAdult, isEmailUnique, hasVerifiedEmail); // sync + async
-const result = await RuleEngine.evaluateAsync(asyncRule, user);
-```
+## Gotchas
 
----
+- `RuleEngine.if(...)` builds a rule. It does not take a context. Evaluate the returned rule.
+- `evaluate` is sync, so do not `await` it. Fold it into an async pipeline with `fromAsync(p).andThen((v) => RuleEngine.evaluate(rule, v))`.
+- `and` and `linear` both stop at the first failure. Only `andAll` collects every error.
+- Errors use `description`, not `message`.
 
-## Typed Combinators
+## Related skills
 
-Typed rules carry a result value on success (`Result<TResult>` instead of `VoidResult`).
-
-```typescript
-// Sync typed combinators
-RuleEngine.linearTyped<TContext, TResult>(...rules: TypedRule<TContext, TResult>[])
-RuleEngine.andTyped<TContext, TResult>(...rules: TypedRule<TContext, TResult>[])
-RuleEngine.orTyped<TContext, TResult>(...rules: TypedRule<TContext, TResult>[])
-
-// Async typed combinators (each rule may be TypedAsyncRule or sync TypedRule)
-RuleEngine.linearTypedAsync<TContext, TResult>(...rules)
-RuleEngine.andTypedAsync<TContext, TResult>(...rules)
-RuleEngine.orTypedAsync<TContext, TResult>(...rules)
-
-// Typed conditional: runs onTrue when condition succeeds, onFalse when it fails
-RuleEngine.ifTyped(condition, onTrue, onFalse?)       // TypedRule<TContext, TResult>
-RuleEngine.ifTypedAsync(condition, onTrue, onFalse?)  // TypedAsyncRule<TContext, TResult>
-```
-
-`ifTyped` / `ifTypedAsync` return the chosen branch's result. Without `onFalse`, a failing condition returns its own failure (there is no typed value to fall back to).
-
-All three typed combinators return `Result.success(value)` when their rules pass: `andTyped`/`andTypedAsync` run every rule, collect all errors and on success carry the *first* rule's value, `orTyped`/`orTypedAsync` carry the value of the *first passing* rule, and `linearTyped`/`linearTypedAsync` carry the *last* rule's value once the whole sequence passes. With zero rules every typed combinator returns the Validation failure `EMPTY_RULE_ARRAY`, like the untyped ones.
-
----
-
-## Domain Error Hierarchies with Rules
-
-```typescript
-const RegistrationErrors = {
-  underage:      Err.validation('Registration.Underage', 'Applicant must be at least 18.'),
-  noEmail:       Err.validation('Registration.NoEmail', 'Email is required.'),
-  regionBlocked: Err.forbidden('Registration.RegionBlocked', 'Not available in your region.'),
-} as const;
-
-const isAdult: Rule<ApplicantContext> = ctx =>
-  ctx.age >= 18 ? Result.ok() : Result.failure(RegistrationErrors.underage);
-
-const hasEmail: Rule<ApplicantContext> = ctx =>
-  ctx.email.length > 0 ? Result.ok() : Result.failure(RegistrationErrors.noEmail);
-
-const isAllowedRegion: Rule<ApplicantContext> = ctx =>
-  ctx.isAllowedRegion ? Result.ok() : Result.failure(RegistrationErrors.regionBlocked);
-
-// Compose — andAll collects all failures
-const canRegister = RuleEngine.andAll(isAdult, hasEmail, isAllowedRegion);
-
-const result = RuleEngine.evaluate(canRegister, applicant);
-
-if (!result.ok) {
-  result.errors.forEach(e => console.log(`[${e.type}] ${e.code}: ${e.description}`));
-}
-```
-
----
-
-## Rules with the HTTP Layer
-
-```typescript
-import { fromAsync } from 'tsentials/result';
-
-// evaluate() is sync — call it inside .andThen() to fold it into the async pipeline
-const response = await fromAsync(fetchUser(userId))
-  .andThen(user => RuleEngine.evaluate(canRegister, user))
-  .match(
-    () => 'Registration approved',
-    errors => `Denied: ${errors.map(e => e.description).join(', ')}`,
-  );
-```
-
----
-
-## Best Practices
-
-- `Rule<T>` is sync only — never annotate an `async` function as `Rule<T>`, use `AsyncRule<T>`
-- `RuleEngine.andAll()` collects **all** failures; `RuleEngine.and()` and `RuleEngine.linear()` stop at the **first** failure
-- Prefer `RuleEngine.linear()` for sequential guards where later checks depend on earlier ones passing
-- `RuleEngine.if()` returns a `Rule<TContext>` — evaluate it with `RuleEngine.evaluate(rule, ctx)`
-- `RuleEngine.evaluate()` is sync and returns `VoidResult` directly (`Result<T>` for a typed rule) — no `await` needed
-- `RuleEngine.evaluateAsync()` is for `AsyncRule<T>` (sync rules work too); always `await` it
-- A throwing rule becomes `Rule.EvaluationFailed`; only the caller's abort rejects
-- Use `RuleEngine.fromPredicate()` with a factory error `(ctx) => AppError` for context-aware error messages
-- Group domain errors in `const` objects — rules read like domain language
-- Test each rule in isolation: `RuleEngine.evaluate(rule, context)` → assert result
+- `tsentials-result`: `Result`, `VoidResult` and pipelines.
+- `tsentials-errors`: `Err` factories and `ErrorType`.
+- `tsentials-validation`: `Validator.toRule()` and `rules.satisfies(rule)` connect validators and rules.

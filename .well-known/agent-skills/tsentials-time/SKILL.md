@@ -1,171 +1,113 @@
 ---
 name: tsentials-time
-description: Use when you need testable time — DateTimeProvider interface with utcNow()/utcNowDate()/utcNowMs() so production code uses the SystemDateTimeProvider const object while tests use createFakeDateTimeProvider to freeze, advance, or set the clock without touching Date.now(). Also date helpers nextDayOfWeek/previousDayOfWeek, getAge, toDateOnly, toTimeOnly, msToDate.
+description: Use when code needs the current time and must stay testable. DateTimeProvider has utcNow()/utcNowDate()/utcNowMs(); production passes the SystemDateTimeProvider object and tests pass createFakeDateTimeProvider() to freeze, advance or set the clock. Also UTC date helpers nextDayOfWeek, previousDayOfWeek, getAge, toDateOnly, toTimeOnly and msToDate.
 ---
 
 # tsentials/time
 
-Testable time abstraction. Never call `Date.now()` or `new Date()` directly in domain or service code.
+A clock you can inject. Domain and service code takes a `DateTimeProvider` instead of calling `new Date()` or `Date.now()`, so tests control time.
 
-## Installation
+## When to use
 
-```bash
-npm install tsentials
-```
+- A service stamps, compares or expires things based on the current time.
+- A test must freeze the clock or move it forward without sleeping.
+- You need weekday, age or date-only calculations in UTC.
 
 ## Import
 
-```typescript
-import { SystemDateTimeProvider, createFakeDateTimeProvider } from 'tsentials/time';
-import type { DateTimeProvider } from 'tsentials/time';
-import { nextDayOfWeek, previousDayOfWeek, DayOfWeek, getAge, toDateOnly, toTimeOnly, msToDate } from 'tsentials/time';
-import type { TimeOnly } from 'tsentials/time';
+```ts
+import { createFakeDateTimeProvider, SystemDateTimeProvider } from 'tsentials/time';
+import { DayOfWeek, getAge, msToDate, nextDayOfWeek, previousDayOfWeek, toDateOnly, toTimeOnly } from 'tsentials/time';
+import type { DateTimeProvider, TimeOnly } from 'tsentials/time';
 ```
 
----
+The date helpers are exported from `tsentials/time` only, not from the root `tsentials` entry.
 
-## DateTimeProvider Interface
+## DateTimeProvider
 
-```typescript
+```ts ignore
 interface DateTimeProvider {
-  utcNow(): Date;       // Current UTC time as a Date object
-  utcNowDate(): Date;   // Current UTC date (year, month, day only — time zeroed)
-  utcNowMs(): number;   // Current timestamp in milliseconds (Date.now() equivalent)
+  utcNow(): Date;              // current instant
+  utcNowDate(): Date;          // today at 00:00:00.000 UTC
+  utcNowMs(): number;          // like Date.now()
+  readonly timeZone?: string;  // IANA zone; getAge uses it to find "today"
 }
 ```
 
-There is no `now()`, `nowMs()`, or `today()` method.
+There is no `now()`, `nowMs()` or `today()`.
 
----
+## Production and tests
 
-## Production: SystemDateTimeProvider
+`SystemDateTimeProvider` is a ready-made object, not a class. Do not call `new` on it. Its `timeZone` is the host's zone. `createFakeDateTimeProvider(date)` returns a provider fixed at `date` with `advance(ms)` and `setTime(date)`. Its `timeZone` is `'UTC'`.
 
-`SystemDateTimeProvider` is a **const object** — not a class. Do not use `new`.
+```ts
+import { createFakeDateTimeProvider, SystemDateTimeProvider, type DateTimeProvider } from 'tsentials/time';
 
-```typescript
-import { SystemDateTimeProvider } from 'tsentials/time';
+class TokenService {
+  constructor(private readonly clock: DateTimeProvider) {}
 
-// Use directly — it's already an instance
-const now: Date = SystemDateTimeProvider.utcNow();
-const todayDate: Date = SystemDateTimeProvider.utcNowDate();
-const ms: number = SystemDateTimeProvider.utcNowMs();
-
-// Or pass by reference as a DateTimeProvider
-const timeProvider: DateTimeProvider = SystemDateTimeProvider;
-```
-
----
-
-## Use in Services
-
-```typescript
-class OrderService {
-  constructor(private readonly time: DateTimeProvider) {}
-
-  createOrder(cart: Cart): Order {
-    return {
-      id: crypto.randomUUID(),
-      createdAt: this.time.utcNow(),
-      expiresAt: new Date(this.time.utcNowMs() + 7 * 24 * 60 * 60 * 1000), // +7 days
-    };
+  issue() {
+    return { expiresAt: new Date(this.clock.utcNowMs() + 60 * 60 * 1000) };
   }
 }
 
-// Production — pass the const object directly
-const service = new OrderService(SystemDateTimeProvider);
+const live = new TokenService(SystemDateTimeProvider);
+console.log(live.issue().expiresAt > new Date()); // true
+
+const clock = createFakeDateTimeProvider(new Date('2025-01-15T10:30:00Z'));
+const service = new TokenService(clock);
+console.log(service.issue().expiresAt.toISOString()); // 2025-01-15T11:30:00.000Z
+
+clock.advance(2 * 60 * 60 * 1000);
+console.log(clock.utcNow().toISOString()); // 2025-01-15T12:30:00.000Z
+console.log(clock.utcNowDate().toISOString()); // 2025-01-15T00:00:00.000Z
+
+clock.setTime(new Date('2025-06-01T00:00:00Z'));
+console.log(clock.utcNowMs() === Date.parse('2025-06-01T00:00:00Z')); // true
 ```
 
----
+## Date helpers
 
-## Testing: createFakeDateTimeProvider
+All helpers read dates in UTC and return new values. Inputs are never changed.
 
-Returns a `DateTimeProvider` with two extra methods: `advance(ms)` and `setTime(date)`.
+```ts
+import { DayOfWeek, getAge, msToDate, nextDayOfWeek, previousDayOfWeek, toDateOnly, toTimeOnly } from 'tsentials/time';
+import { Maybe } from 'tsentials/maybe';
 
-```typescript
-import { createFakeDateTimeProvider } from 'tsentials/time';
+const saturday = new Date('2024-06-15T10:00:00Z');
 
-// Freeze the clock at a specific date
-const fakeTime = createFakeDateTimeProvider(new Date('2025-01-15T10:00:00Z'));
-const service = new OrderService(fakeTime);
+// DayOfWeek: Sunday = 0 ... Saturday = 6. The time of day is kept.
+console.log(nextDayOfWeek(saturday, DayOfWeek.Monday).toISOString()); // 2024-06-17T10:00:00.000Z
+console.log(nextDayOfWeek(saturday, DayOfWeek.Saturday).toISOString()); // 2024-06-22T10:00:00.000Z
+console.log(nextDayOfWeek(saturday, DayOfWeek.Saturday, true).toISOString()); // 2024-06-15T10:00:00.000Z
+console.log(previousDayOfWeek(saturday, DayOfWeek.Friday).toISOString()); // 2024-06-14T10:00:00.000Z
 
-const order = service.createOrder(cart);
-expect(order.createdAt).toEqual(new Date('2025-01-15T10:00:00Z'));
+console.log(getAge(new Date('2000-06-15'), new Date('2024-06-14'))); // 23
+console.log(toDateOnly(new Date('2024-06-15T10:30:00Z')).toISOString()); // 2024-06-15T00:00:00.000Z
+console.log(toTimeOnly(new Date('2024-06-15T10:30:15.250Z'))); // { hour: 10, minute: 30, second: 15, millisecond: 250 }
 
-// Advance the clock
-fakeTime.advance(2 * 60 * 60 * 1000); // +2 hours
-expect(fakeTime.utcNowMs()).toBe(new Date('2025-01-15T12:00:00Z').getTime());
-expect(fakeTime.utcNow()).toEqual(new Date('2025-01-15T12:00:00Z'));
-
-// Set to a completely different time
-fakeTime.setTime(new Date('2025-06-01T00:00:00Z'));
-expect(fakeTime.utcNow()).toEqual(new Date('2025-06-01T00:00:00Z'));
-
-// utcNowDate() returns date-only (time zeroed)
-fakeTime.setTime(new Date('2025-03-15T14:30:00Z'));
-expect(fakeTime.utcNowDate()).toEqual(new Date('2025-03-15T00:00:00Z'));
-```
-
----
-
-## Date Extensions
-
-Pure helpers on `Date`. Weekdays and dates are read in **UTC**; each returns a new value (inputs are never mutated). These are exported from `tsentials/time` only (not the root entry).
-
-```typescript
-import { nextDayOfWeek, previousDayOfWeek, DayOfWeek, getAge, toDateOnly, toTimeOnly, msToDate } from 'tsentials/time';
-
-// DayOfWeek: Sunday = 0 ... Saturday = 6
-nextDayOfWeek(new Date('2024-06-15T10:00:00Z'), DayOfWeek.Monday);   // 2024-06-17T10:00:00Z (time of day kept)
-nextDayOfWeek(date, DayOfWeek.Monday, true);                         // includeCurrent: same day returns date itself
-previousDayOfWeek(new Date('2024-06-15T10:00:00Z'), DayOfWeek.Friday); // 2024-06-14T10:00:00Z
-
-getAge(new Date('2000-06-15'), new Date('2024-06-14'));   // 23
-getAge(birthDate, SystemDateTimeProvider);                // 2nd arg may be a DateTimeProvider
-// throws RangeError when birthDate is after the reference date
-
-toDateOnly(new Date('2024-06-15T10:30:00Z'));             // 2024-06-15T00:00:00Z
-toTimeOnly(new Date('2024-06-15T10:30:15.250Z'));         // { hour: 10, minute: 30, second: 15, millisecond: 250 }
-
-msToDate(1609459200000);                                  // Maybe<Date> — Some(2021-01-01T00:00:00Z)
-msToDate(null);                                           // None
-msToDate(undefined, new Date(0));                         // Some(1970-01-01) — default as Some
+console.log(Maybe.isSome(msToDate(1609459200000))); // true
+console.log(Maybe.isNone(msToDate(null))); // true
+console.log(Maybe.getOrThrow(msToDate(undefined, new Date(0)), 'none').toISOString()); // 1970-01-01T00:00:00.000Z
 ```
 
 | Function | Signature |
 |----------|-----------|
-| `nextDayOfWeek` | `(date, dayOfWeek, includeCurrent = false) => Date` — same weekday returns `date + 7 days` unless `includeCurrent` |
+| `nextDayOfWeek` | `(date, dayOfWeek, includeCurrent = false) => Date` |
 | `previousDayOfWeek` | `(date, dayOfWeek, includeCurrent = false) => Date` |
 | `getAge` | `(birthDate, today: Date \| DateTimeProvider) => number` |
-| `toDateOnly` | `(date) => Date` — UTC midnight |
-| `toTimeOnly` | `(date) => TimeOnly` |
-| `msToDate` | `(ms: number \| null \| undefined, defaultValue?) => Maybe<Date>` |
+| `toDateOnly` | `(date) => Date` at 00:00 UTC |
+| `toTimeOnly` | `(date) => TimeOnly` with `hour`, `minute`, `second`, `millisecond` |
+| `msToDate` | `(ms: number \| null \| undefined, defaultValue?: Date) => Maybe<Date>` |
 
----
+## Gotchas
 
-## Complete API Reference
+- `nextDayOfWeek` and `previousDayOfWeek` on a date that is already the target weekday move a full week, unless `includeCurrent` is `true`.
+- `getAge` throws `RangeError` when the birth date is after the reference date. In non-leap years a Feb 29 birthday adds the year on Mar 1.
+- `getAge(birth, provider)` takes "today" from the provider's `timeZone` when it has one. `SystemDateTimeProvider` uses the host's zone, so near midnight the result can differ from a UTC `Date`. A provider without `timeZone` uses `utcNowDate()`.
+- `msToDate(null)` and `msToDate(undefined)` return `None` unless you pass a `defaultValue`.
 
-| Object/Function | Type | Description |
-|-----------------|------|-------------|
-| `SystemDateTimeProvider` | `DateTimeProvider` (const object) | Production implementation, delegates to system clock |
-| `createFakeDateTimeProvider(fixed)` | `(Date) => DateTimeProvider & { advance, setTime }` | Test double with fixed time |
+## Related skills
 
-| DateTimeProvider Method | Signature | Description |
-|-------------------------|-----------|-------------|
-| `utcNow()` | `() => Date` | Current UTC time |
-| `utcNowDate()` | `() => Date` | Current UTC date (time zeroed) |
-| `utcNowMs()` | `() => number` | Current timestamp in ms |
-
-| Fake-only Method | Signature | Description |
-|------------------|-----------|-------------|
-| `advance(ms)` | `(number) => void` | Move clock forward by ms |
-| `setTime(date)` | `(Date) => void` | Set clock to exact time |
-
----
-
-## Best Practices
-
-- Inject `DateTimeProvider` — never call `new Date()` or `Date.now()` directly in domain/service code
-- `SystemDateTimeProvider` is a const object — use directly, do not instantiate with `new`
-- `createFakeDateTimeProvider()` is for tests — freeze time to make assertions deterministic
-- `fakeTime.advance(ms)` simulates elapsed time without `setTimeout` or `sleep` in tests
-- Use `utcNow()` for timestamps, `utcNowDate()` for date-only comparisons, `utcNowMs()` for numeric timestamps
+- `tsentials-maybe`: work with the `Maybe<Date>` that `msToDate` returns.
+- `tsentials-entity`: pass provider dates to `setCreatedInfo` and `markAsDeleted`.

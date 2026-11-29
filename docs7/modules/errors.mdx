@@ -2,256 +2,214 @@
 title: "tsentials/errors"
 ---
 
-Errors are values, not exceptions. `AppError` is a frozen plain object with a code, description, type, and optional metadata.
+An `AppError` is a frozen plain object with `code`, `description`, `type` and optional `metadata`. Failed `Result` values carry an array of them.
 
-## Installation
+## When to use
 
-```bash
-npm install tsentials
-```
+- You return a failure from a function that gives back a `Result`.
+- You convert a caught exception into a typed error.
+- You must throw, but want the caller to get typed errors back (`DomainError`).
+- You send errors over the wire as JSON and read them back.
 
 ## Import
 
-```typescript
-import { DomainError, Err, ErrorMetadata, ErrorType } from 'tsentials/errors';
-import type { AppError } from 'tsentials/errors';
+```ts
+import { DomainError, Err, ErrorMetadata, ErrorType, errorTypeToHttpStatus } from 'tsentials/errors';
+import type { AppError, AppErrorJson, AppErrorPatch } from 'tsentials/errors';
 ```
 
-> **Important:** Import `Err` from `'tsentials/errors'` — NOT from `'tsentials/result'`.
+Import `Err` from `tsentials/errors`. The `tsentials/result` entry does not export it.
 
----
+## Create errors
 
-## Creating Errors
+Each factory takes `(code?, description?, metadata?)`. Without a code, the code is the type name.
 
-All parameters have defaults — pass only what you need.
+| Factory | `type` | Default code | HTTP status (`errorTypeToHttpStatus`) |
+|---------|--------|--------------|------|
+| `Err.validation` | `Validation` | `'Validation'` | 400 |
+| `Err.unauthorized` | `Unauthorized` | `'Unauthorized'` | 401 |
+| `Err.forbidden` | `Forbidden` | `'Forbidden'` | 403 |
+| `Err.notFound` | `NotFound` | `'NotFound'` | 404 |
+| `Err.conflict` | `Conflict` | `'Conflict'` | 409 |
+| `Err.failure` | `Failure` | `'Failure'` | 500 |
+| `Err.unexpected` | `Unexpected` | `'Unexpected'` | 500 |
+| `Err.unknown` | `Unknown` | `'Unknown'` | 500 |
 
-```typescript
-Err.failure('Order.Rejected',          'The order was rejected.')
-Err.validation('Field.Required',        'Name is required.')
-Err.notFound('User.NotFound',           'User does not exist.')
-Err.unexpected('DB.ConnectionFailed',   'Cannot connect to database.')
-Err.conflict('Email.AlreadyTaken',      'This email is already in use.')
-Err.unauthorized('Auth.InvalidToken',   'Token is expired.')
-Err.forbidden('Permissions.Denied',     'Insufficient permissions.')
+```ts
+import { Err, ErrorMetadata } from 'tsentials/errors';
 
-// With metadata — must use ErrorMetadata.fromRecord(), NOT a plain object
-Err.validation('Age.Invalid', 'Must be 18+', ErrorMetadata.fromRecord({ field: 'age', value: 15 }))
+const err = Err.validation('User.Age', 'Must be 18 or older.', ErrorMetadata.fromRecord({ field: 'age', min: 18 }));
 
-// Convert a caught exception to AppError
+console.log(err.code, err.type, err.description); // User.Age Validation Must be 18 or older.
+console.log(err.metadata?.get('min')); // 18
+console.log(Err.notFound().code); // NotFound
+console.log(Object.isFrozen(err)); // true
+```
+
+The text is on `description`. An `AppError` has no `message` property.
+
+Use `Validation` for bad input, `NotFound`/`Conflict`/`Unauthorized`/`Forbidden` for those cases, `Failure` for an expected domain failure, and `Unexpected` for bugs and infrastructure faults. There is no custom error type.
+
+## Group errors per domain
+
+Keep a domain's errors in one object. Use a function when the description needs runtime data.
+
+```ts
+import { Result } from 'tsentials/result';
+import { Err } from 'tsentials/errors';
+
+const UserErrors = {
+  notFound: (id: string) => Err.notFound('User.NotFound', `User '${id}' was not found.`),
+  emailTaken: Err.conflict('User.EmailTaken', 'This email is already in use.'),
+};
+
+const users = new Map([['u1', { id: 'u1', name: 'Ada' }]]);
+const findUser = (id: string) => {
+  const user = users.get(id);
+  return user ? Result.success(user) : Result.failure(UserErrors.notFound(id));
+};
+
+const r = findUser('u2');
+if (!r.ok) console.log(r.errors[0]?.code, r.errors[0]?.description); // User.NotFound User 'u2' was not found.
+```
+
+## Convert an exception
+
+`Err.fromException(error, type = Failure, code?, metadata?)`:
+
+- The code defaults to the exception's constructor name and the description to its message. A thrown non-`Error` value is wrapped in an `Error` first.
+- Pass `{ code, description }` instead of a code string to replace both.
+- The metadata holds `exceptionType`, `exceptionMessage` and `exceptionStackTrace`. When `error.cause` is an `Error`, it also holds a nested `innerException` map. On a key collision these win over the `metadata` you pass.
+
+```ts
+import { Err, ErrorType } from 'tsentials/errors';
+
+let caught: unknown;
 try {
-  JSON.parse(raw);
+  JSON.parse('{oops');
 } catch (e) {
-  const err = Err.fromException(e);                                    // ErrorType.Failure by default
-  const err2 = Err.fromException(e, ErrorType.Validation, 'Json.Invalid'); // override type and code
-  const err3 = Err.fromException(e, ErrorType.Unexpected, { code: 'Db.Down', description: 'Database is unreachable' }); // override description too
+  caught = e;
 }
 
-// Combine multiple AppErrors into an array
-const errs: AppError[] = Err.combine(Err.validation('A', 'a'), Err.notFound('B', 'b'));
+const a = Err.fromException(caught);
+console.log(a.code, a.type); // SyntaxError Failure
+console.log(a.metadata?.get('exceptionType')); // SyntaxError
 
-// Structural equality: code + description + type + metadata (nested maps and Err errors by value, cycle-safe)
-Err.equals(errA, errB); // boolean
+const b = Err.fromException(caught, ErrorType.Validation, { code: 'Body.Invalid', description: 'Body is not JSON.' });
+console.log(b.code, b.type, b.description); // Body.Invalid Validation Body is not JSON.
 ```
 
----
+## Combine, compare and copy
 
-## AppError Properties
+- `Err.combine(...errors)` flattens errors and error arrays into one new array, in order.
+- `Err.equals(a, b)` compares code, description, type and metadata. Nested metadata maps and nested `Err` errors are compared by value, cycle-safe. Absent metadata never equals present metadata, even an empty map.
+- `Err.with(error, patch)` returns a frozen copy with `code`, `description`, `type` or `metadata` replaced. Pass `metadata: undefined` to drop it. A spread (`{ ...err }`) is not frozen and loses `toJSON`.
 
-```typescript
-const error: AppError = Err.notFound('User.NotFound', 'User not found.');
+```ts
+import { Err } from 'tsentials/errors';
 
-error.code         // 'User.NotFound'
-error.description  // 'User not found.' — NOT .message
-error.type         // ErrorType.NotFound
-error.metadata     // ErrorMetadata | undefined  (ReadonlyMap<string, unknown>)
+const e1 = Err.validation('A', 'a');
+const all = Err.combine(e1, [Err.notFound('B', 'b'), Err.conflict('C', 'c')]);
+console.log(all.map((e) => e.code)); // [ 'A', 'B', 'C' ]
+
+console.log(Err.equals(e1, Err.validation('A', 'a'))); // true
+console.log(e1 === Err.validation('A', 'a')); // false
+
+const wrapped = Err.with(e1, { code: `Api.${e1.code}` });
+console.log(wrapped.code, wrapped.description, Object.isFrozen(wrapped)); // Api.A a true
 ```
 
-> **Critical:** The property is `.description`, not `.message`. AppError intentionally avoids the native Error `.message` field.
+## JSON round trip
 
----
+`JSON.stringify(err)` (or `Err.toJSON(err)`) writes `{ code, description, type, numericType, metadata? }`. `numericType` is the ordinal: Failure 0, Unexpected 1, Validation 2, Conflict 3, NotFound 4, Unauthorized 5, Forbidden 6, Unknown 7.
 
-## Err Factory Reference
+`Err.fromJSON(value)` validates a parsed value and returns `Result<AppError>`:
 
-| Method | ErrorType | Default code |
-|--------|-----------|--------------|
-| `Err.failure(code?, desc?, metadata?)` | `Failure` | `'Failure'` |
-| `Err.unexpected(code?, desc?, metadata?)` | `Unexpected` | `'Unexpected'` |
-| `Err.validation(code?, desc?, metadata?)` | `Validation` | `'Validation'` |
-| `Err.conflict(code?, desc?, metadata?)` | `Conflict` | `'Conflict'` |
-| `Err.notFound(code?, desc?, metadata?)` | `NotFound` | `'NotFound'` |
-| `Err.unauthorized(code?, desc?, metadata?)` | `Unauthorized` | `'Unauthorized'` |
-| `Err.forbidden(code?, desc?, metadata?)` | `Forbidden` | `'Forbidden'` |
-| `Err.fromException(error, type?, code? \| { code?, description? }, metadata?)` | `Failure` (default) | `error.constructor.name` |
-| `Err.combine(...errors)` | — | returns `AppError[]` |
-| `Err.equals(a, b)` | — | returns `boolean` |
-| `Err.with(error, patch)` | patch or original | frozen copy with `code`/`description`/`type`/`metadata` replaced |
-| `Err.toJSON(error)` | n/a | returns `AppErrorJson` |
-| `Err.fromJSON(json)` | from JSON | returns `Result<AppError>` |
+- Keys match in any case (`Code` or `code`).
+- `type` is a name in any case or an ordinal. When it is missing or wrong-shaped, `numericType` is used. When neither is usable (`true`, `1.5`, `''`), the result is `AppError.InvalidJson`.
+- A string or integer that names no `ErrorType` (for example `'Domain'` from a newer version) reads as `Unknown`, so payloads from other versions still parse.
+- `metadata` may be an object, `null` or absent.
+- A bad shape is a `Validation` failure with code `AppError.InvalidJson`. Its `path` metadata names the bad field.
+- The mediator's `jsonResultSerializer` (cache entries, idempotency replays) revives errors the same way.
 
----
+```ts
+import { Err, ErrorMetadata } from 'tsentials/errors';
 
-## Copying and JSON
+const err = Err.conflict('Order.Shipped', 'Order is already shipped.', ErrorMetadata.fromRecord({ orderId: 7 }));
+const json = JSON.stringify(err);
+console.log(json);
+// {"code":"Order.Shipped","description":"Order is already shipped.","type":"Conflict","numericType":3,"metadata":{"orderId":7}}
 
-Spreading an AppError (`{ ...err, code }`) gives an unfrozen object without `toJSON`. Use `Err.with` instead:
+const back = Err.fromJSON(JSON.parse(json));
+console.log(back.ok && Err.equals(back.value, err)); // true
 
-```typescript
-const wrapped = Err.with(err, { code: `Api.${err.code}` }); // frozen, keeps toJSON
-const bare = Err.with(err, { metadata: undefined });       // drops metadata
+const newer = Err.fromJSON({ Code: 'X', Description: 'x', Type: 'Domain' });
+console.log(newer.ok && newer.value.type); // Unknown
+
+const bad = Err.fromJSON({ code: 'X' });
+if (!bad.ok) console.log(bad.errors[0]?.code, bad.errors[0]?.metadata?.get('path')); // AppError.InvalidJson error.description
 ```
 
-`JSON.stringify(err)` writes `{ code, description, type, numericType, metadata? }`. `Err.fromJSON` validates a parsed value and revives it:
-
-```typescript
-const r = Err.fromJSON(JSON.parse(raw)); // Result<AppError>
-if (!r.ok) r.errors[0].code;             // 'AppError.InvalidJson', metadata.path names the bad field
-```
-
-It also reads the CSharpEssentials `Error` shape: keys in any case (`Code` or `code`), `type` as a name in any case or an ordinal (0 to 7), falling back to `numericType`, and `metadata` as an object, `null` or absent. A string or integer type that names no `ErrorType` (such as `'Domain'` from a newer version) reads as `ErrorType.Unknown`; when both `type` and `numericType` are missing or wrong-shaped (`true`, `1.5`, `''`) it is still `AppError.InvalidJson`. The mediator's `jsonResultSerializer` (cache entries, idempotency replays) revives errors the same way. Nested metadata records such as `innerException` stay plain objects, so an error from `Err.fromException` does not come back `Err.equals` to the original. Use `Result.fromJSON` from `tsentials/result` for a whole Result.
-
----
-
-## ErrorType Enum
-
-```typescript
-import { ErrorType } from 'tsentials/errors';
-
-ErrorType.Failure       // general failure
-ErrorType.Validation    // 400-class, user input errors
-ErrorType.NotFound      // 404
-ErrorType.Conflict      // 409
-ErrorType.Unauthorized  // 401
-ErrorType.Forbidden     // 403
-ErrorType.Unexpected    // 500, programming/infrastructure errors
-ErrorType.Unknown       // unclassified
-```
-
-> **Note:** There is no `ErrorType.Custom`. Use the typed factory that matches your semantic intent.
-
----
+Nested metadata maps such as `innerException` come back as plain objects, so an error from `Err.fromException` whose exception had an `Error` cause (nested `innerException`) is not `Err.equals` to the original after a round trip. For a whole `Result`, use `Result.fromJSON` from `tsentials/result`.
 
 ## ErrorMetadata
 
-`ErrorMetadata` is `ReadonlyMap<string, unknown>` — NOT a plain object. Use the namespace helpers to create and manipulate it.
+`ErrorMetadata` is a `ReadonlyMap<string, unknown>`, not a plain object. Build it with the helpers:
 
-```typescript
+| Helper | Result |
+|--------|--------|
+| `ErrorMetadata.fromRecord(record)` | map of the record's entries |
+| `ErrorMetadata.empty()` | empty map |
+| `ErrorMetadata.forField(name)` | `{ field: name }` (the key is `ErrorMetadata.FIELD_KEY`) |
+| `ErrorMetadata.getField(metadata)` | the `field` value when it is a string, else `undefined` |
+| `ErrorMetadata.fromException(e)` | `exceptionType`, `exceptionMessage`, `exceptionStackTrace`, optional nested `innerException` |
+| `ErrorMetadata.withStackTrace()` | the current stack under `stackTrace` |
+| `ErrorMetadata.combine(base, extra?)` | new map; `base` wins on a key collision (returns `base` itself when `extra` is omitted) |
+| `ErrorMetadata.toRecord(metadata)` | plain object, nested maps converted too |
+
+```ts
 import { ErrorMetadata } from 'tsentials/errors';
 
-// Create
-ErrorMetadata.empty()                          // empty map
-ErrorMetadata.fromRecord({ field: 'email', value: 'bad@' })  // from plain object
-ErrorMetadata.fromException(caughtError)       // extracts exceptionType, exceptionMessage, exceptionStackTrace (+ nested innerException when `cause` is an Error)
-ErrorMetadata.withStackTrace()                 // current call stack under `stackTrace`
-ErrorMetadata.forField('email')                // { field: 'email' }; the key is ErrorMetadata.FIELD_KEY ('field')
-
-// Read the field back (string values only, otherwise undefined)
-ErrorMetadata.getField(error.metadata)         // string | undefined
-
-// Combine (additional overrides base on key conflict)
-ErrorMetadata.combine(base, additional?)
-
-// Convert back to plain object
-ErrorMetadata.toRecord(metadata)               // Record<string, unknown>
+const merged = ErrorMetadata.combine(ErrorMetadata.forField('email'), ErrorMetadata.fromRecord({ field: 'other', max: 254 }));
+console.log(ErrorMetadata.getField(merged)); // email
+console.log(ErrorMetadata.toRecord(merged)); // { field: 'email', max: 254 }
 ```
 
-```typescript
-// Full example: error with metadata
-const meta = ErrorMetadata.fromRecord({ field: 'age', provided: 15, minimum: 18 });
-const err = Err.validation('User.InvalidAge', 'Must be 18 or older.', meta);
+## DomainError: throw typed errors
 
-// Read metadata
-if (err.metadata) {
-  const record = ErrorMetadata.toRecord(err.metadata);
-  console.log(record.field); // 'age'
-}
-```
+When code has to throw (a constructor, a callback, a deep call chain), throw a `DomainError`. It extends `Error` and carries one or more `AppError` values.
 
----
+- `new DomainError(errorOrErrors, message?)`. The message defaults to the first error's description.
+- `e.errors` is a frozen copy of the errors and `e.error` is the first one.
+- `Result.try`, `Result.tryAsync`, `Result.tryCatch`, `Result.tryCatchAsync` and the mediator's `exceptionHandlingBehavior` return the carried errors as they are, even when you pass an `onError` mapper or a fixed error. Abort errors still propagate. A `DomainError` with no errors is converted like any other exception.
+- `ResultUnwrapError` (thrown by `Result.unwrap`) is a `DomainError`, so `Result.try(() => Result.unwrap(r))` keeps `r`'s errors.
 
-## Domain-Specific Error Hierarchies
-
-Group errors in plain objects per domain for IDE autocomplete and type-safe codes:
-
-```typescript
-import { Err } from 'tsentials/errors';
-import type { AppError } from 'tsentials/errors';
-
-const UserErrors = {
-  notFound: (id: string): AppError =>
-    Err.notFound('User.NotFound', `User '${id}' was not found.`),
-
-  alreadyExists: Err.conflict('User.AlreadyExists', 'A user with that email already exists.'),
-
-  invalidAge: (age: number): AppError =>
-    Err.validation('User.InvalidAge', `Age ${age} is invalid; must be 18 or older.`),
-
-  unauthorized: Err.unauthorized('User.Unauthorized', 'You are not authorized.'),
-} as const;
-
-// Usage with Result<T>
-function findUser(id: string): Result<User> {
-  const user = repo.find(id);
-  return user ? Result.success(user) : Result.failure(UserErrors.notFound(id));
-}
-```
-
----
-
-## DomainError: throwing typed errors
-
-When code has to throw (a constructor, a callback, a deep call chain), throw a `DomainError` instead of a plain `Error`. It is an `Error` subclass that carries one or more `AppError` values.
-
-```typescript
-throw new DomainError(Err.conflict('Order.Shipped', 'Order is already shipped'));
-throw new DomainError([errA, errB], 'optional message');
-
-const e = new DomainError(errA);
-e.errors;  // readonly AppError[] (a frozen copy)
-e.error;   // first error
-e.message; // first error's description unless a message is given
-```
-
-`Result.try`, `Result.tryAsync`, `Result.tryCatch`, `Result.tryCatchAsync` and the mediator's `exceptionHandlingBehavior` return the carried errors as-is instead of `Err.fromException(e)`, even when an `onError` mapper or fixed error is given. A `DomainError` with no errors is converted like any other exception. Abort errors still propagate. `ResultUnwrapError` (thrown by `Result.unwrap`) is a `DomainError`, so `Result.try(() => Result.unwrap(r))` keeps `r`'s errors.
-
----
-
-## Using with Result\<T\>
-
-```typescript
+```ts
+import { DomainError, Err } from 'tsentials/errors';
 import { Result } from 'tsentials/result';
-import { Err, ErrorType } from 'tsentials/errors';
 
-function divide(a: number, b: number): Result<number> {
-  if (b === 0) return Result.failure(Err.validation('Math.DivideByZero', 'Cannot divide by zero.'));
-  return Result.success(a / b);
-}
+const cancel = (shipped: boolean) => {
+  if (shipped) throw new DomainError(Err.conflict('Order.Shipped', 'Order is already shipped.'));
+  return 'cancelled';
+};
 
-// Accessing errors from a failed Result
-const result = divide(10, 0);
-if (!result.ok) {
-  result.errors.forEach(e => console.log(`[${e.type}] ${e.code}: ${e.description}`));
-}
+const r = Result.try(() => cancel(true), () => Err.unexpected('Cancel.Failed', 'Cancel failed.'));
+if (!r.ok) console.log(r.errors[0]?.code); // Order.Shipped
 
-// Wrapping a try/catch with fromException
-async function fetchData(url: string): Promise<Result<Data>> {
-  try {
-    const res = await fetch(url);
-    return Result.success(await res.json() as Data);
-  } catch (e) {
-    return Result.failure(Err.fromException(e, ErrorType.Unexpected, 'Http.FetchFailed'));
-  }
-}
+const e = new DomainError([Err.validation('A', 'first'), Err.validation('B', 'second')]);
+console.log(e.message, e.errors.length, e.error?.code); // first 2 A
 ```
 
----
+## Gotchas
 
-## Best Practices
+- Read `error.description`, not `error.message`.
+- Pass metadata through `ErrorMetadata.fromRecord({...})`. A plain object does not type-check.
+- `ErrorMetadata.combine` keeps the first value on a key collision.
+- Compare errors with `Err.equals`. Two calls to the same factory give different objects.
+- Copy with `Err.with`, not a spread.
 
-- Group errors in const objects per domain — rules read like domain language
-- Use `.description` — the field is `description`, not `message`
-- Import `Err` from `'tsentials/errors'`, not `'tsentials/result'`
-- Use `ErrorMetadata.fromRecord({...})` to attach metadata — never pass a plain object directly
-- Prefer factory functions (parameterized) over static values when the message includes runtime data
-- Use `Err.unexpected()` for programming/infrastructure errors and `Err.validation()` for user input errors
-- Use `Err.failure()` for domain-level failures that are expected outcomes (not bugs, not user input)
-- Use `Err.fromException()` to convert caught exceptions into typed `AppError` values
-- Throw `DomainError` rather than a plain `Error` when you must throw a typed error
+## Related skills
+
+- `tsentials-result`: `Result<T>` carries `AppError[]` on failure.
+- `tsentials-http`: maps HTTP statuses and problem+json bodies to `AppError`, and back.
+- `tsentials-json`: parse errors use `Json.*` codes.

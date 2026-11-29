@@ -1,30 +1,68 @@
 ---
-title: "tsentials/uuid skill"
+title: "tsentials/uuid"
 ---
 
-Use when you need ids that sort by creation time, such as database primary keys or event ids, or deterministic ids derived from a name.
+Use it for ids that sort by creation time (primary keys, event ids) or for ids derived from a name.
 
-## API
-
-```typescript
+```ts
 import { uuidv7, monotonicUuidv7, uuidv5, createUuidv5, UuidNamespaces } from 'tsentials/uuid';
-
-uuidv7();          // '019a6f3c-8d2e-7b41-9f3a-1c2d3e4f5a6b'
-uuidv7(at);        // at: Date | Unix ms | { utcNowMs(): number } (a DateTimeProvider fits)
-monotonicUuidv7(); // sorts after every earlier monotonicUuidv7() in this process
-
-await uuidv5(UuidNamespaces.dns, 'python.org');   // '886313e1-3b8a-5372-9b90-0c9aee199e5d'
-createUuidv5((d) => createHash('sha1').update(d).digest())(UuidNamespaces.url, name); // sync string
 ```
 
-The v7 functions return a lowercase, hyphenated string with version `7` and the RFC variant (`8`, `9`, `a` or `b`).
+## uuidv7
 
-## Patterns
+Returns a lowercase, hyphenated UUIDv7. The first 48 bits are the Unix milliseconds of `Date.now()` or of `at`. The other 74 bits are random.
 
-- The first 48 bits are the timestamp (`Date.now()` or `at`) in big-endian order: `parseInt(id.replace(/-/g, '').slice(0, 12), 16)` gives the creation time in milliseconds.
-- `uuidv7()` fills the other 74 bits from `crypto.getRandomValues`. Two ids in the same millisecond have no defined order.
-- `monotonicUuidv7()` puts an 18-bit counter in `rand_a` (12 bits) and the 6 bits after the variant, like the CSharpEssentials `Guider` version 7 monotonic generator. The counter restarts at 0 on each new millisecond. When it overflows, or the clock goes back, the timestamp moves one millisecond ahead, so ids never repeat or go out of order.
-- `uuidv7(at)` floors the milliseconds and throws `RangeError` for NaN (an Invalid Date included), a negative value or more than `2^48 - 1`. It does not touch the monotonic state; `monotonicUuidv7` takes no `at`.
-- `uuidv5(namespace, name)` returns a `Promise<string>` (Web Crypto SHA-1); `createUuidv5(sha1)` builds a synchronous variant from any SHA-1 returning `Uint8Array` or `ArrayBuffer`. A string name is hashed as UTF-8; a `Uint8Array` is hashed as is. An invalid namespace or a lone surrogate makes `uuidv5` reject and the `createUuidv5` function throw, both with `TypeError`; so does a `sha1` that returns fewer than 16 bytes synchronously. `UuidNamespaces` has `dns`, `url`, `oid`, `x500`.
-- The order holds within one process (one module instance). Ids from several processes are only ordered by millisecond.
-- Do not use any of these ids as a secret or bearer token: a v7 timestamp is readable and its counter is guessable, and a v5 id is deterministic, so anyone who knows the namespace and name can compute it. Use `crypto.randomUUID()` for those.
+```ts
+import { uuidv7 } from 'tsentials/uuid';
+
+const id = uuidv7();
+console.log(id.length, id[14]); // 36 7
+
+// at: a Date, Unix milliseconds, or any { utcNowMs(): number } such as a DateTimeProvider
+const fixed = uuidv7(new Date('2025-01-01T00:00:00Z'));
+console.log(fixed.slice(0, 13)); // 01941f29-7c00
+
+// Read the creation time back
+console.log(new Date(Number.parseInt(fixed.replace(/-/g, '').slice(0, 12), 16)).toISOString());
+// 2025-01-01T00:00:00.000Z
+```
+
+## monotonicUuidv7
+
+Each id sorts after every earlier `monotonicUuidv7()` id from the same process. It takes no `at`.
+
+```ts
+import { monotonicUuidv7 } from 'tsentials/uuid';
+
+const ids = Array.from({ length: 1000 }, () => monotonicUuidv7());
+console.log(ids.every((id, i) => i === 0 || (ids[i - 1] as string) < id)); // true
+```
+
+## uuidv5 and createUuidv5
+
+`uuidv5(namespace, name)` hashes with Web Crypto SHA-1 and returns a `Promise<string>`. `createUuidv5(sha1)` builds a synchronous version from any SHA-1 function. `UuidNamespaces` has `dns`, `url`, `oid` and `x500`.
+
+```ts
+import { createHash } from 'node:crypto';
+import { createUuidv5, uuidv5, UuidNamespaces } from 'tsentials/uuid';
+
+console.log(await uuidv5(UuidNamespaces.dns, 'python.org')); // 886313e1-3b8a-5372-9b90-0c9aee199e5d
+
+const uuidv5Sync = createUuidv5((data) => createHash('sha1').update(data).digest());
+console.log(uuidv5Sync(UuidNamespaces.dns, 'python.org')); // 886313e1-3b8a-5372-9b90-0c9aee199e5d
+```
+
+## Gotchas
+
+- `uuidv7()` ids made in the same millisecond have no defined order. Use `monotonicUuidv7()` when order matters.
+- `monotonicUuidv7()` stores an 18-bit counter in `rand_a` (12 bits) and the 6 bits after the variant. The counter restarts at 0 when the clock moves to a new millisecond. If the clock stays put or goes back, the counter keeps rising on the last timestamp. On overflow the timestamp moves 1 ms ahead, so ids never repeat or go out of order.
+- Order holds within one process (one module instance). Ids from several processes are ordered only by millisecond.
+- `uuidv7(at)` floors the milliseconds. It throws `RangeError` for NaN (an Invalid Date too), a negative value, or more than `2^48 - 1`. It does not change the monotonic state.
+- A string name is hashed as UTF-8. A `Uint8Array` name is hashed as is.
+- An invalid namespace or a string with a lone surrogate gives a `TypeError`: `uuidv5` rejects and the `createUuidv5` function throws. A `sha1` that does not return at least 16 bytes synchronously also throws `TypeError`.
+- Never use these ids as secrets or bearer tokens. A v7 timestamp is readable and its counter is guessable. A v5 id is deterministic: anyone who knows the namespace and name can compute it. Use `crypto.randomUUID()` instead.
+
+## Related
+
+- `tsentials-time`: a `DateTimeProvider` can be passed as `at`.
+- `tsentials-idempotency`: builds keys with UUIDv5.

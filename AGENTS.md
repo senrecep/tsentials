@@ -1,726 +1,370 @@
-# tsentials — Agent Guide
+# tsentials agent guide
 
-## Quick Reference
+tsentials is a railway-oriented programming toolkit for TypeScript: errors are values (`Result<T>`), not exceptions. The package is ESM only, needs Node 22 or later, and has no runtime dependencies.
 
-**Package:** `tsentials` (npm)  
-**Purpose:** Railway-oriented programming: errors as values instead of exceptions  
-**Node:** ≥22, TypeScript ≥5.0, ESM only
+This file is the guide for coding agents working in this repository. For depth on one module, read `.well-known/agent-skills/<skill>/SKILL.md` (for example `tsentials-result`). The master skill `.well-known/agent-skills/tsentials/SKILL.md` maps each problem to a module.
 
-## Import Paths
+## Repository rules
 
-```typescript
-import { Result, ResultChain, ResultAsync, fromAsync, chain, maybeToResult, resultToMaybe } from 'tsentials/result';
-import { Err, AppError, ErrorType, ErrorMetadata, DomainError } from 'tsentials/errors';
+- Describe behaviour on its own terms. Do not reference or compare with libraries in other languages anywhere in this repository: code, comments, docs, skills, commit messages.
+- Docs are read by people and by agents. Write plain, short sentences. Say what a function does and what it returns. No marketing words.
+- Every TypeScript example in README.md, `docs/`, `examples/*/README.md` and the agent skills must type-check and run. `npm run check:docs` checks them against the built package. Use ```` ```ts no-run ```` for code that needs a network or a database (type-checked only) and ```` ```ts ignore ```` for fragments and signatures.
+- `docs7/` is generated. Never edit it by hand. Run `npm run docs7` after changing README.md, `docs/`, an example README or a skill.
+- Do not bump the version or edit CHANGELOG.md by hand. release-please does both.
+
+## Commands
+
+| Task | Command |
+|------|---------|
+| Build | `npm run build` |
+| Test | `npm test` |
+| Typecheck (src / tests) | `npm run typecheck` / `npm run typecheck:tests` |
+| Lint and format check | `npm run check` (Biome) |
+| Lint fix / format | `npm run lint:fix` / `npm run format` |
+| Doc examples | `npm run build && npm run check:docs` (pass file paths to check only those) |
+| Docs7 site | `npm run docs7` (CI runs `npm run docs7:check`) |
+| Package check | `npm run build && npm run check:package` (publint, attw, and an import of every export from the packed tarball) |
+| Bundle size | `npm run size` (min+gzip of each entry point against `scripts/size-budgets.json`) |
+| Publish dry run | `npm pack --dry-run` |
+
+## Module map
+
+Each module has its own subpath: `import { Result } from 'tsentials/result'`.
+
+```
+src/
+  result/       Result<T>, ResultChain (chain), ResultAsync (fromAsync), Maybe bridge, abort helpers
+  errors/       AppError, Err factories, ErrorType, ErrorMetadata, DomainError, errorTypeToHttpStatus
+  maybe/        Maybe<T>, MaybeAsync, tryFirst/tryLast/tryFind/choose/asMaybe
+  rules/        Rule<T>, TypedRule, RuleEngine (and/andAll/linear/or/if, typed and async variants)
+  entity/       createEntityBase, createEntityBaseWithId, createSoftDeletable, DomainEvent
+  http/         fetchResult, RequestBuilder, status mapping, problem+json, ETags, isBlockedAddress, HttpCodes
+  time/         DateTimeProvider, SystemDateTimeProvider, createFakeDateTimeProvider, UTC date helpers
+  clone/        deepClone, cloneArray, Cloneable<T>
+  union/        Union<T> tagged unions with exhaustive match
+  json/         safeJsonParse, safeJsonStringify, parseAndValidate, Json types and guards
+  string/       case conversion (toPascalCase, toCamelCase, toKebabCase, ...)
+  uuid/         uuidv7, monotonicUuidv7, uuidv5, createUuidv5, UuidNamespaces
+  function/     pipe, flow, identity, constant, flip
+  array/        NonEmptyArray<T> and helpers
+  eq/           Eq<T> equality type class
+  ord/          Ord<T> ordering type class, sortBy, min/max, clamp, between
+  predicate/    Predicate<T>, refinements, toRule
+  these/        These<E, A>: Left | Right | Both (partial success)
+  tree/         Tree<T> hierarchies
+  record/       immutable object/dictionary helpers
+  validation/   Validator<T>, RuleContext, CascadeMode           (subpath-only)
+  resilience/   ResiliencePolicy, retryIfFailed                  (subpath-only)
+  pagination/   paginate, keyset paging, cursors                 (subpath-only)
+  enums/        defineEnum                                       (subpath-only)
+  mediator/     createMediator, pipeline behaviors               (subpath-only)
+  idempotency/  idempotent, withIdempotency, stores, keys        (subpath-only)
+```
+
+**Subpath-only policy.** `validation`, `resilience`, `pagination`, `enums`, `mediator` and `idempotency` are not re-exported from the root `tsentials` entry. The time helpers (`nextDayOfWeek`, `previousDayOfWeek`, `DayOfWeek`, `getAge`, `toDateOnly`, `toTimeOnly`, `msToDate`) are exported from `tsentials/time` only. Everything else is also available from `tsentials`. Keep this split when adding exports; `npm run size` enforces the budgets.
+
+## Naming rules
+
+These names are deliberate. Getting them wrong compiles in some cases and breaks at runtime.
+
+| API | Bind is called | Why |
+|-----|----------------|-----|
+| `Result` static namespace | `Result.then(r, fn)` | A plain function on a namespace, so `then` is safe. |
+| `ResultChain` (from `chain(r)`) | `.bind(fn)` | A `.then` method would make the object a thenable and `await` would call it. |
+| `ResultAsync` (from `fromAsync(p)`) | `.andThen(fn)` | `ResultAsync` is PromiseLike: its own `.then` is the Promise protocol. |
+| `Maybe` | `Maybe.bind(m, fn)` | |
+
+- `AppError` has `description`, not `message`.
+- `fromAsync` takes `Promise<Result<T>>`, not `Promise<T>`.
+- `chain(r).mapAsync(...)` and the other async chain methods return `ResultAsync`; `await` gives a plain `Result<T>`.
+- Error codes are dotted strings: `'User.NotFound'`, `'name.NotEmpty'`.
+
+## AbortSignal convention
+
+Operations that take `{ signal }` (`Result.tryAsync`, `Result.traverseAsync`, `Result.sequenceAsync`, `Maybe.fromTryAsync`, `RuleEngine.evaluateAsync`, `fetchResult`, `ResiliencePolicy.execute`) follow one rule:
+
+- The caller's abort propagates: the promise rejects with `signal.reason`. It never becomes a failure.
+- Any other error, including an abort-like error while the caller's signal is not aborted, becomes a failure (or `None` for `Maybe`).
+- `Validator.validateAsync` differs: a caller abort rejects, and an exception thrown by an async predicate or by `configure` also rejects. A validation failure must come from a predicate that returns `false`.
+
+Helpers in `tsentials/result`: `isAbortError(e)`, `isCallerAbort(e, signal)`, `rethrowIfAborted(e, signal)`, `throwIfAborted(signal)`, `withAbort(promise, signal)`.
+
+## API cheat sheet
+
+Signatures only. These blocks are not run; see the skills for runnable examples.
+
+### Result (`tsentials-result`)
+
+`type Result<T> = { ok: true; value: T } | { ok: false; errors: AppError[] }`; `VoidResult = Result<void>`.
+
+```ts ignore
+import { Result, chain, fromAsync } from 'tsentials/result';
+
+// Create
+Result.success(value); Result.ok(); Result.failure(err | errs)
+Result.successIf(cond, value, err); Result.failIf(cond, value, err)
+Result.try(() => JSON.parse(raw), (e) => Err.validation('Json.Invalid', 'Bad JSON'))
+await Result.tryAsync((signal) => load(signal), { signal })
+Result.fromJSON<T>(json)   // { ok, value } | { ok, errors } or { isSuccess/isFailure, value, errors }; bad shape → 'Result.InvalidJson'
+
+// Inspect
+Result.isSuccess(r); Result.isFailure(r); Result.firstError(r); Result.lastError(r)
+Result.equals(a, b, eq?)   // successes: eq or ===; failures: same length, Err.equals pairwise in order
+
+// Pipeline (sync; most have an ...Async variant)
+Result.then(r, fn)                     // bind
+Result.map(r, fn); Result.tap(r, fn); Result.tapError(r, fn)
+Result.ensure(r, pred, err | (value) => err)   // a factory runs only when the guard fails
+Result.thenEnsure(r, (v) => Result)    // keeps r's value or returns the validator's errors
+Result.bindIf(r, cond, fn); Result.tapIf(r, cond, fn); Result.tapErrorIf(r, cond, fn)
+Result.match(r, onOk, onErr)
+
+// Recover
+Result.compensate(r, (errs) => Result); Result.compensateFirst(r, (e) => Result)
+Result.recover(r, ErrorType | pred, fn)       // first matching error among ALL errors
+Result.recoverFirst(r, ErrorType | pred, fn)  // only when the FIRST error matches
+Result.mapError(r, fn); Result.mapEachError(r, (e) => e2); Result.else(r, fallback)
+
+// Extract
+Result.unwrap(r)            // throws ResultUnwrapError on failure
+Result.unwrapOr(r, d); Result.unwrapOrElse(r, (errs) => d); Result.deconstruct(r)   // [ok, value, errors]
+
+// Combine
+Result.and([r1, r2])        // Result<T[]>, collects all errors
+Result.or([r1, r2])         // first success, else all errors
+Result.combine(r1, r2, r3)  // Result<[T1, T2, T3]>
+Result.traverse(items, fn); Result.sequence(results); Result.partition(results); Result.flatten(rr)
+await Result.traverseAsync(items, async (item, signal) => r, { concurrency: 4, signal })  // sequential by default, keeps order
+Result.always(r, fn)
+
+// Fluent
+chain(r).bind(fn).map(fn).ensure(pred, err).match(onOk, onErr)
+await fromAsync(promiseOfResult).andThen(fn).map(fn).tap(fn).match(onOk, onErr)
+```
+
+`maybeToResult(m, err)` and `resultToMaybe(r)` bridge to `Maybe`.
+
+### Errors (`tsentials-errors`)
+
+```ts ignore
+import { Err, ErrorType, ErrorMetadata, DomainError, errorTypeToHttpStatus } from 'tsentials/errors';
+
+// AppError = { code, description, type: ErrorType, metadata?: Map<string, unknown> }
+Err.failure / unexpected / validation / conflict / notFound / unauthorized / forbidden / unknown(code?, description?, metadata?)
+Err.notFound()                                     // code defaults to the type name: 'NotFound'
+Err.fromException(e, ErrorType.Unexpected?, code?) // default type Failure, code 'Error'
+Err.combine(e1, [e2, e3]); Err.equals(a, b); Err.with(e, patch)
+Err.toJSON(e)   // { code, description, type, numericType, metadata? }; JSON.stringify(e) gives the same
+Err.fromJSON(j) // an unrecognised type reads as Unknown
+
+// ErrorType: Failure, Unexpected, Validation, Conflict, NotFound, Unauthorized, Forbidden, Unknown (numericType 7)
+errorTypeToHttpStatus(t)   // Validation 400, Unauthorized 401, Forbidden 403, NotFound 404, Conflict 409, Failure/Unexpected/Unknown 500
+
+ErrorMetadata.FIELD_KEY                        // 'field'
+ErrorMetadata.forField('address.city')         // Map { field → 'address.city' }
+ErrorMetadata.getField(err.metadata)           // string | undefined
+ErrorMetadata.fromRecord(obj); ErrorMetadata.toRecord(m); ErrorMetadata.combine(base, extra)  // first wins on key collision
+// Exception metadata keys: exceptionType, exceptionMessage, exceptionStackTrace, innerException (from error.cause)
+
+throw new DomainError(Err.conflict('Order.Closed', 'Order is closed'))   // a typed exception that carries an AppError
+```
+
+### Maybe (`tsentials-maybe`)
+
+`Maybe<T>` is `{ hasValue: true; value: T } | { hasValue: false }`. A Some never holds `null` or `undefined`.
+
+```ts ignore
 import { Maybe, MaybeAsync, tryFirst, tryLast, tryFind, choose, asMaybe } from 'tsentials/maybe';
-import { RuleEngine } from 'tsentials/rules';
-import type { Rule } from 'tsentials/rules';
-import { createEntityBase, createSoftDeletable } from 'tsentials/entity';
-import type { DomainEvent } from 'tsentials/entity';
-import { fetchResult, RequestBuilder, HttpCodes, notModified, checkIfMatch, computeETag, formatETag, toProblemDetails, toProblemResponse, resultToResponse, isBlockedAddress } from 'tsentials/http';
-import type { HttpCode } from 'tsentials/http';
-import { SystemDateTimeProvider, createFakeDateTimeProvider } from 'tsentials/time';
-import { deepClone, cloneArray } from 'tsentials/clone';
-import { Union } from 'tsentials/union';
-import { safeJsonParse, safeJsonStringify, parseAndValidate, isJsonObject, isJson } from 'tsentials/json';
-import type { Json, JsonObject } from 'tsentials/json';
-import { pipe, flow } from 'tsentials/function';
-import { Eq } from 'tsentials/eq';
-import { Ord, sortBy } from 'tsentials/ord';
-import { Predicate } from 'tsentials/predicate';
-import { NonEmptyArray, head, asNonEmptyArray } from 'tsentials/array';
-import { These } from 'tsentials/these';
-import { Tree } from 'tsentials/tree';
-import { Record } from 'tsentials/record';
-import { nextDayOfWeek, previousDayOfWeek, DayOfWeek, getAge, toDateOnly, toTimeOnly, msToDate } from 'tsentials/time';
-// Subpath-only (NOT re-exported from the root 'tsentials' entry)
-import { Validator, CascadeMode } from 'tsentials/validation';
-import type { RuleContext } from 'tsentials/validation';
-import { ResiliencePolicy, retryIfFailed } from 'tsentials/resilience';
-import { paginate, keysetOrdering, keysetPaginate } from 'tsentials/pagination';
-import { defineEnum } from 'tsentials/enums';
-import type { EnumMember } from 'tsentials/enums';
-import { createMediator, exceptionHandlingBehavior, validationBehavior } from 'tsentials/mediator';
-import { createIdempotency, idempotent, idempotencyBehavior, withIdempotency, idempotencyKeys, idempotencyScopes, InMemoryIdempotencyStore, RedisIdempotencyStore } from 'tsentials/idempotency';
-import { toPascalCase, toCamelCase, toKebabCase, toSnakeCase, toMacroCase, toTrainCase, toTitleCase, toUnderscoreCamelCase } from 'tsentials/string';
-import { uuidv7, monotonicUuidv7 } from 'tsentials/uuid';
-```
 
----
-
-## Core Patterns
-
-### Result\<T\> — error handling without exceptions
-
-```typescript
-import { Result } from 'tsentials/result';
-import { Err } from 'tsentials/errors';
-
-// Factory
-Result.success(value)
-Result.failure(Err.validation('Code', 'message'))
-Result.ok()                                          // void success
-Result.successIf(cond, value, err)                   // conditional success
-Result.failIf(cond, value, err)                      // conditional failure
-Result.try(() => JSON.parse(raw), e => Err.validation('JSON.Invalid', 'Bad JSON'))
-Result.fromJSON<T>(json)                             // revive { ok, value | errors } or C# { isSuccess, value, errors }; bad shape → Result.InvalidJson failure
-
-// Type guards
-Result.isSuccess(r)   // r is { ok: true; value: T }
-Result.isFailure(r)   // r is { ok: false; errors: AppError[] }
-Result.firstError(r)  // AppError
-Result.lastError(r)   // AppError
-
-// Pipeline (sync)
-Result.then(r, fn)                // monadic bind → Result<U>  ← NOT .bind()
-Result.map(r, fn)                 // transform value
-Result.ensure(r, pred, err)       // guard — err can be a factory fn
-Result.thenEnsure(r, validator)   // validator returns Result; keeps r's value, or its errors
-Result.tap(r, fn)                 // side effect on success
-Result.tapError(r, fn)            // side effect on failure
-Result.match(r, onOk, onErr)      // exhaustive exit
-
-// Conditional pipeline
-Result.bindIf(r, cond, fn)        // bind only if condition/predicate true
-Result.tapIf(r, cond, fn)         // tap only if condition/predicate true
-Result.tapErrorIf(r, cond, fn)    // tapError only if condition/predicate true
-
-// Error recovery
-Result.compensate(r, fn)          // recover from any failure
-Result.compensateFirst(r, fn)     // recover using first error
-Result.recover(r, pred, fn)       // recover only if first error matches predicate
-Result.mapError(r, fn)            // transform error array
-Result.else(r, fallback)          // fallback value on failure
-
-// Extraction
-Result.unwrap(r)                  // throws if failure
-Result.unwrapOr(r, default)       // default value on failure
-Result.unwrapOrElse(r, fn)        // computed default on failure
-Result.unwrapOrThrow(r, msg?)     // value, or throws ResultUnwrapError(msg) / a given Error
-Result.deconstruct(r)             // [ok, value, errors] tuple
-
-// Combination
-Result.and([r1, r2])              // all must succeed — collects ALL errors
-Result.or([r1, r2])               // first success wins — collects all errors if all fail
-Result.combine(r1, r2, r3)        // heterogeneous tuple Result<[T1, T2, T3]>
-Result.flatten(r)                 // Result<Result<T>> → Result<T>
-Result.equals(a, b, eq?)          // values with eq (default ===), errors in order with Err.equals
-Result.always(r, fn)              // unconditional cleanup — returns fn result
-Result.ap(fab, fa)                // applicative apply
-Result.partition(results)         // split into { ok: T[], err: AppError[] }
-Result.sequence(promises)         // await Promise<Result<T>>[] → Result<T[]>
-Result.traverse(items, fn)        // A[] → (A → Result<B>) → Result<B[]>, collects ALL errors
-await Result.traverseAsync(items, async fn)  // async version
-```
-
-### Async Pipeline — fromAsync / ResultAsync\<T\>
-
-`ResultAsync<T>` builds the chain synchronously, resolves in one `await` at the end.
-
-```typescript
-import { fromAsync } from 'tsentials/result';
-
-const profile = await fromAsync(fetchUser(userId))
-  .andThen(user => validateUser(user))     // NOTE: andThen, NOT then
-  .ensure(user => user.isActive, Err.validation('User.Inactive', 'Not active'))
-  .map(user => user.profile)
-  .tap(p => console.log('fetched', p.name))
-  .match(profile => profile, () => null);
-
-// Async variants on Result namespace
-await Result.thenAsync(r, async fn)
-await Result.mapAsync(r, async fn)
-await Result.ensureAsync(r, async pred, err)
-await Result.tapAsync(r, async fn)
-await Result.tapErrorAsync(r, async fn)
-await Result.compensateAsync(r, async fn)
-await Result.compensateFirstAsync(r, async fn)
-await Result.recoverAsync(r, pred, async fn)
-await Result.mapErrorAsync(r, async fn)
-await Result.bindIfAsync(r, cond, async fn)
-await Result.alwaysAsync(r, async fn)
-```
-
-### ResultChain\<T\> — fluent sync wrapper
-
-```typescript
-import { chain } from 'tsentials/result';
-
-const r = chain(Result.success(5))
-  .bind(n => Result.success(n * 2))      // NOTE: bind() here, not then()
-  .ensure(n => n > 5, Err.validation('Value.TooSmall', 'Too small'))
-  .map(n => `value: ${n}`)
-  .unwrap();
-```
-
-### Maybe\<T\> — null-safe optional values
-
-```typescript
-import { Maybe } from 'tsentials/maybe';
-
-// Factory
-Maybe.some(value)                 // some(null/undefined) → None; map/bind null results → None
-Maybe.none<T>()
-Maybe.from(nullable)              // null/undefined → None
-Maybe.fromTry(() => expr)         // thrown → None
-
-// Type guards
-Maybe.isSome(m)                   // m is { hasValue: true; value: T }
-Maybe.isNone(m)                   // m is { hasValue: false }
-
-// Pipeline
-Maybe.map(m, fn)
-Maybe.bind(m, fn)                 // fn returns Maybe<U>
-Maybe.filter(m, pred)
+Maybe.some(v); Maybe.none<T>(); Maybe.from(nullable); Maybe.fromTry(fn)   // fromTry rethrows abort errors
+await Maybe.fromTryAsync((signal) => repo.find(id, { signal }), { signal })
+Maybe.isSome(m); Maybe.isNone(m)
+Maybe.map / bind / filter / tap / tapNone / mapIf / bindIf
 Maybe.match(m, onSome, onNone)
-Maybe.tap(m, fn)
-Maybe.tapNone(m, fn)              // side effect when None
-
-// Conditional
-Maybe.mapIf(m, cond, fn)
-Maybe.bindIf(m, cond, fn)
-
-// Extraction
-Maybe.getOrDefault(m, fallback)
-Maybe.getOrElse(m, factory)
-Maybe.getOrUndefined(m)           // T | undefined
-Maybe.getOrThrow(m, message)      // throws if None
-Maybe.deconstruct(m)              // [true, T] | [false, undefined]
-Maybe.format(m)                   // 'Some(value)' / 'None' (nested Maybes recursive)
-
-// Fallback chain
-Maybe.or(m, fallbackMaybe)
-Maybe.orElse(m, () => fallbackMaybe)
-
-// Async variants
-await Maybe.mapAsync(m, async fn)
-await Maybe.bindAsync(m, async fn)
-await Maybe.filterAsync(m, async pred)
-await Maybe.tapAsync(m, async fn)
-await Maybe.tapNoneAsync(m, async fn)   // async side effect when None
-await Maybe.matchAsync(m, async onSome, async onNone)
-await Maybe.orAsync(m, async () => fallbackMaybe)
-
-// Fluent async chain: one await at the end; each step takes sync or async callbacks
-// and an optional { signal } (the callback receives it; an aborted signal rejects the step)
-const name = await MaybeAsync.from(repo.find(id))   // also MaybeAsync.some/none/try
-  .filter(u => u.isActive)
-  .bind((u, signal) => loadProfile(u.id, { signal }), { signal })
-  .map(p => p.displayName)
-  .tap(async n => audit(n))
-  .tapNone(() => log('missing'))
-  .getOrElse(() => 'anonymous');      // also match, getOrDefault, orElse, toResult(err?) → ResultAsync
-
-// Collection utilities
-tryFirst(items, pred?)            // Maybe<T>
-tryLast(items, pred?)             // Maybe<T>
-tryFind(items, pred)              // Maybe<T>; also tryFind(map, key) / tryFind(record, key)
-choose([Maybe.some(1), Maybe.none(), Maybe.some(3)])  // [1, 3] — unwraps Somes
-choose(items, item => maybe)      // selector form
-asMaybe(nullableValue)            // Maybe<T>
+Maybe.getOrDefault(m, d); Maybe.getOrElse(m, () => d); Maybe.getOrUndefined(m); Maybe.getOrThrow(m, msg); Maybe.deconstruct(m)
+Maybe.or(m, other); Maybe.orElse(m, () => other)
+Maybe.equals(a, b); Maybe.toResult(m, err); Maybe.sequence(ms); Maybe.traverse(items, fn); Maybe.partition(ms)
+Maybe.mapAsync / bindAsync / filterAsync / tapAsync / matchAsync / orAsync
+tryFirst(items, pred?); tryLast(items, pred?); tryFind(arrayOrMapOrRecord, predOrKey)
+choose(maybes); choose(items, (x) => Maybe); asMaybe(nullable)
 ```
 
-### Result ↔ Maybe Bridge
+### Rules (`tsentials-rules`)
 
-```typescript
-import { maybeToResult, resultToMaybe } from 'tsentials/result';
+`type Rule<T> = (ctx: T) => VoidResult`. `TypedRule<T, R> = (ctx: T) => Result<R>`. `AsyncRule<T> = (ctx, signal?) => Promise<VoidResult>`.
 
-maybeToResult(Maybe.from(user), Err.notFound('User.NotFound', 'Missing'))  // Result<T>
-resultToMaybe(Result.success(42))   // Some(42)
-resultToMaybe(Result.failure(err))  // None — errors are dropped
+```ts ignore
+import { RuleEngine, type Rule } from 'tsentials/rules';
+
+RuleEngine.fromPredicate<T>(pred, err | (ctx) => err); RuleEngine.fromPredicateAsync<T>(asyncPred, err)
+RuleEngine.and(r1, r2)      // all must pass, stops at the first failure (same as linear)
+RuleEngine.andAll(r1, r2)   // all must pass, collects every error
+RuleEngine.linear(r1, r2); RuleEngine.or(r1, r2)
+RuleEngine.if(cond, then, else?)   // cond: Rule | boolean; false with no else → ok
+RuleEngine.andTyped / linearTyped / orTyped / ifTyped   // typed: success value comes from the rules
+// ...Async variants of each accept sync rules too
+RuleEngine.evaluate(rule, ctx)                      // Result<TResult> (VoidResult for a plain Rule); never throws
+await RuleEngine.evaluateAsync(rule, ctx, { signal })
 ```
 
-### Errors — Err factory
+An empty rule list fails with `EMPTY_RULE_ARRAY`. A rule that throws becomes the failure `Rule.EvaluationFailed` (type Unexpected) at that node, so `or` can still pass on a later child.
 
-```typescript
-import { Err, ErrorType, ErrorMetadata } from 'tsentials/errors';
+### HTTP (`tsentials-http`)
 
-Err.validation('Field.Required', 'Name is required')
-Err.notFound('User.NotFound', 'User does not exist')
-Err.unexpected('DB.ConnectionFailed', 'Cannot connect')
-Err.conflict('Email.AlreadyTaken', 'Email already in use')
-Err.unauthorized('Auth.InvalidToken', 'Token expired')
-Err.forbidden('Permissions.Denied', 'Insufficient permissions')
-Err.fromException(error)                                    // wraps native Error
-Err.fromException(error, ErrorType.Unexpected, 'Net.Timeout')
-Err.fromException(error, ErrorType.Unexpected, { code: 'Net.Timeout', description: 'Upstream timed out' })
-Err.equals(errA, errB)                                      // structural equality
-Err.with(err, { code: 'Api.X' })                            // frozen copy with overrides (not { ...err })
-Err.fromJSON(json)                                          // Result<AppError>; bad shape → AppError.InvalidJson
+```ts ignore
+import { fetchResult, RequestBuilder, HttpCodes } from 'tsentials/http';
 
-// AppError properties: .code  .description  .type  .metadata
-// NOTE: it is .description, NOT .message
-
-// Metadata
-const meta = ErrorMetadata.fromRecord({ field: 'email' })
-Err.validation('Email.Invalid', 'Bad format', meta)
-ErrorMetadata.combine(meta1, meta2)
-ErrorMetadata.toRecord(meta)
-ErrorMetadata.withStackTrace()   // { stackTrace: <current stack> }
+await fetchResult.get<User>('/users/42', { signal, timeout: 5_000 })   // also post/put/patch/delete/send
+await RequestBuilder.get('/users/{id}').route('id', 42).header('Authorization', `Bearer ${t}`)
+  .query({ limit: 10, q: undefined }).timeout(5_000).signal(signal).send<User[]>()
+await RequestBuilder.post('/orders').json(body).idempotencyKey(key).send<Order>()
 ```
 
-### Rules — RuleEngine
+- Network, HTTP and parse errors become failures. A caller abort rejects. Default timeout 30 s (`timeout: 0` or `Infinity` disables) gives `Http.Timeout` (Unexpected).
+- Status to ErrorType: 400/411/413-417/422 Validation; 401/407 Unauthorized; 403 Forbidden; 404/410 NotFound; 409/412/429 Conflict; 408 and 5xx Unexpected; other 4xx Failure. ProblemDetails `errors` become one AppError each.
+- A JSON 2xx with an empty body is a NotFound failure, except `fetchResult.delete`, which succeeds with `undefined`.
+- `fetchResult` sets `retryAfterMs` metadata from `Retry-After`; `ResiliencePolicy` retries honour it.
+- Server side: `toProblemDetails`, `toProblemResponse`, `resultToResponse`, `computeETag`, `formatETag`, `notModified` (304), `checkIfMatch` (412/428), `isBlockedAddress` (SSRF check).
+- `HttpCodes` has 40 named status constants (`HttpCodes.Ok`, `HttpCodes.TooManyRequests`, ...); `HttpCode` is their union type.
 
-```typescript
-import { RuleEngine } from 'tsentials/rules';
-import type { Rule } from 'tsentials/rules';
+### Validation (`tsentials-validation`, subpath-only)
 
-// Rule is just a function: (ctx: T) => VoidResult
-const isAdult: Rule<User> = ctx =>
-  ctx.age >= 18 ? Result.ok() : Result.failure(Err.validation('Age.Invalid', 'Must be 18+'));
+Eager and Result-based. Default cascade is `Stop`: the first failure on a chain skips the rest of that chain. Built-ins skip `null`/`undefined` except `notNull`, `notEmpty` and `equal`. Error codes are `<path>.<Rule>`.
 
-// From predicate
-const isAdult = RuleEngine.fromPredicate<User>(u => u.age >= 18, Err.validation(...));
-const hasBalance = RuleEngine.fromPredicate<Account>(
-  a => a.balance > 0,
-  a => Err.validation('Account.Insufficient', `Balance ${a.balance} too low`),  // dynamic error
-);
-
-// Combinators
-RuleEngine.and(r1, r2)         // ALL must pass — stops at first failure
-RuleEngine.andAll(r1, r2)      // ALL must pass — collects ALL errors
-RuleEngine.linear(r1, r2)      // ALL must pass — stops at first failure
-RuleEngine.or(r1, r2)          // AT LEAST ONE must pass
-RuleEngine.if(cond, then, else?)  // conditional branching; cond: Rule<T> | boolean
-// An empty rule list → Validation failure 'EMPTY_RULE_ARRAY' (every combinator)
-
-// Async
-RuleEngine.fromPredicateAsync<T>(async pred, err)
-RuleEngine.andAsync(r1, r2)
-RuleEngine.andAllAsync(r1, r2)
-RuleEngine.linearAsync(r1, r2)
-RuleEngine.orAsync(r1, r2)
-RuleEngine.ifAsync(cond, then, else?)   // async combinators also accept sync rules
-RuleEngine.ifTyped(cond, then, else?)   // typed; no else → condition's failure
-RuleEngine.ifTypedAsync(cond, then, else?)
-
-// Evaluation
-RuleEngine.evaluate(rule, ctx)              // VoidResult (sync, never throws)
-RuleEngine.evaluateAsync(asyncRule, ctx)    // Promise<VoidResult>
-```
-
-### HTTP — fetchResult
-
-```typescript
-import { fetchResult, RequestBuilder } from 'tsentials/http';
-
-// Never throws — all errors captured as Result<T>
-await fetchResult.get<User>('/users/42')
-await fetchResult.post('/users', body)
-await fetchResult.put('/users/1', body)
-await fetchResult.patch('/users/1', partial)
-await fetchResult.delete('/users/1')
-await fetchResult.get<string>('/export.csv', { responseType: 'text' }) // also 'blob' | 'arrayBuffer'
-
-// Fluent builder
-const users = await RequestBuilder.get('/users')
-  .header('Authorization', `Bearer ${token}`)
-  .query('page', '1')
-  .query('limit', '10')
-  .send<User[]>();
-
-await RequestBuilder.post('/users')
-  .header('Idempotency-Key', key)
-  .json({ name: 'Alice' })
-  .send<User>();
-
-// Status → ErrorType: 400/422→Validation, 401→Unauthorized, 403→Forbidden,
-//   404/410→NotFound, 409/429→Conflict, ≥500→Unexpected
-
-// Type-safe status constants — no magic numbers (21 constants, 2xx–5xx)
-const status: HttpCode = HttpCodes.Ok;  // 200
-HttpCodes.NotFound                      // 404
-HttpCodes.InternalServerError           // 500
-```
-
-### Entity Base (DDD)
-
-```typescript
-import { createEntityBase, createSoftDeletable } from 'tsentials/entity';
-import type { DomainEvent } from 'tsentials/entity';
-
-class Order {
-  private readonly _base = createEntityBase();
-  private readonly _soft = createSoftDeletable();
-
-  get domainEvents()  { return this._base.domainEvents; }
-  get createdAt()     { return this._base.createdAt; }
-  get updatedAt()     { return this._base.updatedAt; }
-  get isDeleted()     { return this._soft.isDeleted; }
-  get deletedAt()     { return this._soft.deletedAt; }
-
-  raise(event: DomainEvent)         { this._base.raise(event); }
-  clearDomainEvents()               { return this._base.clearDomainEvents(); }
-  setCreatedInfo(at: Date, by: string) { this._base.setCreatedInfo(at, by); }
-  setUpdatedInfo(at: Date, by: string) { this._base.setUpdatedInfo(at, by); }
-  markAsDeleted(at: Date, by: string)  { this._soft.markAsDeleted(at, by); }
-  restore()                         { this._soft.restore(); }
-}
-```
-
-### Union\<T\> — discriminated union
-
-```typescript
-import { Union } from 'tsentials/union';
-
-type PaymentResult = Union<{
-  success: { transactionId: string };
-  pending: { estimatedMs: number };
-  failed:  { error: AppError };
-}>;
-
-// Use `as PaymentResult` (NOT `: PaymentResult`) for fresh literals —
-// assignment narrowing would pin the value to one member and break exhaustive match.
-const r = { tag: 'success', value: { transactionId: 'txn_123' } } as PaymentResult;
-
-Union.match(r, {
-  success: ({ transactionId }) => `Paid: ${transactionId}`,
-  pending: ({ estimatedMs })   => `Pending ${estimatedMs}ms`,
-  failed:  ({ error })         => `Failed: ${error.description}`,
-});
-
-Union.is(r, 'success')         // type guard — narrows to the tagged member
-Union.get(r, 'success')        // value or throws
-
-// Collection utilities
-Union.partition(items, 'leftTag', 'rightTag')  // { lefts: Left[], rights: Right[] } — other tags discarded
-Union.groupBy(items)                           // { [tag]?: value[] }
-```
-
-### Clone — deepClone & cloneArray
-
-```typescript
-import { deepClone, cloneArray } from 'tsentials/clone';
-import type { Cloneable } from 'tsentials/clone';
-
-// Self-contained recursive clone (never native structuredClone), identical on every runtime, Hermes compatible
-const copy = deepClone({ user: { id: 1, tags: ['a', 'b'] } });
-deepClone({ createdAt: new Date(), lookup: new Map([['key', 'value']]) });
-deepClone(new Uint8Array([1, 2, 3]));  // TypedArrays supported
-
-// Handles circular references, symbols (degrade to undefined), functions (preserve reference)
-const obj: { self?: unknown } = {};
-obj.self = obj;
-deepClone(obj).self === deepClone(obj); // true
-
-// Graceful degradation — no exceptions
-deepClone({ fn: () => 42 });      // function reference preserved
-deepClone({ sym: Symbol('x') });  // symbol → undefined
-deepClone(new WeakMap());          // WeakMap {} (empty instance)
-
-// Clone array of Cloneable items
-class Product implements Cloneable<Product> {
-  clone() { return new Product(this.id); }
-}
-const cloned = cloneArray([new Product(1), new Product(2)]);
-```
-
-### Time
-
-```typescript
-import { SystemDateTimeProvider, createFakeDateTimeProvider } from 'tsentials/time';
-
-SystemDateTimeProvider.utcNow()      // production
-SystemDateTimeProvider.utcNowDate()  // UTC midnight
-SystemDateTimeProvider.utcNowMs()    // ms timestamp
-
-// Tests
-const fake = createFakeDateTimeProvider(new Date('2024-06-01T12:00:00Z'));
-fake.advance(1000)        // +1 second
-fake.setTime(newDate)     // jump to any time
-
-// Date extensions (UTC-based, return new Dates)
-nextDayOfWeek(date, DayOfWeek.Monday)      // same day → +7 days unless includeCurrent (3rd arg)
-previousDayOfWeek(date, DayOfWeek.Friday)
-getAge(birthDate, new Date())              // 2nd arg: Date or DateTimeProvider; RangeError if birth > reference
-toDateOnly(date)                           // UTC midnight
-toTimeOnly(date)                           // { hour, minute, second, millisecond }
-msToDate(1609459200000)                    // Maybe<Date>; msToDate(null) → None
-```
-
-### JSON — never use JSON.parse directly
-
-```typescript
-import { safeJsonParse, safeJsonStringify, parseAndValidate, isJsonObject } from 'tsentials/json';
-
-// Never throws — returns Result<Json>
-const result = safeJsonParse('{"name":"Alice","age":30}');
-// error codes: 'Json.SyntaxError' | 'Json.ValidationError' | 'Json.StringifyFailed'
-
-safeJsonStringify({ id: 1 })  // Result<string> — catches circular refs
-
-// Parse + type guard → Result<T>
-function isUser(v: unknown): v is User {
-  return isJsonObject(v) && typeof v.name === 'string' && typeof v.age === 'number';
-}
-parseAndValidate<User>(raw, isUser)
-
-// isJsonObject: plain objects ONLY — rejects Date, Map, class instances
-// Chains directly into Result pipeline
-Result.then(safeJsonParse(raw), data => validatePayload(data));
-```
-
-### Function — pipe & flow
-
-```typescript
-import { pipe, flow, identity, constant, flip } from 'tsentials/function';
-
-pipe(5, n => n * 2, n => String(n))            // "10" — value through unary fns (max 15 steps)
-const f = flow((n: number) => n * 2, n => String(n))  // reusable composition
-identity(x) / constant(v)() / flip(binaryFn)
-```
-
-### Eq\<T\> & Ord\<T\>
-
-```typescript
-import { Eq } from 'tsentials/eq';
-import { Ord, sortBy, min, max, clamp, between, betweenExclusive, reverse } from 'tsentials/ord';
-
-// Instances: Eq.strict/string/number/boolean/date — Ord.number/string/boolean/date
-Eq.struct({ id: Eq.number, name: Eq.string })   // structural equality (works with interfaces)
-Eq.contramap(Eq.number, (u: User) => u.id)      // equality by projection
-Eq.getArrayEq(Eq.number)                        // element-wise
-
-const byAge = Ord.contramap(Ord.number, (u: User) => u.age);
-sortBy(users, byAge) / sortBy(users, reverse(byAge))
-min(byAge, a, b) / max(byAge, a, b)
-clamp(Ord.number, 0, 100, 150)                  // 100 — throws if lower > upper
-between(Ord.number, 0, 100, 42)                 // true
-betweenExclusive(Ord.number, 0, 100, 100)       // false, bounds excluded
-Ord.struct({ name: Ord.string, age: Ord.number })  // multi-field, short-circuits
-```
-
-### Predicate\<T\>
-
-```typescript
-import { Predicate } from 'tsentials/predicate';
-
-const isAdult = Predicate.from((u: User) => u.age >= 18);  // { test(value): boolean }
-Predicate.and(p1, p2) / Predicate.or(p1, p2) / Predicate.not(p)
-Predicate.all(...ps) / Predicate.any(...ps)
-Predicate.refinement((v: unknown): v is string => typeof v === 'string')  // narrows on .test()
-```
-
-### NonEmptyArray\<T\>
-
-```typescript
-import { NonEmptyArray, isNonEmpty, prepend, append, head, tail, last, init, asNonEmptyArray } from 'tsentials/array';
-
-const items: NonEmptyArray<string> = ['a', 'b'];
-head(items) / last(items)          // safe — no Maybe
-isNonEmpty(plain)                  // type guard → NonEmptyArray<T>
-prepend(head, arr) / append(arr, last)  // construct
-asNonEmptyArray([])                // Maybe.none
-NonEmptyArray.map/reverse/sort     // preserve guarantee; filter → plain array
-```
-
-### These\<E, A\> — partial success
-
-```typescript
-import { These } from 'tsentials/these';
-
-// Left (errors) | Right (value) | Both (value AND errors)
-// Use These<AppError[], A> — toResult expects the error side to be an array
-These.left([err]) / These.right(value) / These.both([err], value)
-These.isLeft(t) / These.isRight(t) / These.isBoth(t)   // type guards — narrow
-These.map / mapLeft / flatMap / tap / tapLeft
-// flatMap from Both: f's Left is returned as is; Right/Both give Both(original left, new value)
-These.match(t, onLeft, onRight, onBoth)                // exhaustive
-These.toResult(t)         // Both → failure (errors win)
-These.toResultLenient(t)  // Both → success (errors discarded)
-These.fromResult(r)
-These.partition(theses)   // { lefts, rights, boths }
-```
-
-### Tree\<T\>
-
-```typescript
-import { Tree, drawTree } from 'tsentials/tree';
-
-const t = Tree.of('root', [Tree.leaf('a'), Tree.of('b', [Tree.leaf('b1')])]);
-Tree.toArray(t)            // pre-order values
-Tree.size(t) / Tree.isLeaf(t) / Tree.root(t) / Tree.children(t)
-Tree.map(t, fn) / Tree.filter(t, pred)   // filter: parent kept if any descendant matches
-Tree.find(t, pred) / Tree.findAll(t, pred)
-Tree.fold(t, (value, childResults) => ...)  // post-order
-drawTree(t)                // ├── └── pretty print
-// all functions are iterative: 100k-deep trees do not overflow the stack
-```
-
-### Record utilities
-
-```typescript
-import { Record as R } from 'tsentials/record';
-
-R.keys / R.values / R.entries / R.has / R.size / R.isEmpty
-R.map(rec, (v, k) => ...) / R.mapWithKey(rec, (k, v) => [newKey, v])
-R.filter(rec, pred) / R.filterMap(rec, v => mappedOrNull)
-R.upsert(rec, key, value)   // NOTE: key must belong to the record's key union
-R.remove / R.pick / R.omit
-R.reduce(rec, initial, (acc, v, k) => ...) / R.partition(rec, pred)
-```
-
-### String — case conversion
-
-```typescript
-import { toPascalCase, toCamelCase, toKebabCase, toSnakeCase, toMacroCase, toTrainCase, toTitleCase, toUnderscoreCamelCase } from 'tsentials/string';
-
-toPascalCase('hello world')          // 'HelloWorld'
-toCamelCase('hello-world')           // 'helloWorld'
-toKebabCase('HelloWorld')            // 'hello-world'
-toSnakeCase('helloWorld')            // 'hello_world'
-toMacroCase('helloWorld')            // 'HELLO_WORLD'
-toTrainCase('hello_world')           // 'Hello-World'
-toTitleCase('helloWorld')            // 'Hello World'
-toUnderscoreCamelCase('helloWorld')  // '_helloWorld'
-// Handles spaces, hyphens, underscores, camelCase, PascalCase, and mixed input
-```
-
-### Validation — fluent model rules (subpath-only)
-
-```typescript
+```ts ignore
 import { Validator, CascadeMode, type RuleContext } from 'tsentials/validation';
 
-const r = Validator.validate(user, (rules) => {
+Validator.validate(user, (rules) => {
   rules.for('name').notEmpty().maxLength(50);
   rules.for('address.city').notEmpty();
   rules.forEach('items', (item) => { item.for('sku').notEmpty(); });
-});
-// Result<User>; codes: 'name.NotEmpty', 'address.city.NotEmpty', 'items[0].sku.NotEmpty'
+});   // Result<User>; codes 'name.NotEmpty', 'items[0].sku.NotEmpty'
 
 class UserValidator extends Validator<User> {
-  protected configure(rules: RuleContext<User>) {
-    rules.for('name').notEmpty().cascade(CascadeMode.Continue).minLength(3);
-  }
+  protected configure(rules: RuleContext<User>) { rules.for('name').notEmpty().cascade(CascadeMode.Continue).minLength(3); }
 }
-new UserValidator().validate(user);          // Result<User>; .toRule() → Rule<User>
-
-await Validator.validateAsync(user, async (rules, _m, signal) => {
-  await rules.for('email').mustAsync(async (e) => await isFree(e, signal), 'Email.Taken', 'Already used');
+new UserValidator().validate(user); new UserValidator().toRule()
+await Validator.validateAsync(user, async (rules, _model, signal) => {
+  await rules.for('email').mustAsync(async (e) => isFree(e, signal), 'Email.Taken', 'Already used');
 }, { signal });
-Validator.validateWith(Result.success(user), (rules) => { rules.for('name').notEmpty(); });
+Validator.validateWith(result, configure)   // railway step
 ```
 
-Default cascade is `Stop`. `null`/`undefined` are skipped by every rule except `notNull`, `notEmpty`, `equal`. Await every async rule inside `validateAsync`.
+Other rules: `must`, `notNull`, `length`, `minLength`, `maxLength`, `matches`, `emailAddress`, `equal`, `notEqual`, `greaterThan`, `inclusiveBetween`, `minCount`, `isDefinedEnum`, `isOneOf`, `setValidator`, `satisfies(rule)`. `validate()` throws `TypeError` if `configure` returns a promise.
 
-### Resilience — retry / circuit breaker / timeout / fallback (subpath-only)
+### Resilience (`tsentials-resilience`, subpath-only)
 
-```typescript
+Policies are immutable. Each `with...` returns a new policy and adds the strategy inside the earlier ones (first added is outermost; `withFallback` is always outermost). `execute` only rejects with the caller's abort reason.
+
+```ts ignore
 import { ResiliencePolicy, retryIfFailed } from 'tsentials/resilience';
 
-const policy = ResiliencePolicy.create()
-  .withRetry({ maxAttempts: 3, delay: 200 })   // maxAttempts counts RETRIES (max runs = n + 1)
-  .withCircuitBreaker()
-  .withTimeout(5_000);                         // per attempt → failure 'Resilience.Timeout'
-const user = await policy.execute((signal) => fetchResult.get<User>('/users/42', { signal }), { signal });
-// open circuit → failure 'Resilience.CircuitBroken'
-ResiliencePolicy.create<string>().withFallback(() => 'cached');   // fallback is always outermost
+const policy = ResiliencePolicy.create<User>()
+  .withRetry({ maxAttempts: 3, delay: 200, backoff: 'exponential', useJitter: true, maxDelay: 5_000 })
+  .withCircuitBreaker({ minimumThroughput: 10, samplingDuration: 60_000, breakDuration: 30_000, failureRatio: 0.5 })
+  .withTimeout(5_000);                                   // per attempt → 'Resilience.Timeout'
+await policy.execute((signal) => fetchResult.get<User>('/users/42', { signal }), { signal });
+await policy.executeValue((signal) => loadPlainValue(signal));
 await retryIfFailed((signal) => loadOrder(id, signal), { maxAttempts: 2, delay: 100 });
 ```
 
-Each `with…` returns a new policy (first added = outermost). Not retried: failures whose first error is Validation/NotFound/Unauthorized/Forbidden.
+- `maxAttempts` counts retries (default 3), so the action runs at most `maxAttempts + 1` times. `delay` default 1000 ms. `backoff`: `'constant' | 'linear' | 'exponential'` (default exponential).
+- `useJitter` (default false) multiplies each backoff by a random factor in [0.75, 1.25). `maxDelay` caps the delay after jitter.
+- A failure with `retryAfterMs` metadata waits `max(backoff, min(retryAfterMs, maxRetryAfterMs))`; `maxRetryAfterMs` default 30 000. That wait is not jittered.
+- Retryable: a failure whose first error is not Validation, NotFound, Unauthorized or Forbidden, and any thrown value. An open circuit fails with `Resilience.CircuitBroken`.
 
-### Pagination — offset and keyset (subpath-only)
+### Pagination (`tsentials-pagination`, subpath-only)
 
-```typescript
+```ts ignore
 import { paginate, keysetOrdering, keysetPaginate } from 'tsentials/pagination';
 
-const page = paginate(items, { pageNumber: 2, pageSize: 10 });   // items, totalCount, totalPages, hasNextPage
+paginate(items, { pageNumber: 2, pageSize: 10 })   // pageSize clamped to 100; totalCount -1 with includeTotalCount: false
 const byNewest = keysetOrdering<Order>('Order').descending('createdAt', 'date').ascending('id', 'number');
-const first = keysetPaginate(orders, { limit: 10 }, byNewest);   // Result<KeysetPaginationResponse<Order>>
-if (first.ok) keysetPaginate(orders, { limit: 10, after: first.value.nextCursor }, byNewest);
+keysetPaginate(orders, { limit: 10, after: cursor }, byNewest)   // Result<KeysetPaginationResponse<Order>>
 ```
 
-`pageSize` is clamped (max 100). Last keyset key must be unique. Failures: `KeysetPagination.InvalidCursor`, `KeysetPagination.AfterAndBefore`. For databases use `planKeysetPage` + `createKeysetPageResponse`; `keysetPredicate(ordering, plan.cursor, plan.reverse)` gives the filter as data and `keysetPredicateToSql(predicate, { columns, placeholder? })` a parameterised `WHERE` fragment (`columns` required, values only as parameters).
+The last ordering key must be unique. Cursors are bound to the ordering. Bad cursor: `KeysetPagination.InvalidCursor`; `after` and `before` together: `KeysetPagination.AfterAndBefore`. For databases use `planKeysetPage` + `createKeysetPageResponse`, and `keysetPredicate` / `keysetPredicateToSql` for the `WHERE` fragment. `encodeCursor`, `decodeCursor` and a `CursorProtector` (for example HMAC) handle cursors.
 
-### Enums — wire names and safe parsing (subpath-only)
+### Enums (`tsentials-enums`, subpath-only)
 
-```typescript
+```ts ignore
 import { defineEnum, type EnumMember } from 'tsentials/enums';
 
-const Status = defineEnum('Status', {
-  Pending: {},                      // wire name 'pending', value 0
-  Active: 'on',                     // explicit wire name
-  Disabled: { aliases: ['off'] },
-  Unknown: { fallback: true },
-});
+const Status = defineEnum('Status', { Pending: {}, Active: 'on', Disabled: { aliases: ['off'] }, Unknown: { fallback: true } });
 type Status = EnumMember<typeof Status>;
-Status.parse('on')                      // Result<Status> → success('Active')
-Status.parse('nope')                    // failure 'Enum.InvalidValue'
-Status.parse('nope', { mode: 'data' })  // success('Unknown')
-Status.format('Active')                 // 'on'; format('Active', 'number') → '1'
+Status.parse('on')                      // success('Active'); case-insensitive; also aliases and numbers like '2'
+Status.parse('nope')                    // failure 'Enum.InvalidValue' (Validation)
+Status.parse('nope', { mode: 'data' })  // success('Unknown') via the fallback member
+Status.format('Active'); Status.format('Active', 'number'); Status.parseNumber(1); Status.is(x)
 ```
 
-### Mediator — typed request/response with behaviors (subpath-only)
+Wire names default to snake_case lower; values are 0, 1, 2 in declaration order.
 
-```typescript
+### Mediator (`tsentials-mediator`, subpath-only)
+
+```ts ignore
 import { createMediator, exceptionHandlingBehavior, validationBehavior } from 'tsentials/mediator';
 
 type Requests = { GetUser: { request: { id: number }; response: User } };
 const mediator = createMediator<Requests>({ behaviors: [exceptionHandlingBehavior()] })
-  .register('GetUser',
-    ({ id }) => id > 0 ? Result.success(loadUser(id)) : Result.failure(Err.notFound('User.NotFound', 'No user')),
-    validationBehavior<{ id: number }>([(req) => (req.id > 0 ? Result.ok() : Result.failure(Err.validation('Id.Invalid', 'bad')))]),
-  );
-const result = await mediator.send('GetUser', { id: 1 }, { signal });   // Promise<Result<User>>
+  .register('GetUser', (req, ctx) => loadUser(req.id, ctx.signal), validationBehavior([idIsPositive]));
+await mediator.send('GetUser', { id: 1 }, { signal });   // Promise<Result<User>>
 ```
 
-`send` rejects when no handler is registered; `register` throws on a duplicate name. Other behaviors: `loggingBehavior`, `cachingBehavior`, `lockBehavior`, `transactionBehavior`.
+Behaviors run global first, then per handler. `send` rejects when no handler is registered; `register` throws on a duplicate name. Others: `loggingBehavior`, `cachingBehavior`, `lockBehavior` (`InProcessResourceLock`), `transactionBehavior`.
 
-### Idempotency — run once per key (subpath-only)
+### Idempotency (`tsentials-idempotency`, subpath-only)
 
-```typescript
+Runs an operation once per `(namespace, scope, key)`; later calls get the stored outcome. Full guide: `docs/IDEMPOTENCY.md`.
+
+```ts ignore
 import { createIdempotency, idempotencyKeys, idempotencyScopes, RedisIdempotencyStore } from 'tsentials/idempotency';
 
-const idem = createIdempotency({ store: new RedisIdempotencyStore(redis), mode: () => flags.mode }); // 'off' | 'observe' | 'enforce'
-
-const capture = idem.idempotent(capturePayment, {                 // (...args) => Promise<Result<T>>
+const idem = createIdempotency({ store: new RedisIdempotencyStore(redis), mode: () => flags.mode });   // 'off' | 'observe' | 'enforce'
+const capture = idem.idempotent(capturePayment, {
   namespace: 'capture-payment',
-  key: (cmd: CaptureCommand) => idempotencyKeys.for('capture', cmd.orderId),   // async, deterministic
+  key: (cmd) => idempotencyKeys.for('capture', cmd.orderId),
   scope: (cmd) => idempotencyScopes.tenant(cmd.tenantId),
 });
 export const POST = idem.withIdempotency(createOrder, { scope: (req) => idempotencyScopes.user(userIdOf(req)) });
 // mediator: idem.idempotencyBehavior() reads idempotencyKey / idempotencyScope from the request
 ```
 
-- Same key running → `Idempotency.InFlight` (Conflict; HTTP 409 + `Retry-After`). Same key, other payload → `Idempotency.KeyReused` (Validation; HTTP 422). HTTP 2xx completed but not storable (too large, encoded, SSE) → `Idempotency.ResultUnavailable` (Conflict, 409, no Retry-After, never retried). Completed → stored outcome replayed (HTTP header `Idempotency-Replayed: true`). Lease lost while the handler ran and the handler then threw that abort (`enforce`; see below) → `Idempotency.ReservationLost` (Unexpected; HTTP 503 + `Retry-After`; the key is released).
-- Key without scope → `Idempotency.ScopeRequired` in every wrapper, `withIdempotency` included (or `unscopedKeyBehavior: 'skip' | 'global'`). Set scope and key fields in server code, never from a client payload.
-- `RedisIdempotencyStore` takes a `RedisLike` (`eval` only): adapt ioredis or node-redis. Cloudflare KV is not atomic and is not safe as a store. Custom stores must pass `describeIdempotencyStoreContract`.
-- `leaseMs` must cover the slowest handler run plus the client's whole retry and timeout budget; with a store that has `extend`, the heartbeat covers the run (for at most 15 minutes from the reservation), so `leaseMs` must still cover the client's retry and timeout budget, but not the run. Roll out `observe` before `enforce`.
-- Stores with the optional `extend` (InMemory, Redis) extend the lease every `leaseMs / 3` while the handler runs (a throwing `extend` is retried until the lease deadline; `false` loses the lease at once). A lost lease logs `Idempotency.ReservationLost` and, in `enforce`, aborts the handler's signal (reason name `ReservationLost`); if the handler then throws that abort (its reason, or an abort-like error when the handler received the signal), the key is released and the call answers `Idempotency.ReservationLost` (Unexpected, HTTP 503 + `Retry-After`); other errors are rethrown, and a failure returned after the loss by a handler that received the signal is released, not stored. The signal reaches the handler through mediator `ctx.signal`, `idempotent({ bindSignal })`, `withIdempotency({ bindRequest: (req, signal) => new Request(req, { signal }) })` (opt-in; the original request otherwise).
-- Client side (`tsentials/http`): `RequestBuilder.post(url).idempotencyKey()`, `withIdempotencyKey(init)`, `idempotentRetryClassifier(method, hasKey)` as `withRetry({ shouldRetry })`.
-- Full guide: `docs/IDEMPOTENCY.md`.
+- Codes: `Idempotency.InFlight` (Conflict, 409 + Retry-After), `Idempotency.KeyReused` (Validation, 422), `KeyMissing` / `KeyInvalid` / `ScopeRequired` (Validation, 400), `Idempotency.ResultUnavailable` (Conflict, 409), `Idempotency.ReservationLost` (Unexpected, 503 + Retry-After; the key is released).
+- `RedisLike` needs only `eval`. A custom store must pass `describeIdempotencyStoreContract`.
+- `leaseMs` must cover the client's whole retry and timeout budget. Stores with `extend` (InMemory, Redis) get a heartbeat every `leaseMs / 3` while the handler runs (for at most 15 minutes), so `leaseMs` does not need to cover the run itself. Without `extend`, it must also cover the slowest run.
+- A lost lease in `enforce` aborts the handler's signal with `IdempotencyReservationLostError`. The handler gets the signal through mediator `ctx.signal`, `idempotent({ bindSignal })`, or `withIdempotency({ bindRequest })`.
 
-### Cancellation — AbortSignal convention
+### Smaller modules
 
-Operations accepting `{ signal }` (`Result.tryAsync`, `traverseAsync`, `sequenceAsync`, `Maybe.fromTryAsync`, `RuleEngine.evaluateAsync`, `fetchResult`, `ResiliencePolicy.execute`): the caller's abort rejects with `signal.reason`; any other error becomes a failure. `Validator.validateAsync` differs: a caller abort rejects with `signal.reason`, and an exception thrown by an async rule predicate or by `configure` rejects too (it is never turned into a failure). Use `mustAsync` predicates that return `false` for validation failures. Helpers: `isAbortError`, `isCallerAbort`, `rethrowIfAborted`, `throwIfAborted`, `withAbort` (from `tsentials/result`).
+| Module | Main API | Notes |
+|--------|----------|-------|
+| `entity` | `createEntityBase()`, `createEntityBaseWithId(id)`, `createSoftDeletable()`, `DomainEvent` | Compose as private fields; no base class. `raise`, `clearDomainEvents`, `setCreatedInfo`, `setUpdatedInfo`, `markAsDeleted`, `restore`. |
+| `time` | `DateTimeProvider` (`utcNow`, `utcNowDate`, `utcNowMs`), `SystemDateTimeProvider`, `createFakeDateTimeProvider(date)` (`advance`, `setTime`) | UTC helpers: `nextDayOfWeek(d, DayOfWeek.Monday, includeCurrent?)`, `previousDayOfWeek`, `getAge(birth, dateOrProvider)` (RangeError if birth is later), `toDateOnly`, `toTimeOnly`, `msToDate` (Maybe). |
+| `uuid` | `uuidv7(at?)`, `monotonicUuidv7()`, `await uuidv5(ns, name)`, `createUuidv5(sha1)`, `UuidNamespaces` | `at` is a `Date`, epoch ms, or a `DateTimeProvider`. `uuidv5` is async (Web Crypto SHA-1); `createUuidv5((d) => createHash('sha1').update(d).digest())` gives a sync version. Namespaces: `dns`, `url`, `oid`, `x500`. |
+| `clone` | `deepClone(v)`, `cloneArray(xs)`, `Cloneable<T>` | Own recursive code, never `structuredClone`. Keeps Error subclasses, clones URL/URLSearchParams, handles cycles; Blob/File/Promise/functions by reference; Symbol becomes `undefined`; a `__proto__` own key is dropped. |
+| `union` | `Union<{ tag: Data }>`, `Union.of`, `match`, `is`, `get`, `partition`, `groupBy` | Annotate fresh literals with `as Shape`, not `: Shape`, or narrowing breaks exhaustive `match`. |
+| `json` | `safeJsonParse`, `safeJsonStringify`, `parseAndValidate(raw, guard)`, `isJson`, `isJsonObject`, `isJsonArray`, `isJsonPrimitive` | Codes `Json.SyntaxError`, `Json.ValidationError`, `Json.StringifyFailed`, `Json.TypeValidationError`. `isJsonObject` accepts plain objects only. |
+| `string` | `toPascalCase`, `toCamelCase`, `toKebabCase`, `toSnakeCase`, `toMacroCase`, `toTrainCase`, `toTitleCase`, `toUnderscoreCamelCase` | Unicode-aware word splitting; handles runs like `XMLParser`. |
+| `function` | `pipe(v, ...fns)`, `flow(...fns)`, `identity`, `constant`, `flip` | Up to 15 steps. |
+| `array` | `NonEmptyArray<T>`, `head`, `tail`, `last`, `init`, `isNonEmpty`, `asNonEmptyArray` (Maybe), `prepend`, `append` | `NonEmptyArray.map/sort/reverse` keep the guarantee; `filter` returns a plain array. |
+| `eq` | `Eq.strict/string/number/boolean/date`, `Eq.struct`, `Eq.contramap`, `Eq.getArrayEq` | `Eq.number` treats `NaN` as equal to `NaN`. |
+| `ord` | `Ord.number/string/boolean/date`, `Ord.contramap`, `Ord.struct`, `sortBy`, `min`, `max`, `clamp`, `between`, `betweenExclusive`, `reverse` | `compare` returns -1, 0 or 1. `clamp` throws if lower > upper. |
+| `predicate` | `Predicate.from`, `and`, `or`, `not`, `all`, `any`, `refinement`, `andRefinement`, `toRule(p, err)` | `Predicate<A> = { test(a): boolean }`. |
+| `these` | `These.left/right/both`, `map`, `mapLeft`, `flatMap`, `match`, `toResult` (Both fails), `toResultLenient` (Both succeeds), `fromResult`, `partition` | Use `These<AppError[], A>` for the Result bridge. |
+| `tree` | `Tree.of`, `leaf`, `map`, `filter`, `find`, `findAll`, `fold`, `toArray`, `toArrayWithDepth`, `size`, `drawTree` | `Tree<T> = { value; forest }`. Pre-order traversal; safe on deep trees. |
+| `record` | `Record.keys/values/entries`, `map`, `mapWithKey`, `filter`, `filterMap`, `upsert`, `remove`, `pick`, `omit`, `reduce`, `partition` | Immutable. `upsert`'s key must be in the record's key union. |
 
----
+## TypeScript configuration
 
-## Important: Naming Pitfalls
+- `strict`, `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess` are on. With `exactOptionalPropertyTypes`, optional properties are typed `?: T | undefined` when `undefined` may be passed.
+- ESM only (`"type": "module"`), `moduleResolution: "bundler"`, `.js` suffixes in relative imports.
+- `"sideEffects": false`: modules must not run code at import time.
 
-| Wrong | Correct | Why |
-|-------|---------|-----|
-| `resultAsync.then(fn)` | `resultAsync.andThen(fn)` | `.then()` is reserved for PromiseLike |
-| `chain.then(fn)` | `chain.bind(fn)` | Same reason — breaks await |
-| `new AppError(...)` | `Err.validation(code, msg)` | Use factory methods |
-| `throw error` | `Result.failure(Err.unexpected(...))` | Errors are values |
-| `error.message` | `error.description` | AppError property is `.description` |
-| `JSON.parse(raw)` | `safeJsonParse(raw)` | Never throws |
-| `import { Err } from 'tsentials/result'` | `import { Err } from 'tsentials/errors'` | Wrong module |
-| `const u: Shape = { tag, value }` then `Union.match(u, ...)` | `const u = { tag, value } as Shape` | Assignment narrowing breaks exhaustive match |
-| `These<AppError, T>` with `These.toResult` | `These<AppError[], T>` | `toResult` expects an error array |
-| `fromAsync(promiseOfT)` | `fromAsync(promiseOfResultT)` | Takes `Promise<Result<T>>`, not `Promise<T>` |
-| `import { Validator } from 'tsentials'` | `import { Validator } from 'tsentials/validation'` | `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency` are subpath-only |
+## Testing
 
----
+Vitest. `npm test` runs 3736 tests in 98 files: 3729 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). Test files mirror `src/` under `tests/`. `examples/idempotency-*` are excluded from vitest; they run against real servers.
 
-## Build & Test
+## Publishing
 
-```bash
-npm run build      # tsc compile
-npm test           # vitest run (2957 tests)
-npm run check      # biome lint + format check
-npm run lint:fix   # auto-fix lint
-npm run check:package  # after build: publint, attw and an import smoke test on the packed tarball
-npm run size       # build, then fail if an entry point's min+gzip size is over scripts/size-budgets.json
-```
+release-please automates releases. `feat`, `fix`, `perf` and `revert` commits on `main` update a release PR. Merging it bumps `package.json`, writes CHANGELOG.md, tags `vX.Y.Z`, creates the GitHub Release and starts `publish.yml`, which publishes to npm with trusted publishing (no token) and mirrors the package to GitHub Packages as `@senrecep/tsentials`. To republish a tag, run `publish.yml` manually with the `tag` input. Use Conventional Commits.

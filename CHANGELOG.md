@@ -47,7 +47,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 * harden isJson, Predicate.toRule, Eq.number and record against edge cases ([#37](https://github.com/senrecep/tsentials/issues/37)) ([664a264](https://github.com/senrecep/tsentials/commit/664a26479147a6bde5b9b0c3af36b4552c4c3073))
-* **http:** align idempotentRetryClassifier with the CSharpEssentials retry table ([#43](https://github.com/senrecep/tsentials/issues/43)) ([43777c8](https://github.com/senrecep/tsentials/commit/43777c82c97dafe314fcd9513e60301664b8629e))
+* **http:** classify methods in idempotentRetryClassifier with a fixed safe/unsafe table ([#43](https://github.com/senrecep/tsentials/issues/43)) ([43777c8](https://github.com/senrecep/tsentials/commit/43777c82c97dafe314fcd9513e60301664b8629e))
 * **http:** classify malformed 2xx JSON and request serialization failures as Validation ([#41](https://github.com/senrecep/tsentials/issues/41)) ([247feac](https://github.com/senrecep/tsentials/commit/247feac36ef4836dd2aefa3cf5959cc600791e9f))
 * **http:** read the errorCodes extension in problemDetailsToErrors ([#46](https://github.com/senrecep/tsentials/issues/46)) ([1b1f1d6](https://github.com/senrecep/tsentials/commit/1b1f1d6db16b6829a0ee36e631022958026997be))
 * **mediator:** run the handler when cachingBehavior cannot read a cached entry ([#36](https://github.com/senrecep/tsentials/issues/36)) ([e03022b](https://github.com/senrecep/tsentials/commit/e03022bdbe7d2e3684ab692f31e6bfc0ef5c66ce))

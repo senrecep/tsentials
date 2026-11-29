@@ -2,97 +2,138 @@
 title: "tsentials/resilience"
 ---
 
-Composable, immutable resilience pipeline for operations that return `Result<T>`. **Subpath-only:** not exported from the root `tsentials` entry.
+Retry, circuit breaker, timeout and fallback for operations that return `Result<T>`. Import from `tsentials/resilience`; the root `tsentials` entry does not export it.
 
-## Installation
+## When to use
 
-```bash
-npm install tsentials
-```
+- A call to a network service or database can fail for a short time and should be retried.
+- A failing dependency should be cut off for a while (circuit breaker).
+- An attempt must not run longer than a limit, or a failure should fall back to a default value.
 
 ## Import
 
-```typescript
+```ts no-run
 import { ResiliencePolicy, retryIfFailed, isRetryable, ResilienceErrorCode } from 'tsentials/resilience';
 import type { RetryOptions, CircuitBreakerOptions, RetryIfFailedOptions } from 'tsentials/resilience';
 ```
 
----
-
 ## ResiliencePolicy
 
-```typescript
-import { fetchResult } from 'tsentials/http';
+```ts
+import { Err } from 'tsentials/errors';
+import { ResiliencePolicy } from 'tsentials/resilience';
+import { Result } from 'tsentials/result';
+
+let calls = 0;
+const flaky = async (_signal: AbortSignal) =>
+  ++calls < 3 ? Result.failure<string>(Err.unexpected('Net.Down', 'Try again')) : Result.success('data');
 
 const policy = ResiliencePolicy.create()
-  .withRetry({ maxAttempts: 3, delay: 200 })   // defaults: 3 retries, 1000 ms, exponential backoff
-  .withCircuitBreaker()                        // defaults: minimumThroughput 10, 60 s window, 30 s break, ratio 0.5
-  .withTimeout(5_000);                         // per attempt
+  .withRetry({ maxAttempts: 3, delay: 10 })
+  .withTimeout(1_000);
 
-const user = await policy.execute(
-  (signal) => fetchResult.get<User>('/users/42', { signal }),
-  { signal },
-);
-// user: Result<User>
+const result = await policy.execute(flaky);
+console.log(result.ok && result.value, calls); // data 3
 ```
 
-- Each `with…` call returns a **new** policy; the strategy is appended **inside** the previous ones (first added = outermost). `withFallback` is always outermost.
-- `execute(action, { signal })` — the action receives an `AbortSignal` (aborted by the caller and by the timeout); pass it to the underlying I/O. `executeValue(fn)` wraps a plain value as success.
-- Result is awaitable directly (`ResultAsync`) and never rejects except with the caller's abort reason.
+- Each `with…` call returns a new policy. The new strategy goes inside the earlier ones: the first one added is the outermost. `withFallback` is always outermost.
+- `execute(action, { signal })` passes an `AbortSignal` to the action. The caller's signal and the timeout both abort it, so pass it on to the I/O.
+- `execute` returns a `ResultAsync`; `await` gives a `Result`. It never rejects except with the caller's abort reason. A thrown action becomes an `Unexpected` failure.
+- `executeValue(fn)` runs a function that returns a plain value and wraps it as a success.
 
-### Options
+### Options and defaults
 
 | Method | Options |
 |--------|---------|
-| `withRetry({ maxAttempts, delay, exponentialBackoff, backoff, shouldRetry, maxRetryAfterMs, useJitter, maxDelay })` | `backoff`: `'constant' \| 'linear' \| 'exponential'`; `useJitter` multiplies each backoff by `0.75 + 0.5 * Math.random()` (default off); `maxDelay` (0 … 1 day) caps the backoff after jitter, not the `retryAfterMs` wait; `shouldRetry(error)` replaces the retryable check (a throw stops retrying); a failure with `retryAfterMs` metadata waits at least that long, capped at `maxRetryAfterMs` (default 30 s) |
-| `withTimeout(ms \| { timeout })` | default 30 000 ms, min 10 ms |
-| `withCircuitBreaker({ minimumThroughput, samplingDuration, breakDuration, failureRatio })` | durations >= 500 ms |
-| `withFallback(signal => value)` / `withFallbackResult(action)` | value or Result used when everything else failed |
+| `withRetry(options?)` | `maxAttempts` (retries, default 3), `delay` (default 1000 ms), `backoff`: `'constant' \| 'linear' \| 'exponential'` (default exponential: 1 s, 2 s, 4 s), `exponentialBackoff` (legacy boolean; `backoff` wins), `useJitter` (×0.75 to ×1.25, default off), `maxDelay` (caps the backoff after jitter, not the `retryAfterMs` wait), `shouldRetry(error)` (replaces the retryable check; a throw stops retrying), `maxRetryAfterMs` (default 30 s) |
+| `withTimeout(ms \| { timeout })` | per attempt when added after `withRetry`; 10 ms to 1 day; `{}` means 30 000 ms |
+| `withCircuitBreaker(options?)` | `minimumThroughput` (≥ 2, default 10), `samplingDuration` (default 60 s), `breakDuration` (default 30 s), `failureRatio` (default 0.5); durations 500 ms to 1 day |
+| `withFallback(signal => value)` / `withFallbackResult(action)` | value or `Result` used when the call fails or throws |
 
-Invalid option values throw `RangeError`.
+Invalid option values make the `with…` call throw `RangeError`. A failure whose first error has `retryAfterMs` metadata (set by `fetchResult` from `Retry-After`) waits at least that long, capped at `maxRetryAfterMs`.
+
+### Timeout and circuit breaker
+
+```ts
+import { ResilienceErrorCode, ResiliencePolicy } from 'tsentials/resilience';
+import { Result } from 'tsentials/result';
+
+const slow = (signal: AbortSignal) =>
+  new Promise<Result<string>>((resolve, reject) => {
+    const timer = setTimeout(() => resolve(Result.success('late')), 1_000);
+    signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    });
+  });
+
+const timedOut = await ResiliencePolicy.create().withTimeout(20).execute(slow);
+console.log(!timedOut.ok && timedOut.errors[0]?.code === ResilienceErrorCode.Timeout); // true
+
+const breaker = ResiliencePolicy.create().withCircuitBreaker({ minimumThroughput: 2 });
+const boom = () => {
+  throw new Error('down');
+};
+await breaker.execute(boom);
+await breaker.execute(boom); // 2 calls, 100% failed: the circuit opens
+const rejected = await breaker.execute(() => Result.success('ok'));
+console.log(!rejected.ok && rejected.errors[0]?.code); // Resilience.CircuitBroken
+```
+
+| Code | When | Type |
+|------|------|------|
+| `Resilience.Timeout` | the timeout aborted an attempt | `Failure` |
+| `Resilience.CircuitBroken` | the open circuit rejected the call | `Failure` |
+
+Compare with `ResilienceErrorCode.Timeout` and `ResilienceErrorCode.CircuitBroken`. The timeout is cooperative: an action that ignores its signal keeps running.
 
 ### Fallback
 
-```typescript
-import { Result } from 'tsentials/result';
+```ts
 import { Err } from 'tsentials/errors';
+import { ResiliencePolicy } from 'tsentials/resilience';
+import { Result } from 'tsentials/result';
 
 const cached = await ResiliencePolicy.create<string>()
   .withTimeout(10_000)
   .withFallback(() => 'cached')
   .execute(async () => Result.failure<string>(Err.failure('X', 'down')));
-// Result.success('cached')
+console.log(cached.ok && cached.value); // cached
 ```
 
-If the fallback itself throws (not the caller's abort), the result is an `Unexpected` failure coded with the thrown value's name, the same conversion `execute` applies to a thrown action.
-
-## Error codes
-
-| Code | When |
-|------|------|
-| `Resilience.Timeout` | the timeout strategy cancelled an attempt (type `Failure`) |
-| `Resilience.CircuitBroken` | the circuit is open and rejected the call (type `Failure`) |
-
-Compare against `ResilienceErrorCode.Timeout` / `.CircuitBroken`.
+The fallback replaces any failure, Validation included, and any thrown value except the caller's abort. If the fallback throws, the result is an `Unexpected` failure.
 
 ## retryIfFailed
 
-```typescript
-const order = await retryIfFailed((signal) => loadOrder(id, signal), { maxAttempts: 2, delay: 100 });
+One-off retry without building a policy. It takes the `withRetry` options plus `signal`. Invalid options reject the returned promise.
 
-await retryIfFailed(op, { shouldRetry: (e) => e.type === 'Conflict', signal });
+```ts
+import { Err } from 'tsentials/errors';
+import { retryIfFailed } from 'tsentials/resilience';
+import { Result } from 'tsentials/result';
+
+let attempts = 0;
+const result = await retryIfFailed(
+  async () => (++attempts < 2 ? Result.failure<number>(Err.conflict('Row.Locked', 'Busy')) : Result.success(42)),
+  { maxAttempts: 2, delay: 10 },
+);
+console.log(result.ok && result.value, attempts); // 42 2
 ```
 
 ## What is retryable
 
-A failure is retryable unless its **first** error is `Validation`, `NotFound`, `Unauthorized` or `Forbidden`. Thrown values are retryable too (except the caller's abort). `isRetryable(result)` exposes this rule.
+A failure is retryable unless its first error is `Validation`, `NotFound`, `Unauthorized` or `Forbidden`. Thrown values are retryable, except the caller's abort. `isRetryable(result)` applies this rule. The circuit breaker counts the same failures; the four non-retryable types count as successes.
 
----
+## Gotchas
 
-## Patterns and pitfalls
+- `maxAttempts` counts retries: the action runs at most `maxAttempts + 1` times.
+- The caller's abort rejects with `signal.reason` and is never retried. Any other error, a timeout included, becomes a failure.
+- Order matters. `.withRetry().withTimeout()` limits each attempt; `.withTimeout().withRetry()` limits the whole retry sequence.
+- Build a circuit-breaker policy once and reuse it. Its state is created by `withCircuitBreaker` and shared by policies derived from it; a new policy per call never opens.
+- There is no public constructor. Use `ResiliencePolicy.create(options?)`. `create({ retry, circuitBreaker, timeout })` adds them in that order.
 
-- Import from `tsentials/resilience` — never from the root `tsentials` entry.
-- `maxAttempts` counts **retries**: the action runs at most `maxAttempts + 1` times.
-- **AbortSignal convention:** the caller's abort rejects with `signal.reason` and is never retried; any other error (including a timeout) becomes a failure.
-- Order matters: `.withRetry().withTimeout()` times out each attempt; `.withTimeout().withRetry()` times out the whole retry sequence.
-- Do not call `new ResiliencePolicy()`; use `ResiliencePolicy.create(options?)`.
+## Related skills
+
+- `tsentials-result`: the `Result` and `ResultAsync` types.
+- `tsentials-http`: `fetchResult` sets `retryAfterMs`; `idempotentRetryClassifier` for `shouldRetry`.
+- `tsentials-idempotency`: make retried writes safe.

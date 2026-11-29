@@ -1,32 +1,65 @@
-# tsentials/function — Skill
+---
+name: tsentials-function
+description: Use when building pipelines or composing functions. pipe threads a value through functions, flow builds a reusable composed function, plus identity, constant and flip.
+---
 
-Use when building pipelines or composing functions left-to-right.
+# tsentials/function
 
-## API
+Use `pipe` to push one value through a series of steps, and `flow` to save those steps as a function.
 
-```typescript
-import { pipe, flow, identity, constant, flip } from 'tsentials/function';
-
-// pipe — start with a value, thread through functions
-pipe(5, n => n * 2, n => n + 1, String); // "11"
-
-// flow — compose functions into a reusable pipeline
-const fn = flow((n: number) => n * 2, String);
-fn(5); // "10"
-
-// identity — returns argument unchanged
-identity(42); // 42
-
-// constant — create a function that always returns the same value
-const alwaysTrue = constant(true);
-
-// flip — reverse argument order
-const subtract = (a: number, b: number) => a - b;
-flip(subtract)(3, 10); // 7
+```ts
+import { constant, flip, flow, identity, pipe } from 'tsentials/function';
 ```
 
-## Patterns
+## pipe and flow
 
-- Use `pipe` for ad-hoc data transformation pipelines.
-- Use `flow` when you need a reusable composed function.
-- Combine with `Result.map`, `Maybe.map`, etc. for railway-oriented pipelines.
+```ts
+import { flow, pipe } from 'tsentials/function';
+
+console.log(pipe(5, (n) => n * 2, (n) => n + 1, String)); // 11
+
+const area = flow((w: number, h: number) => w * h, (n) => `${n} m2`);
+console.log(area(3, 4)); // 12 m2
+```
+
+## identity, constant and flip
+
+```ts
+import { constant, flip, identity } from 'tsentials/function';
+
+console.log(identity(42)); // 42
+
+const alwaysTrue = constant(true);
+console.log(alwaysTrue()); // true
+
+const subtract = (a: number, b: number) => a - b;
+console.log(flip(subtract)(3, 10)); // 7
+```
+
+## Railway pipelines
+
+Steps can return `Result`s. Pass the static `Result` helpers through `pipe`:
+
+```ts
+import { Err } from 'tsentials/errors';
+import { pipe } from 'tsentials/function';
+import { Result } from 'tsentials/result';
+
+const parsed = pipe(
+  '42',
+  (s) => Result.try(() => Number.parseInt(s, 10)),
+  (r) => Result.ensure(r, (n) => n > 0, Err.validation('Number.NotPositive', 'Must be positive')),
+  (r) => Result.map(r, (n) => n * 2),
+);
+console.log(parsed); // { ok: true, value: 84 }
+```
+
+## Gotchas
+
+- `pipe` is typed for up to 15 functions. `flow` is typed for up to 9.
+- The first function given to `flow` may take several arguments. Every later one takes one.
+- `pipe(value)` with no functions returns `value`.
+
+## Related
+
+- `tsentials-result`: `chain(...)` and `fromAsync(...)` are fluent alternatives for `Result` pipelines.

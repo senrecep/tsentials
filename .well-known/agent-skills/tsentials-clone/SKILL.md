@@ -1,199 +1,100 @@
 ---
 name: tsentials-clone
-description: Use when objects need deep-copy semantics — implement Cloneable<T> on domain objects with custom clone logic, use deepClone() for any value (plain objects, Date, Map, Set, TypedArrays, Error subclasses, URL, circular and shared refs — identical on every runtime, React Native / Hermes compatible), and cloneArray() to call .clone() on every element in a Cloneable collection.
+description: Use when you need a deep copy. deepClone() copies any value (plain objects, arrays, Date, Map, Set, typed arrays, Error subclasses, URL, circular and shared references) with its own recursive code, so the result is the same on every runtime including React Native / Hermes. Cloneable<T> and cloneArray() cover class instances with custom clone logic.
 ---
 
 # tsentials/clone
 
-Typed deep-copy utilities. Two strategies: `Cloneable<T>` for custom clone logic on class-based models, and `deepClone()` for any value — a self-contained recursive implementation (never calls native `structuredClone`), identical on every runtime including React Native.
+Typed deep copy. `deepClone()` handles data. `Cloneable<T>` handles class instances that must keep their prototype and methods.
+
+## When to use
+
+- Take a snapshot of data before changing it, so the original stays intact.
+- Copy class-based domain objects with your own rules (`Cloneable<T>` plus `cloneArray`).
 
 ## Import
 
-```typescript
-import { deepClone, cloneArray } from 'tsentials/clone';
+```ts
+import { cloneArray, deepClone } from 'tsentials/clone';
 import type { Cloneable } from 'tsentials/clone';
 ```
 
----
+## deepClone(value)
 
-## Implement Cloneable\<T\>
-
-For class-based domain objects that need custom clone logic (e.g., resetting mutable state, excluding fields):
-
-```typescript
-import type { Cloneable } from 'tsentials/clone';
-
-class Product implements Cloneable<Product> {
-  constructor(
-    public readonly id: string,
-    public readonly name: string,
-    public readonly tags: Tag[],
-  ) {}
-
-  clone(): Product {
-    return new Product(
-      this.id,
-      this.name,
-      this.tags.map(t => t.clone()), // deep-copy child collections too
-    );
-  }
-}
-
-class Tag implements Cloneable<Tag> {
-  constructor(public readonly value: string) {}
-
-  clone(): Tag {
-    return new Tag(this.value);
-  }
-}
-```
-
----
-
-## deepClone — any value
-
-Self-contained recursive implementation. It never delegates to the native `structuredClone`, so the result is identical on Node, browsers and React Native / Hermes. It does not throw on functions or symbols; it throws `RangeError` only on extremely deep nesting (recursive traversal).
-
-### Supported types
-
-| Type | Behavior |
-|------|---------|
-| Primitives (string, number, boolean, null, undefined, bigint) | Returned as-is (immutable) |
-| Plain object | Deep copy of own enumerable keys — result is always a plain `Object.prototype` object; class instances lose their custom prototype/methods (see note below) |
-| Array (including sparse) | Deep copy — holes preserved |
-| Date | `new Date(timestamp)` |
-| RegExp | `new RegExp(source, flags)` |
-| Map | Contents cloned recursively |
-| Set | Contents cloned recursively |
-| ArrayBuffer | `buffer.slice(0)` |
-| DataView | Buffer + byteOffset + byteLength |
-| TypedArray (Uint8Array, Float64Array, BigInt64Array, …) | Buffer cloned separately |
-| Error and subclasses (incl. `AggregateError`) | Prototype, `name`, `stack`, `cause` and custom own properties (`code`, `statusCode`, ...) preserved; constructor is not called |
-| Boolean / Number / String / BigInt wrapper objects | `Object(valueOf())` |
-| URL, URLSearchParams | Cloned |
-| Circular and shared references | Tracked via WeakMap — preserved correctly |
-| ArrayBuffer views over one buffer | Keep sharing one cloned buffer |
-| Array extra properties | Non-index own enumerable properties (e.g. regex match `index`) copied |
-| SharedArrayBuffer, Blob, File, Promise | Same reference returned |
-
-Dispatch uses brand checks (`Array.isArray`, `ArrayBuffer.isView`, internal-slot getters), so an object spoofing `Symbol.toStringTag` (e.g. `'Map'`) or built from `Object.create(Map.prototype)` is cloned as a plain object, and built-ins from another realm are still recognised. A `__proto__` own key (e.g. from `JSON.parse`) is dropped.
-
-> **Custom prototypes:** cloning a class instance (not a plain object literal) with `deepClone` produces a plain object — it does **not** remain `instanceof YourClass` and loses its methods. Use `Cloneable<T>` (see below) for class instances that must retain their type/methods. Error subclasses are the exception: they keep their prototype.
-
-### Graceful degradation
-
-| Type | Behavior | Why |
-|------|---------|-----|
-| Function | Same reference returned | Closures cannot be copied; reference sharing is safe |
-| Symbol (value) | `undefined` | Every `Symbol()` has unique identity — a copy would fail `===` anyway |
-| Symbol (key) | Skipped | Not enumerable via Object.keys; copying would break semantics |
-| WeakMap | Empty WeakMap instance | Non-iterable — contents cannot be read (JS spec) |
-| WeakSet | Empty WeakSet instance | Same reason |
-
-### Examples
-
-```typescript
+```ts
 import { deepClone } from 'tsentials/clone';
 
-// Plain objects and mutations
-const original = { user: { id: 1, name: 'Alice' }, tags: ['admin'] };
+const original = { user: { id: 1 }, tags: ['admin'], at: new Date(0), seen: new Set([1]) };
 const copy = deepClone(original);
 copy.tags.push('editor');
-console.log(original.tags); // ['admin']
+console.log(original.tags); // [ 'admin' ]
+console.log(copy.at instanceof Date, copy.at !== original.at); // true true
 
-// Circular references
-const obj: { a: number; self?: unknown } = { a: 1 };
-obj.self = obj;
-const cloned = deepClone(obj);
-cloned.self === cloned; // true — circular ref preserved
+// Circular references are kept.
+const node: { name: string; self?: unknown } = { name: 'a' };
+node.self = node;
+const loop = deepClone(node);
+console.log(loop.self === loop); // true
 
-// Date, Map, Set
-deepClone({ createdAt: new Date(), tags: new Set(['a', 'b']) });
+// Errors keep their prototype, message and custom properties.
+const err = Object.assign(new TypeError('fail'), { code: 'ERR_X' });
+const errCopy = deepClone(err);
+console.log(errCopy instanceof TypeError, errCopy.message, errCopy.code); // true fail ERR_X
 
-// TypedArrays — buffer is cloned separately
-const buf = new Uint8Array([1, 2, 3]);
-const bufClone = deepClone(buf);
-
-// Error — subclass, name, custom properties and cause are preserved
-const err = Object.assign(new Error('fail'), { code: 'ERR_X', statusCode: 500 });
-const errClone = deepClone(err);
-errClone.message;        // 'fail'
-errClone instanceof Error; // true
-errClone.code;            // 'ERR_X'
-
-// Graceful degradation — no throw on unsupported values
-deepClone({ fn: () => 42 });      // { fn: () => 42 } — same reference
-deepClone({ sym: Symbol('x') });  // { sym: undefined }
-deepClone(new WeakMap());          // WeakMap {} (empty)
+// Values that cannot be copied degrade instead of throwing.
+const fn = () => 42;
+const odd = deepClone({ fn, sym: Symbol('x') });
+console.log(odd.fn === fn, odd.sym); // true undefined
 ```
 
----
+What `deepClone` does per type:
 
-## cloneArray — collection of Cloneable items
+| Input | Result |
+|-------|--------|
+| Primitives | Returned as is |
+| Plain object, class instance | New plain object with the own enumerable string keys copied |
+| Array | Deep copy. Holes and non-index own properties (such as a regex match's `index`) are kept |
+| `Date`, `RegExp`, `Map`, `Set`, `URL`, `URLSearchParams` | New instance with copied contents |
+| `ArrayBuffer`, `DataView`, typed arrays | Buffer copied. Views over one buffer still share one copied buffer |
+| `Error` and subclasses | Same prototype; `message`, `name`, `stack`, `cause` and custom own properties copied; constructor not called |
+| `Boolean`/`Number`/`String`/`BigInt` wrapper objects | New wrapper with the same value |
+| `WeakMap`, `WeakSet` | New empty instance (their contents cannot be read) |
+| Functions, `Promise`, `Blob`, `File`, `SharedArrayBuffer` | Same reference |
+| Symbol values | `undefined` |
+| Symbol keys, an own `__proto__` key | Dropped |
 
-Calls `.clone()` on each element in the array. Items must implement `Cloneable<T>`.
+## Cloneable&lt;T&gt; and cloneArray(items)
 
-```typescript
-import { cloneArray } from 'tsentials/clone';
+`cloneArray` calls `.clone()` on every element.
 
-const products: Product[] = await repo.findAll();
-const working = cloneArray(products); // calls .clone() on every element
+```ts
+import { cloneArray, type Cloneable } from 'tsentials/clone';
 
-applyDiscounts(working);             // mutations don't affect originals
-await repo.updateAll(working);
+class Product implements Cloneable<Product> {
+  constructor(public name: string, public tags: string[]) {}
+
+  clone(): Product {
+    return new Product(this.name, [...this.tags]); // copy nested collections too
+  }
+}
+
+const products = [new Product('pen', ['office'])];
+const working = cloneArray(products);
+working[0]?.tags.push('sale');
+
+console.log(products[0]?.tags, working[0]?.tags); // [ 'office' ] [ 'office', 'sale' ]
+console.log(working[0] instanceof Product); // true
 ```
 
----
+## Gotchas
 
-## When to Use Which
+- A class instance passed to `deepClone` comes back as a plain object: it is no longer `instanceof` the class and loses its methods. Errors are the only exception. Implement `Cloneable<T>` for classes.
+- `deepClone` never calls the native `structuredClone`, so the output is the same on Node, browsers and Hermes.
+- It throws only on extremely deep nesting (`RangeError` from recursion).
+- Types are detected by brand checks, not `Symbol.toStringTag`. An object that fakes `toStringTag` as `'Map'`, or is built with `Object.create(Map.prototype)`, is copied as a plain object. Map, Set, Date, RegExp, buffers, URL and URLSearchParams from another realm (an iframe or a `vm` context) are recognised too. Error, Blob, File and Promise are detected with `instanceof`, so a cross-realm Error comes back as a plain object without its prototype or `message`.
+- Inside your own `clone()`, copy nested arrays and objects. A shallow copy shares them with the original.
 
-| Function | Mechanism | Use Case |
-|----------|-----------|----------|
-| `deepClone(value)` | own recursive implementation | Any value; all environments including React Native |
-| `cloneArray(items)` | `item.clone()` on each | Arrays of class instances implementing `Cloneable<T>` |
-| `obj.clone()` | Custom logic | Single class instance with custom clone behavior |
+## Related skills
 
----
-
-## Typical Use Case
-
-Snapshot objects before in-memory transformations, without mutating the originals:
-
-```typescript
-// Plain data — use deepClone
-const snapshot = deepClone(await fetchPriceList());
-applySeasonalDiscounts(snapshot);
-
-// Domain objects — use cloneArray
-const entities = await repo.findAll();
-const working = cloneArray(entities);
-applyBusinessRules(working);
-
-// Compare
-const changed = working.filter((p, i) => p.price !== entities[i]?.price);
-```
-
----
-
-## Complete API Reference
-
-| Export | Type | Description |
-|--------|------|-------------|
-| `Cloneable<T>` | Interface | Contract: `clone(): T` — custom clone logic |
-| `deepClone<T>(value)` | Function | Deep-clone with the built-in recursive implementation (never uses native `structuredClone`) |
-| `cloneArray<T extends Cloneable<T>>(items)` | Function | Calls `.clone()` on each element |
-
----
-
-## Best Practices
-
-- `deepClone()` does not throw on unsupported types — they degrade gracefully (functions by reference, symbols to `undefined`); only extremely deep nesting throws `RangeError`
-- Behaviour is identical on every runtime, including React Native / Hermes
-- Circular and shared reference support is always active
-- `Function` values are returned by reference (closures cannot be copied)
-- `WeakMap` / `WeakSet` cannot be cloned — use `Map` / `Set` if you need copyable contents
-- Error custom properties and subclasses are preserved
-- Class instances lose their custom prototype/methods through `deepClone()` — they come back as plain objects; use `Cloneable<T>` instead if type/methods must be retained
-- `cloneArray()` calls `.clone()` on each item — items must implement `Cloneable<T>`
-- Always deep-copy nested collections inside `clone()` — a shallow copy defeats the purpose
-- For simple value objects or DTOs, prefer `deepClone()` over implementing `Cloneable<T>`
+- `tsentials-entity`: aggregate roots that may implement `Cloneable<T>`.
+- `tsentials-json`: `safeJsonStringify` when you need a serialised copy instead.
