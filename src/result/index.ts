@@ -14,3 +14,13 @@ export { fromAsync, ResultAsync } from './result-async.js';
 export { chain, ResultChain } from './result-chain.js';
 export type { ResultSerializer } from './serializer.js';
 export { jsonResultSerializer } from './serializer.js';
+export type {
+  ErrorOfType,
+  RecoveredError,
+  TypedError,
+  TypedResultEqualsOptions,
+  TypedResultHandlers,
+  TypedResultJson,
+  TypedResultJsonCases,
+} from './typed-result.js';
+export { TypedResult, TypedResultUnwrapError } from './typed-result.js';

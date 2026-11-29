@@ -2,6 +2,7 @@ export type { ErrorMatch, ExpectProblemOptions } from './assertions.js';
 export {
   expectError,
   expectFailure,
+  expectFailureOf,
   expectNone,
   expectProblem,
   expectSome,

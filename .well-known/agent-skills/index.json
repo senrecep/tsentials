@@ -7,7 +7,7 @@
     },
     {
       "name": "tsentials-result",
-      "description": "Use when an operation can fail and the failure should be a value, not an exception. Covers Result<T> (success or AppError[]), the Result static pipeline (then/map/ensure/match), recovery and extraction, combining results (and/combine/traverse), try/tryAsync with AbortSignal, the fluent ResultChain (bind) and ResultAsync (andThen, one await), and the Maybe bridge.",
+      "description": "Use when an operation can fail and the failure should be a value, not an exception. Covers Result<T> (success or AppError[]), the Result static pipeline (then/map/ensure/match), recovery and extraction, combining results (and/combine/traverse), try/tryAsync with AbortSignal, the fluent ResultChain (bind) and ResultAsync (andThen, one await), the Maybe bridge, and TypedResult<T, E> (one error discriminated by its type string: exhaustive match, recover, first-error combine, JSON envelope).",
       "files": ["SKILL.md"]
     },
     {
@@ -122,7 +122,7 @@
     },
     {
       "name": "tsentials-testing",
-      "description": "Use when writing tests for code that returns Result<T>, Maybe<T> or problem+json responses with tsentials/testing. expectSuccess/expectFailure/expectError/expectSome/expectNone unwrap a value or throw ResultAssertionError with every error listed; expectProblem/expectValidationProblem check a Fetch API Response. Works with any test runner; it imports none.",
+      "description": "Use when writing tests for code that returns Result<T>, Maybe<T> or problem+json responses with tsentials/testing. expectSuccess/expectFailure/expectError/expectSome/expectNone unwrap a value or throw ResultAssertionError with every error listed; expectFailureOf returns the narrowed error of a TypedResult; expectProblem/expectValidationProblem check a Fetch API Response. Works with any test runner; it imports none.",
       "files": ["SKILL.md"]
     },
     {

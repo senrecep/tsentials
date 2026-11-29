@@ -158,3 +158,11 @@ describe('index runtime integration', () => {
     expect(record).toEqual({ key: 'value' });
   });
 });
+
+describe('index subpath-only exports', () => {
+  it('does not export TypedResult from the root', async () => {
+    const root = await import('~/index');
+    expect(root).not.toHaveProperty('TypedResult');
+    expect(root).not.toHaveProperty('TypedResultUnwrapError');
+  });
+});

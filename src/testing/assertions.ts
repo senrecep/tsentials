@@ -4,6 +4,7 @@ import { problemDetailsToErrors } from '../http/status-mapper.js';
 import type { JsonObject } from '../json/json-types.js';
 import type { Maybe } from '../maybe/maybe.js';
 import type { Result } from '../result/result.js';
+import type { ErrorOfType, TypedError, TypedResult } from '../result/typed-result.js';
 
 /** Thrown by the `expect…` helpers when an assertion fails. Any test runner reports it as a failure. */
 export class ResultAssertionError extends Error {
@@ -41,11 +42,34 @@ const fail = (message: string): never => {
   throw new ResultAssertionError(message);
 };
 
-/** Returns the value of a success; throws {@link ResultAssertionError} listing the errors of a failure. */
-export function expectSuccess<T>(result: Result<T>): T {
-  return result.ok
-    ? result.value
-    : fail(`Expected a success, got a failure:\n${formatErrors(result.errors)}`);
+/**
+ * Returns the value of a success; throws {@link ResultAssertionError} listing the errors of a
+ * failure. Accepts a `Result` or a `TypedResult`.
+ */
+export function expectSuccess<T>(result: Result<T>): T;
+export function expectSuccess<T, E extends TypedError>(result: TypedResult<T, E>): T;
+export function expectSuccess<T>(result: Result<T> | TypedResult<T, TypedError>): T {
+  if (result.ok) return result.value;
+  return fail(
+    'errors' in result
+      ? `Expected a success, got a failure:\n${formatErrors(result.errors)}`
+      : `Expected a success, got a failure: ${show(result.error)}`,
+  );
+}
+
+/**
+ * Returns the error of a `TypedResult` failure when its `type` is `type`, narrowed to that member
+ * of the error union. Throws {@link ResultAssertionError} on a success or on another error type.
+ */
+export function expectFailureOf<T, E extends TypedError, K extends E['type']>(
+  result: TypedResult<T, E>,
+  type: K,
+): ErrorOfType<E, K> {
+  if (result.ok) return fail(`Expected a '${type}' failure, got a success: ${show(result.value)}`);
+  if (result.error.type !== type) {
+    return fail(`Expected a '${type}' failure, got: ${show(result.error)}`);
+  }
+  return result.error as ErrorOfType<E, K>;
 }
 
 /** Returns the errors of a failure; throws {@link ResultAssertionError} on a success. */

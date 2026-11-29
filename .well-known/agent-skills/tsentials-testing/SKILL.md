@@ -1,6 +1,6 @@
 ---
 name: tsentials-testing
-description: Use when writing tests for code that returns Result<T>, Maybe<T> or problem+json responses with tsentials/testing. expectSuccess/expectFailure/expectError/expectSome/expectNone unwrap a value or throw ResultAssertionError with every error listed; expectProblem/expectValidationProblem check a Fetch API Response. Works with any test runner; it imports none.
+description: Use when writing tests for code that returns Result<T>, Maybe<T> or problem+json responses with tsentials/testing. expectSuccess/expectFailure/expectError/expectSome/expectNone unwrap a value or throw ResultAssertionError with every error listed; expectFailureOf returns the narrowed error of a TypedResult; expectProblem/expectValidationProblem check a Fetch API Response. Works with any test runner; it imports none.
 ---
 
 # tsentials/testing
@@ -19,7 +19,7 @@ Subpath-only: import from `tsentials/testing`, never from the root `tsentials` e
 
 ```ts ignore
 import {
-  expectSuccess, expectFailure, expectError, expectSome, expectNone,
+  expectSuccess, expectFailure, expectFailureOf, expectError, expectSome, expectNone,
   expectProblem, expectValidationProblem, formatErrors, ResultAssertionError,
 } from 'tsentials/testing';
 import type { ErrorMatch, ExpectProblemOptions } from 'tsentials/testing';
@@ -52,6 +52,27 @@ expectNone(Maybe.from(null)); // passes, returns undefined
 - `expectSuccess(r)` returns the value. `expectFailure(r)` returns the errors.
 - `expectError(r, match)` returns the first error that matches. A string matches the error code. An `ErrorType` name also matches the error type, so `'NotFound'` matches both the code `NotFound` and any `NotFound` error.
 - `expectSome(m)` returns the value. `expectNone(m)` returns nothing.
+
+### TypedResult
+
+```ts
+import { Err, type NotFoundError } from 'tsentials/errors';
+import { TypedResult } from 'tsentials/result';
+import { expectFailureOf, expectSuccess } from 'tsentials/testing';
+
+type OutOfStock = { type: 'OutOfStock'; sku: string };
+const find = (sku: string): TypedResult<string, NotFoundError | OutOfStock> =>
+  sku === 'gone' ? TypedResult.failure(Err.notFound('Product.NotFound', 'No product'))
+  : sku === 'empty' ? TypedResult.failure({ type: 'OutOfStock', sku })
+  : TypedResult.success(sku);
+
+console.log(expectSuccess(find('a1'))); // a1
+console.log(expectFailureOf(find('empty'), 'OutOfStock').sku); // empty
+console.log(expectFailureOf(find('gone'), 'NotFound').code); // Product.NotFound
+```
+
+- `expectSuccess(r)` also takes a `TypedResult` and returns its value.
+- `expectFailureOf(r, type)` returns the error narrowed to that kind. It throws `ResultAssertionError` on a success or on an error of another type.
 
 ## Failure messages
 
