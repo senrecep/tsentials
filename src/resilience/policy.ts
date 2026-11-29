@@ -21,6 +21,11 @@ import {
 /** Options for {@link ResiliencePolicy.create}. */
 export interface ResiliencePolicyOptions {
   readonly retry?: RetryOptions | undefined;
+  /**
+   * Adds a circuit breaker between retry and timeout.
+   *
+   * @deprecated Use the circuit breaker of a dedicated library such as cockatiel, and map its `BrokenCircuitError` to `ResilienceErrorCode.CircuitBroken` if callers expect that code. Removed in 5.0.
+   */
   readonly circuitBreaker?: CircuitBreakerOptions | undefined;
   readonly timeout?: TimeoutOptions | undefined;
   /** Clock / delay used by every strategy added to this policy (tests). */
@@ -93,7 +98,6 @@ const circuitBreakerHandle = (outcome: Outcome<unknown>): boolean =>
  * @example
  * const policy = ResiliencePolicy.create()
  *   .withRetry({ maxAttempts: 3, delay: 200 })
- *   .withCircuitBreaker()
  *   .withTimeout(5_000);
  *
  * const user = await policy.execute(signal => fetchResult.get<User>('/users/42', { signal }));
@@ -154,6 +158,8 @@ export class ResiliencePolicy<T = never> {
    * NotFound / Unauthorized / Forbidden count as successes. The circuit state is created here and
    * shared by every policy derived from the returned one.
    * @throws RangeError for out-of-range options (see {@link CircuitBreakerOptions}).
+   *
+   * @deprecated Use the circuit breaker of a dedicated library such as cockatiel, and map its `BrokenCircuitError` to `ResilienceErrorCode.CircuitBroken` if callers expect that code. Removed in 5.0.
    */
   withCircuitBreaker(options?: CircuitBreakerOptions): ResiliencePolicy<T> {
     return this.add(

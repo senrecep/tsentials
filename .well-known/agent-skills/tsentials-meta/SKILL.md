@@ -35,17 +35,17 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. ESM only.
 | `tsentials/entity` | `createEntityBase`, `createEntityBaseWithId`, `createSoftDeletable`, `DomainEvent`, audit types | `tsentials-entity` |
 | `tsentials/http` | `fetchResult`, `RequestBuilder`, `HttpCodes`, `httpStatusToError`, `problemDetailsToErrors`, `toProblemResponse`, `withProblemDetails`, `readJsonBody` | `tsentials-http` |
 | `tsentials/json` | `safeJsonParse`, `safeJsonStringify`, `parseAndValidate`, `isJson` guards, `Json` types | `tsentials-json` |
-| `tsentials/time` | `DateTimeProvider`, `SystemDateTimeProvider`, `createFakeDateTimeProvider`, `nextDayOfWeek`, `getAge`, `toDateOnly`, `msToDate` | `tsentials-time` |
+| `tsentials/time` | `DateTimeProvider`, `SystemDateTimeProvider`, `createFakeDateTimeProvider`; deprecated: `nextDayOfWeek`, `getAge`, `toDateOnly`, `msToDate` | `tsentials-time` |
 | `tsentials/clone` | `deepClone`, `cloneArray`, `Cloneable` | `tsentials-clone` |
 | `tsentials/validation` * | `Validator`, `CascadeMode`, `RuleContext`, `RuleChain` | `tsentials-validation` |
 | `tsentials/resilience` * | `ResiliencePolicy`, `retryIfFailed`, `isRetryable`, `ResilienceErrorCode` | `tsentials-resilience` |
 | `tsentials/pagination` * | `paginate`, `keysetOrdering`, `keysetPaginate`, `planKeysetPage`, cursor helpers | `tsentials-pagination` |
 | `tsentials/enums` * | `defineEnum`, `EnumMember` | `tsentials-enums` |
-| `tsentials/mediator` * | `createMediator`, `pipeline`, behaviors, `InProcessResourceLock` | `tsentials-mediator` |
+| `tsentials/mediator` * | `createMediator`, `pipeline`, behaviors; deprecated: `InProcessResourceLock` | `tsentials-mediator` |
 | `tsentials/idempotency` * | `createIdempotency`, `idempotent`, `withIdempotency`, `idempotencyBehavior`, stores, `idempotencyKeys`, `idempotencyScopes` | `tsentials-idempotency` |
 | `tsentials/testing` * | `expectSuccess`, `expectFailure`, `expectError`, `expectSome`, `expectNone`, `expectProblem`, `expectValidationProblem`, `ResultAssertionError` | `tsentials-testing` |
 
-\* Subpath-only: not re-exported from the root `tsentials` entry. `import { Validator } from 'tsentials'` fails; use `tsentials/validation`. The time helpers (`nextDayOfWeek`, `getAge`, ...) are also exported from `tsentials/time` only.
+\* Subpath-only: not re-exported from the root `tsentials` entry. `import { Validator } from 'tsentials'` fails; use `tsentials/validation`. The deprecated time helpers (`nextDayOfWeek`, `getAge`, ...) are also exported from `tsentials/time` only.
 
 ## Import reference
 

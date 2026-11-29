@@ -37,7 +37,7 @@
     },
     {
       "name": "tsentials-time",
-      "description": "Use when code needs the current time and must stay testable. DateTimeProvider has utcNow()/utcNowDate()/utcNowMs(); production passes the SystemDateTimeProvider object and tests pass createFakeDateTimeProvider() to freeze, advance or set the clock. Also UTC date helpers nextDayOfWeek, previousDayOfWeek, getAge, toDateOnly, toTimeOnly and msToDate.",
+      "description": "Use when code needs the current time and must stay testable. DateTimeProvider has utcNow()/utcNowDate()/utcNowMs(); production passes the SystemDateTimeProvider object and tests pass createFakeDateTimeProvider() to freeze, advance or set the clock. The UTC date helpers nextDayOfWeek, previousDayOfWeek, getAge, toDateOnly, toTimeOnly, msToDate and DayOfWeek are deprecated (removed in 5.0); use date-fns or Temporal.",
       "files": ["SKILL.md"]
     },
     {
@@ -112,7 +112,7 @@
     },
     {
       "name": "tsentials-resilience",
-      "description": "Use when an operation that returns Result<T> needs retry, circuit breaker, timeout or fallback. Covers the immutable ResiliencePolicy (withRetry, withCircuitBreaker, withTimeout, withFallback, run with execute(signal => ...)) and retryIfFailed for one-off retries. Failures never throw; only the caller's abort rejects.",
+      "description": "Use when an operation that returns Result<T> needs retry, timeout or fallback. Covers the immutable ResiliencePolicy (withRetry, withTimeout, withFallback, run with execute(signal => ...)) and retryIfFailed for one-off retries. withCircuitBreaker is deprecated (removed in 5.0); use cockatiel. Failures never throw; only the caller's abort rejects.",
       "files": ["SKILL.md"]
     },
     {
@@ -127,7 +127,7 @@
     },
     {
       "name": "tsentials-mediator",
-      "description": "Use when you need typed in-process request/response dispatch without a DI container. createMediator<RequestMap>() with register/send, handlers that return Result<T>, and pipeline behaviors for exception handling, validation, logging, caching, locking and transactions, with AbortSignal propagation.",
+      "description": "Use when you need typed in-process request/response dispatch without a DI container. createMediator<RequestMap>() with register/send, handlers that return Result<T>, and pipeline behaviors for exception handling, validation and logging, with AbortSignal propagation. cachingBehavior, lockBehavior and transactionBehavior are deprecated (removed in 5.0); write a small GenericBehavior instead.",
       "files": ["SKILL.md"]
     },
     {

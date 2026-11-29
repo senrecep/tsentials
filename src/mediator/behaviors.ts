@@ -390,7 +390,11 @@ export function loggingBehavior(options: LoggingBehaviorOptions): GenericBehavio
 // Caching
 // ---------------------------------------------------------------------------
 
-/** Cache settings of a request. */
+/**
+ * Cache settings of a request.
+ *
+ * @deprecated Write a small `GenericBehavior` over a cache such as keyv or lru-cache, as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
+ */
 export interface CacheSettings {
   readonly cacheKey: string;
   readonly bypassCache?: boolean | undefined;
@@ -399,7 +403,11 @@ export interface CacheSettings {
   readonly expirationMs?: number | undefined;
 }
 
-/** Async string cache. */
+/**
+ * Async string cache.
+ *
+ * @deprecated Write a small `GenericBehavior` over a cache such as keyv or lru-cache, as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
+ */
 export interface CacheStore {
   get(key: string, signal?: AbortSignal): Promise<string | null | undefined>;
   set(
@@ -422,7 +430,11 @@ function defaultCacheSettings(request: unknown): CacheSettings | undefined {
   };
 }
 
-/** Options of {@link cachingBehavior}. */
+/**
+ * Options of {@link cachingBehavior}.
+ *
+ * @deprecated Write a small `GenericBehavior` over a cache such as keyv or lru-cache, as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
+ */
 export interface CachingBehaviorOptions {
   readonly cache: CacheStore;
   readonly logger?: MediatorLogger | undefined;
@@ -441,6 +453,8 @@ export interface CachingBehaviorOptions {
  * handler; an entry that does not deserialize to a result (the serializer returns `undefined`
  * or throws) logs a warning and is treated as a miss: the handler runs and its result
  * overwrites the entry. Failed results are not stored unless `cacheFailures` is set.
+ *
+ * @deprecated Write a small `GenericBehavior` over a cache such as keyv or lru-cache, as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
  */
 export function cachingBehavior(options: CachingBehaviorOptions): GenericBehavior {
   const { cache, logger } = options;
@@ -505,14 +519,22 @@ export function cachingBehavior(options: CachingBehaviorOptions): GenericBehavio
 // Lock
 // ---------------------------------------------------------------------------
 
-/** Lock settings of a request. */
+/**
+ * Lock settings of a request.
+ *
+ * @deprecated Write a small `GenericBehavior` over async-mutex (one process) or redlock or `pg_advisory_xact_lock` (several processes), as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
+ */
 export interface LockSettings {
   readonly key: string;
   /** Maximum wait in milliseconds; `undefined` waits until the request is aborted. */
   readonly timeoutMs?: number | undefined;
 }
 
-/** Options of {@link lockBehavior}. */
+/**
+ * Options of {@link lockBehavior}.
+ *
+ * @deprecated Write a small `GenericBehavior` over async-mutex (one process) or redlock or `pg_advisory_xact_lock` (several processes), as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
+ */
 export interface LockBehaviorOptions {
   /** Default: reads `lockKey` and `lockTimeoutMs` from the request object. */
   readonly settings?:
@@ -537,6 +559,8 @@ function defaultLockSettings(request: unknown): LockSettings | undefined {
  * not acquired in time throws
  * `LockTimeoutError`. Place it before the transaction behavior for process locks
  * or after it for transaction-scoped locks.
+ *
+ * @deprecated Write a small `GenericBehavior` over async-mutex (one process) or redlock or `pg_advisory_xact_lock` (several processes), as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
  */
 export function lockBehavior(
   resourceLock: ResourceLock,
@@ -580,7 +604,11 @@ export function lockBehavior(
 // Transaction
 // ---------------------------------------------------------------------------
 
-/** Runs work in a transaction. */
+/**
+ * Runs work in a transaction.
+ *
+ * @deprecated Write a small `GenericBehavior` that runs `next()` inside your database transaction (Prisma `$transaction`, Drizzle `db.transaction`), as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
+ */
 export interface TransactionRunner {
   /**
    * Runs `work` in a transaction and commits when `shouldCommit(result)` is true;
@@ -593,7 +621,11 @@ export interface TransactionRunner {
   ): Promise<T>;
 }
 
-/** Options of {@link transactionBehavior}. */
+/**
+ * Options of {@link transactionBehavior}.
+ *
+ * @deprecated Write a small `GenericBehavior` that runs `next()` inside your database transaction (Prisma `$transaction`, Drizzle `db.transaction`), as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
+ */
 export interface TransactionBehaviorOptions {
   /** Default: `request.transactional === true`. */
   readonly isTransactional?: ((request: unknown, context: RequestContext) => boolean) | undefined;
@@ -611,6 +643,8 @@ function defaultIsTransactional(request: unknown): boolean {
  * Runs transactional requests through `runner`. The transaction
  * commits unless the result is a failure or the pipeline throws. The runner's signal is
  * passed down the pipeline.
+ *
+ * @deprecated Write a small `GenericBehavior` that runs `next()` inside your database transaction (Prisma `$transaction`, Drizzle `db.transaction`), as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
  */
 export function transactionBehavior(
   runner: TransactionRunner,

@@ -64,7 +64,8 @@
         "group": "Guides",
         "pages": [
           "guides/behaviour-changes",
-          "guides/idempotency"
+          "guides/idempotency",
+          "guides/mediator-recipes"
         ]
       },
       {

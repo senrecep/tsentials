@@ -6,7 +6,11 @@ import { assertDuration } from './strategies.js';
 const ONE_DAY_MS = 86_400_000;
 const NUMBER_OF_WINDOWS = 10;
 
-/** Circuit-breaker settings. */
+/**
+ * Circuit-breaker settings.
+ *
+ * @deprecated Use the options of a dedicated circuit-breaker library such as cockatiel. Removed in 5.0.
+ */
 export interface CircuitBreakerOptions {
   /**
    * Minimum number of calls inside the sampling window before the failure ratio is

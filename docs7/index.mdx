@@ -70,7 +70,7 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. The package is ESM onl
 | `tsentials/rules` | `Rule<T>`, `RuleEngine` |
 | `tsentials/entity` | Deprecated, removed in 5.0: `createEntityBase`, `createEntityBaseWithId`, `createSoftDeletable`, `DomainEvent` |
 | `tsentials/http` | `fetchResult`, `RequestBuilder`, `responseToResult`, `HttpCodes`, problem responses, conditional requests, SSRF checks (`isBlockedAddress`, `checkOutboundUrl`, `guardedFetch`) |
-| `tsentials/time` | `DateTimeProvider`, `SystemDateTimeProvider`, `createFakeDateTimeProvider`, date helpers |
+| `tsentials/time` | `DateTimeProvider`, `SystemDateTimeProvider`, `createFakeDateTimeProvider`, date helpers (deprecated) |
 | `tsentials/clone` | `Cloneable<T>`, `deepClone`, `cloneArray` |
 | `tsentials/union` | Deprecated, removed in 5.0: `Union<T>` |
 | `tsentials/json` | `Json`, `JsonObject`, `JsonArray`, `JsonPrimitive`, `safeJsonParse`, `safeJsonStringify`, `parseAndValidate`, type guards |
@@ -92,7 +92,7 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. The package is ESM onl
 | `tsentials/idempotency` | `createIdempotency`, `idempotent`, `idempotencyBehavior`, `withIdempotency`, stores, keys, scopes |
 | `tsentials/testing` | `expectSuccess`, `expectFailure`, `expectError`, `expectSome`, `expectNone`, `expectProblem`, `expectValidationProblem` |
 
-The root `tsentials` entry does not re-export `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency` or `testing`. Import them from their subpath, such as `tsentials/validation`. The date helpers (`nextDayOfWeek`, `getAge`, …) are exported from `tsentials/time` only.
+The root `tsentials` entry does not re-export `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency` or `testing`. Import them from their subpath, such as `tsentials/validation`. The deprecated date helpers (`nextDayOfWeek`, `getAge`, …) are exported from `tsentials/time` only.
 
 ---
 
@@ -593,12 +593,16 @@ console.log(ErrorMetadata.toRecord(combined)); // { field: 'email', constraint: 
 const fromEx = ErrorMetadata.toRecord(ErrorMetadata.fromException(new TypeError('fail')));
 console.log(fromEx['exceptionType'], fromEx['exceptionMessage']); // TypeError fail
 
+// Own primitive fields such as code, errno and syscall are copied too.
+const sysErr = Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED', syscall: 'connect' });
+console.log(ErrorMetadata.fromException(sysErr).get('code')); // ECONNREFUSED
+
 // The field an error belongs to, under ErrorMetadata.FIELD_KEY ('field')
 const fieldErr = Err.validation('Email.Invalid', 'Invalid format', ErrorMetadata.forField('email'));
 console.log(ErrorMetadata.getField(fieldErr.metadata)); // email
 ```
 
-`ErrorMetadata.fromException` sets `exceptionType`, `exceptionMessage` and `exceptionStackTrace` (not `exceptionStack`), plus a nested `innerException` map when `error.cause` is an `Error`. `ErrorMetadata.withStackTrace()` captures the current call stack under `stackTrace`. `getField` returns `undefined` when the field is missing or not a string.
+`ErrorMetadata.fromException` sets `exceptionType`, `exceptionMessage` and `exceptionStackTrace` (not `exceptionStack`), plus a nested `innerException` map when `error.cause` is an `Error`. It also copies the error's own enumerable string, number and boolean fields, such as `code`, `errno`, `syscall` and `detail`, without replacing those keys. For an `AggregateError` it adds `innerExceptions`, a map from each index of `errors` to that error's details (a non-Error entry becomes a string). `ErrorMetadata.withStackTrace()` captures the current call stack under `stackTrace`. `getField` returns `undefined` when the field is missing or not a string.
 
 ---
 
@@ -967,7 +971,28 @@ fake.setTime(new Date('2025-01-01T08:30:00Z'));
 console.log(fake.utcNowDate().toISOString()); // 2025-01-01T00:00:00.000Z
 ```
 
-Date helpers work on the UTC calendar and return new `Date` values.
+The date helpers below are deprecated and will be removed in 5.0. They only work on the UTC calendar, and `getAge` reads "today" differently for a `Date` and for a provider. Use a date library instead:
+
+| Deprecated | Use instead |
+|------------|-------------|
+| `nextDayOfWeek`, `previousDayOfWeek` | date-fns `nextDay`, `previousDay`; for `includeCurrent`, `date.getUTCDay() === day ? date : nextDay(date, day)` (likewise `previousDay`) |
+| `toDateOnly` | date-fns `startOfDay` with `@date-fns/tz`, or `Temporal.PlainDate` |
+| `toTimeOnly`, `TimeOnly` | `Temporal.PlainTime` |
+| `getAge` | date-fns `differenceInYears`, or `Temporal.PlainDate` `until(other, { largestUnit: 'years' })` |
+| `msToDate` | `Maybe.map(Maybe.from(ms), (n) => new Date(n))`; with a default, `Maybe.or(Maybe.map(Maybe.from(ms), (n) => new Date(n)), Maybe.some(defaultValue))` |
+| `DayOfWeek` | `Date.getUTCDay()` numbers (Sunday = 0), or the date-fns `Day` type |
+
+`DateTimeProvider`, `SystemDateTimeProvider` and `createFakeDateTimeProvider` stay.
+
+```ts
+import { Maybe } from 'tsentials/maybe';
+
+const toDate = (ms: number | null | undefined) => Maybe.map(Maybe.from(ms), (n) => new Date(n));
+console.log(Maybe.format(Maybe.map(toDate(1609459200000), (d) => d.toISOString()))); // Some(2021-01-01T00:00:00.000Z)
+console.log(Maybe.isNone(toDate(null))); // true
+```
+
+The deprecated helpers still work in 4.x. They read dates on the UTC calendar and return new `Date` values.
 
 ```ts
 import { nextDayOfWeek, DayOfWeek, getAge, toDateOnly, toTimeOnly, msToDate } from 'tsentials/time';
@@ -1520,7 +1545,7 @@ console.log(checked.ok); // true
 
 ## Resilience
 
-`ResiliencePolicy` (`tsentials/resilience`) adds retry, circuit breaker, timeout and fallback around a `Result`-returning action.
+`ResiliencePolicy` (`tsentials/resilience`) adds retry, timeout and fallback around a `Result`-returning action.
 
 - A policy is immutable. Each `with…` returns a new policy and adds its strategy inside the previous ones, so the first one added is the outermost. `withFallback` is always outermost.
 - `execute` never rejects, except with the caller's abort reason.
@@ -1540,7 +1565,6 @@ const flaky = async (signal: AbortSignal) => {
 
 const policy = ResiliencePolicy.create<string>()
   .withRetry({ maxAttempts: 3, delay: 10 }) // defaults: 3 retries, 1000 ms, exponential
-  .withCircuitBreaker() // defaults: minimumThroughput 10, 60 s window, 30 s break, ratio 0.5
   .withTimeout(5_000); // per attempt; failure code 'Resilience.Timeout'
 
 console.log(await policy.execute(flaky), calls); // { ok: true, value: 'data' } 3
@@ -1562,11 +1586,50 @@ await retryIfFailed(
 console.log(validationCalls); // 1
 ```
 
-- An open circuit fails with `Resilience.CircuitBroken`.
 - `executeValue(fn)` wraps a plain return value as a success.
 - `withRetry({ shouldRetry })` replaces the retryable check; a predicate that throws stops retrying.
 - A failure with `retryAfterMs` metadata (set by `fetchResult` from a `Retry-After` header) waits at least that long, capped at `maxRetryAfterMs` (default 30 s).
 - `useJitter: true` multiplies each backoff delay by `0.75 + 0.5 * Math.random()`. `maxDelay` (0 to 1 day) caps the backoff after jitter. Neither applies to the `retryAfterMs` wait, and both work with `retryIfFailed`.
+
+### Circuit breaker
+
+`withCircuitBreaker`, `CircuitBreakerOptions` and the `circuitBreaker` option of `ResiliencePolicy.create` are deprecated and will be removed in 5.0. In 4.x an open circuit still fails with `Resilience.CircuitBroken`. Use the circuit breaker of a dedicated library such as cockatiel. The breaker counts thrown errors, so throw on a retryable failure inside it and map cockatiel's `BrokenCircuitError` to `ResilienceErrorCode.CircuitBroken`:
+
+```ts no-run
+import { isRetryable, ResilienceErrorCode, ResiliencePolicy } from 'tsentials/resilience';
+import { Result } from 'tsentials/result';
+import { Err } from 'tsentials/errors';
+import { fetchResult } from 'tsentials/http';
+
+// Stand-ins for: import { circuitBreaker, handleAll, ConsecutiveBreaker, BrokenCircuitError } from 'cockatiel';
+// const breaker = circuitBreaker(handleAll, { halfOpenAfter: 30_000, breaker: new ConsecutiveBreaker(5) });
+declare class BrokenCircuitError extends Error {}
+declare const breaker: { execute<T>(fn: (context: { signal: AbortSignal }) => Promise<T>, signal?: AbortSignal): Promise<T> };
+
+class FailedCall extends Error {
+  constructor(readonly result: Result<never>) {
+    super('The call failed.');
+  }
+}
+
+async function throughBreaker<T>(action: (signal: AbortSignal) => Promise<Result<T>>, signal: AbortSignal): Promise<Result<T>> {
+  try {
+    return await breaker.execute(async (context) => {
+      const result = await action(context.signal);
+      if (!result.ok && isRetryable(result)) throw new FailedCall(result); // counts as a breaker failure
+      return result;
+    }, signal);
+  } catch (error) {
+    if (error instanceof FailedCall) return error.result;
+    if (error instanceof BrokenCircuitError) return Result.failure<T>(Err.failure(ResilienceErrorCode.CircuitBroken, 'The circuit is open.'));
+    throw error;
+  }
+}
+
+const user = await ResiliencePolicy.create()
+  .withRetry({ maxAttempts: 3, delay: 200 })
+  .execute((signal) => throughBreaker((s) => fetchResult.get<{ id: number }>('/users/42', { signal: s }), signal));
+```
 
 ---
 
@@ -1672,7 +1735,8 @@ console.log(Result.firstError(invalid).code); // Id.Invalid
 
 - `send(name, request, { signal })` returns a `Promise<Result<T>>`. It rejects when no handler is registered, and `register` throws on a duplicate name.
 - `exceptionHandlingBehavior()` turns a thrown handler error into `Err.fromException(e)` (`Failure`). Abort-like errors (`AbortError`, `TimeoutError`) still propagate, whoever aborted, so a cancellation never becomes an error result.
-- Other behaviors: `loggingBehavior`, `cachingBehavior`, `lockBehavior` (with `InProcessResourceLock`) and `transactionBehavior`.
+- `loggingBehavior` logs each request and how long it took.
+- `cachingBehavior`, `lockBehavior` (with `InProcessResourceLock`, `ResourceLock`, `LockHandle`, `LockTimeoutError`, `formatDuration`), `transactionBehavior` and their option types are deprecated and will be removed in 5.0. Write a small `GenericBehavior` on top of your cache, lock or database library instead. The [mediator recipes](/guides/mediator-recipes) have one for each.
 
 ---
 

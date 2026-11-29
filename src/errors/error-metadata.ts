@@ -5,6 +5,8 @@ import { safeString } from './safe-string.js';
  */
 export type ErrorMetadata = ReadonlyMap<string, unknown>;
 
+const SKIPPED_FIELDS = new Set(['name', 'message', 'stack']);
+
 const exceptionDetails = (err: Error, seen = new Set<Error>()): Map<string, unknown> => {
   seen.add(err);
   const meta = new Map<string, unknown>([
@@ -15,6 +17,30 @@ const exceptionDetails = (err: Error, seen = new Set<Error>()): Map<string, unkn
   // Nested map for `error.cause`; the `seen` guard stops cyclic `cause` chains.
   if (err.cause instanceof Error && !seen.has(err.cause)) {
     meta.set('innerException', exceptionDetails(err.cause, seen));
+  }
+  // `AggregateError.errors`, keyed by index; the same `seen` guard stops cycles.
+  if (err instanceof AggregateError && Array.isArray(err.errors)) {
+    const inner = new Map<string, unknown>();
+    for (const [i, e] of err.errors.entries()) {
+      if (!(e instanceof Error)) inner.set(String(i), safeString(e));
+      else if (!seen.has(e)) inner.set(String(i), exceptionDetails(e, seen));
+    }
+    meta.set('innerExceptions', inner);
+  }
+  // Own enumerable primitive fields such as `code`, `errno`, `syscall` or `detail`. Reading
+  // descriptors never runs a getter; existing keys win. `name`/`message`/`stack` repeat the keys above.
+  for (const [key, { value, enumerable }] of Object.entries(
+    Object.getOwnPropertyDescriptors(err),
+  )) {
+    const type = typeof value;
+    if (
+      enumerable &&
+      !meta.has(key) &&
+      !SKIPPED_FIELDS.has(key) &&
+      (type === 'string' || type === 'number' || type === 'boolean')
+    ) {
+      meta.set(key, value);
+    }
   }
   return meta;
 };
@@ -50,6 +76,10 @@ export const ErrorMetadata = {
   /**
    * Captures exception details: `exceptionType`, `exceptionStackTrace`, `exceptionMessage`
    * and, when `error.cause` is an Error, a nested `innerException` metadata map (recursive).
+   * An `AggregateError` adds `innerExceptions`, a map from each index of `errors` to its details
+   * (a non-Error entry as a string). Own enumerable string, number and boolean fields such as
+   * `code`, `errno`, `syscall` or `detail` are copied too (not `name`, `message` or `stack`); they
+   * never replace the keys above.
    */
   fromException(error: unknown): ErrorMetadata {
     return exceptionDetails(error instanceof Error ? error : new Error(safeString(error)));

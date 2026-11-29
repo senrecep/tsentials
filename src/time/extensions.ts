@@ -4,6 +4,8 @@ import type { DateTimeProvider } from './date-time-provider.js';
 /**
  * Day of the week with the same numbering as JavaScript `Date.getUTCDay()`:
  * Sunday = 0 … Saturday = 6.
+ *
+ * @deprecated Use `Date.getUTCDay()` numbers or the weekday constants of a date library such as date-fns. Removed in 5.0.
  */
 export const DayOfWeek = {
   Sunday: 0,
@@ -15,9 +17,18 @@ export const DayOfWeek = {
   Saturday: 6,
 } as const;
 
+/**
+ * A day number from {@link DayOfWeek}.
+ *
+ * @deprecated Use a plain `0 | 1 | 2 | 3 | 4 | 5 | 6` weekday number or the `Day` type of date-fns. Removed in 5.0.
+ */
 export type DayOfWeek = (typeof DayOfWeek)[keyof typeof DayOfWeek];
 
-/** A time of day, read from the UTC clock of a `Date`. */
+/**
+ * A time of day, read from the UTC clock of a `Date`.
+ *
+ * @deprecated Use `Temporal.PlainTime`. Removed in 5.0.
+ */
 export interface TimeOnly {
   readonly hour: number;
   readonly minute: number;
@@ -41,6 +52,8 @@ const addDays = (date: Date, days: number): Date => new Date(date.getTime() + da
  *
  * @example
  * nextDayOfWeek(new Date('2024-06-15'), DayOfWeek.Monday) // 2024-06-17 (from a Saturday)
+ *
+ * @deprecated Use `nextDay` from date-fns (with `@date-fns/utc` for UTC dates); for `includeCurrent`, use `date.getUTCDay() === day ? date : nextDay(date, day)`. Removed in 5.0.
  */
 export function nextDayOfWeek(date: Date, dayOfWeek: DayOfWeek, includeCurrent = false): Date {
   return addDays(date, daysUntil(date.getUTCDay(), dayOfWeek, includeCurrent));
@@ -50,17 +63,27 @@ export function nextDayOfWeek(date: Date, dayOfWeek: DayOfWeek, includeCurrent =
  * The previous `dayOfWeek` before `date`. When `date` already falls on
  * `dayOfWeek` it returns `date - 7 days`, or `date` itself with `includeCurrent`. The weekday is read in
  * UTC and the UTC time of day is kept. Returns a new `Date`.
+ *
+ * @deprecated Use `previousDay` from date-fns (with `@date-fns/utc` for UTC dates); for `includeCurrent`, use `date.getUTCDay() === day ? date : previousDay(date, day)`. Removed in 5.0.
  */
 export function previousDayOfWeek(date: Date, dayOfWeek: DayOfWeek, includeCurrent = false): Date {
   return addDays(date, -daysUntil(dayOfWeek, date.getUTCDay(), includeCurrent));
 }
 
-/** The UTC calendar date of `date` at UTC midnight. Returns a new `Date`. */
+/**
+ * The UTC calendar date of `date` at UTC midnight. Returns a new `Date`.
+ *
+ * @deprecated Use `startOfDay` from date-fns with `@date-fns/tz`, or `Temporal.PlainDate`. Removed in 5.0.
+ */
 export function toDateOnly(date: Date): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
-/** The UTC time of day of `date`. */
+/**
+ * The UTC time of day of `date`.
+ *
+ * @deprecated Use `Temporal.PlainTime`. Removed in 5.0.
+ */
 export function toTimeOnly(date: Date): TimeOnly {
   return {
     hour: date.getUTCHours(),
@@ -102,6 +125,8 @@ const calendarDateIn = (instant: Date, timeZone: string): [number, number, numbe
  *
  * @example
  * getAge(new Date('2000-06-15'), new Date('2024-06-14')) // 23
+ *
+ * @deprecated Use `differenceInYears` from date-fns, or `birthDate.until(today, { largestUnit: 'years' }).years` on `Temporal.PlainDate`. Removed in 5.0.
  */
 export function getAge(birthDate: Date, today: Date | DateTimeProvider): number {
   const utcDate = (date: Date): [number, number, number] => [
@@ -139,6 +164,8 @@ export function getAge(birthDate: Date, today: Date | DateTimeProvider): number 
  * msToDate(1609459200000)        // Some(2021-01-01T00:00:00Z)
  * msToDate(undefined)            // None
  * msToDate(null, new Date(0))    // Some(1970-01-01T00:00:00Z)
+ *
+ * @deprecated Use `Maybe.map(Maybe.from(ms), (n) => new Date(n))` from `tsentials/maybe`, wrapped in `Maybe.or(..., Maybe.some(defaultValue))` for the default form. Removed in 5.0.
  */
 export function msToDate(value: number | null | undefined, defaultValue?: Date): Maybe<Date> {
   if (value !== null && value !== undefined) return Maybe.some(new Date(value));

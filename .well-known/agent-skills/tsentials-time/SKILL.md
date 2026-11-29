@@ -1,6 +1,6 @@
 ---
 name: tsentials-time
-description: Use when code needs the current time and must stay testable. DateTimeProvider has utcNow()/utcNowDate()/utcNowMs(); production passes the SystemDateTimeProvider object and tests pass createFakeDateTimeProvider() to freeze, advance or set the clock. Also UTC date helpers nextDayOfWeek, previousDayOfWeek, getAge, toDateOnly, toTimeOnly and msToDate.
+description: Use when code needs the current time and must stay testable. DateTimeProvider has utcNow()/utcNowDate()/utcNowMs(); production passes the SystemDateTimeProvider object and tests pass createFakeDateTimeProvider() to freeze, advance or set the clock. The UTC date helpers nextDayOfWeek, previousDayOfWeek, getAge, toDateOnly, toTimeOnly, msToDate and DayOfWeek are deprecated (removed in 5.0); use date-fns or Temporal.
 ---
 
 # tsentials/time
@@ -11,17 +11,16 @@ A clock you can inject. Domain and service code takes a `DateTimeProvider` inste
 
 - A service stamps, compares or expires things based on the current time.
 - A test must freeze the clock or move it forward without sleeping.
-- You need weekday, age or date-only calculations in UTC.
+- For weekday, age or date-only calculations use date-fns or `Temporal`. The date helpers here are deprecated.
 
 ## Import
 
 ```ts
 import { createFakeDateTimeProvider, SystemDateTimeProvider } from 'tsentials/time';
-import { DayOfWeek, getAge, msToDate, nextDayOfWeek, previousDayOfWeek, toDateOnly, toTimeOnly } from 'tsentials/time';
-import type { DateTimeProvider, TimeOnly } from 'tsentials/time';
+import type { DateTimeProvider } from 'tsentials/time';
 ```
 
-The date helpers are exported from `tsentials/time` only, not from the root `tsentials` entry.
+The deprecated date helpers are exported from `tsentials/time` only, not from the root `tsentials` entry.
 
 ## DateTimeProvider
 
@@ -66,9 +65,28 @@ clock.setTime(new Date('2025-06-01T00:00:00Z'));
 console.log(clock.utcNowMs() === Date.parse('2025-06-01T00:00:00Z')); // true
 ```
 
-## Date helpers
+## Date helpers (deprecated)
 
-All helpers read dates in UTC and return new values. Inputs are never changed.
+`nextDayOfWeek`, `previousDayOfWeek`, `toDateOnly`, `toTimeOnly`, `getAge`, `msToDate`, `DayOfWeek` and `TimeOnly` are deprecated and will be removed in 5.0. Do not use them in new code.
+
+| Deprecated | Use instead |
+|------------|-------------|
+| `nextDayOfWeek`, `previousDayOfWeek` | date-fns `nextDay`, `previousDay`; for `includeCurrent`, `date.getUTCDay() === day ? date : nextDay(date, day)` (likewise `previousDay`) |
+| `toDateOnly` | date-fns `startOfDay` with `@date-fns/tz`, or `Temporal.PlainDate` |
+| `toTimeOnly`, `TimeOnly` | `Temporal.PlainTime` |
+| `getAge` | date-fns `differenceInYears`, or `Temporal.PlainDate` `until(other, { largestUnit: 'years' })` |
+| `msToDate` | `Maybe.map(Maybe.from(ms), (n) => new Date(n))`; with a default, `Maybe.or(Maybe.map(Maybe.from(ms), (n) => new Date(n)), Maybe.some(defaultValue))` |
+| `DayOfWeek` | `Date.getUTCDay()` numbers (Sunday = 0), or the date-fns `Day` type |
+
+```ts
+import { Maybe } from 'tsentials/maybe';
+
+const toDate = (ms: number | null | undefined) => Maybe.map(Maybe.from(ms), (n) => new Date(n));
+console.log(Maybe.isNone(toDate(null))); // true
+console.log(Maybe.getOrThrow(toDate(0), 'none').toISOString()); // 1970-01-01T00:00:00.000Z
+```
+
+The helpers still work in 4.x. They read dates in UTC and return new values. Inputs are never changed.
 
 ```ts
 import { DayOfWeek, getAge, msToDate, nextDayOfWeek, previousDayOfWeek, toDateOnly, toTimeOnly } from 'tsentials/time';
@@ -109,5 +127,5 @@ console.log(Maybe.getOrThrow(msToDate(undefined, new Date(0)), 'none').toISOStri
 
 ## Related skills
 
-- `tsentials-maybe`: work with the `Maybe<Date>` that `msToDate` returns.
+- `tsentials-maybe`: `Maybe.from` and `Maybe.map` replace `msToDate`.
 - `tsentials-entity`: pass provider dates to `setCreatedInfo` and `markAsDeleted`.
