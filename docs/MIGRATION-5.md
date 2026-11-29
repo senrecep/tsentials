@@ -1186,7 +1186,7 @@ A custom validator that recorded `chain.addError(Err.validation(code, descriptio
 
 ### uuid: subpath-only
 
-The root `tsentials` entry no longer exports the uuid helpers (`uuidv7`, `monotonicUuidv7`, `uuidv5`, `createUuidv5`, `UuidNamespaces`, `sqlServerUuid`, `uuidToBase64Url`, `uuidFromBase64Url` and the `UuidBase64UrlOptions` and `UuidByteOrder` types). Import them from `tsentials/uuid`. The functions are unchanged.
+The root `tsentials` entry no longer exports the uuid helpers (`uuidv7`, `monotonicUuidv7`, `uuidv5`, `createUuidv5`, `UuidNamespaces`, `sqlServerUuid`, `uuidToBase64Url`, `uuidFromBase64Url` and the `UuidBase64UrlOptions` and `UuidByteOrder` types). Import them from `tsentials/uuid`. The functions are unchanged. These root exports had no `@deprecated` tag in 4.x, so your editor gives no warning; this is a new 5.0 change.
 
 ```ts ignore
 import { uuidv7 } from 'tsentials';

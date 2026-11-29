@@ -26,8 +26,8 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. ESM only.
 | `tsentials/tree` | `Tree`, `drawTree` | `tsentials-tree` |
 | `tsentials/eq` | `Eq` | `tsentials-eq` |
 | `tsentials/ord` | `Ord`, `reverse`, `contramap`, `struct` | `tsentials-ord` |
-| `tsentials/string` | `toPascalCase`, `toCamelCase`, `toKebabCase`, `toSnakeCase`, `toMacroCase`, `toTrainCase`, `toTitleCase`, `toUnderscoreCamelCase` | `tsentials-string` |
-| `tsentials/uuid` | `uuidv7`, `monotonicUuidv7`, `uuidv5`, `createUuidv5`, `UuidNamespaces` | `tsentials-uuid` |
+| `tsentials/string` * | `toPascalCase`, `toCamelCase`, `toKebabCase`, `toSnakeCase`, `toMacroCase`, `toTrainCase`, `toTitleCase`, `toUnderscoreCamelCase` | `tsentials-string` |
+| `tsentials/uuid` * | `uuidv7`, `monotonicUuidv7`, `uuidv5`, `createUuidv5`, `UuidNamespaces` | `tsentials-uuid` |
 | `tsentials/http` | `fetchResult`, `RequestBuilder`, `HttpCodes`, `httpStatusToError`, `problemDetailsToErrors`, `toProblemResponse`, `withProblemDetails`, `readJsonBody` | `tsentials-http` |
 | `tsentials/json` | `safeJsonParse`, `safeJsonStringify`, `parseAndValidate`, `isJson` guards, `Json` types | `tsentials-json` |
 | `tsentials/time` | `DateTimeProvider`, `SystemDateTimeProvider`, `createFakeDateTimeProvider` | `tsentials-time` |
