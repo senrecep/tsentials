@@ -1,4 +1,4 @@
-import { NonEmptyArray } from '../../src/array/index.js';
+import { NonEmptyArray, type ReadonlyNonEmptyArray } from '../../src/array/index.js';
 import { Maybe } from '../../src/maybe/index.js';
 
 describe('NonEmptyArray.isNonEmpty', () => {
@@ -9,6 +9,39 @@ describe('NonEmptyArray.isNonEmpty', () => {
   it('returns true for non-empty arrays', () => {
     expect(NonEmptyArray.isNonEmpty([1])).toBe(true);
     expect(NonEmptyArray.isNonEmpty([1, 2, 3])).toBe(true);
+  });
+
+  it('keeps a readonly array readonly when it narrows', () => {
+    const ro: readonly number[] = [1, 2];
+    if (!NonEmptyArray.isNonEmpty(ro)) throw new Error('expected non-empty');
+    expectTypeOf(ro).toEqualTypeOf<ReadonlyNonEmptyArray<number>>();
+    expectTypeOf(ro[0]).toEqualTypeOf<number>();
+    // Type-only check: never called.
+    const _push = () => {
+      // @ts-expect-error a readonly array stays readonly after narrowing
+      ro.push(3);
+    };
+    expect(NonEmptyArray.head(ro)).toBe(1);
+    expect(NonEmptyArray.last(ro)).toBe(2);
+    expect(NonEmptyArray.tail(ro)).toEqual([2]);
+    expect(NonEmptyArray.toArray(ro)).toBe(ro);
+  });
+
+  it('narrows a mutable array to a mutable NonEmptyArray', () => {
+    const xs: number[] = [1];
+    if (!NonEmptyArray.isNonEmpty(xs)) throw new Error('expected non-empty');
+    expectTypeOf(xs).toEqualTypeOf<NonEmptyArray<number>>();
+    xs.push(2);
+    expect(xs).toEqual([1, 2]);
+  });
+
+  it('narrows when passed to filter as a callback', () => {
+    const xss: number[][] = [[], [1]];
+    const mutable: NonEmptyArray<number>[] = xss.filter(NonEmptyArray.isNonEmpty);
+    expect(mutable).toEqual([[1]]);
+    const ross: ReadonlyArray<readonly number[]> = [[], [2]];
+    const readonlyOnes: ReadonlyNonEmptyArray<number>[] = ross.filter(NonEmptyArray.isNonEmpty);
+    expect(readonlyOnes).toEqual([[2]]);
   });
 });
 

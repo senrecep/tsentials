@@ -1,6 +1,6 @@
 ---
 name: tsentials-array
-description: Use when working with arrays that must have at least one element. NonEmptyArray<T> type, head/last/tail/init without undefined checks, isNonEmpty and asNonEmptyArray to narrow plain arrays, prepend/append to build one, and map/sort/reverse that keep the guarantee.
+description: Use when working with arrays that must have at least one element. NonEmptyArray<T> and ReadonlyNonEmptyArray<T> types, head/last without undefined checks, and isNonEmpty and asNonEmptyArray to narrow plain arrays. tail, init, prepend, append, toArray and the map/filter/reverse/sort helpers are deprecated in favour of array methods.
 ---
 
 # tsentials/array
@@ -11,70 +11,84 @@ Use `NonEmptyArray<T>` when an empty array would be invalid, for example a funct
 import {
   NonEmptyArray, // type and namespace share one name
   type ReadonlyNonEmptyArray,
-  append,
   asNonEmptyArray,
-  filter,
   head,
-  init,
   isNonEmpty,
   last,
-  map,
-  prepend,
-  reverse,
-  sort,
-  tail,
-  toArray,
 } from 'tsentials/array';
 ```
 
 ## Read without undefined checks
 
-`head` and `last` return `T`, not `T | undefined`.
+`head` and `last` return `T`, not `T | undefined`. They accept a `NonEmptyArray` or a `ReadonlyNonEmptyArray`.
 
 ```ts
-import { head, init, last, type NonEmptyArray, tail } from 'tsentials/array';
+import { head, last, type NonEmptyArray } from 'tsentials/array';
 
 const items: NonEmptyArray<string> = ['a', 'b', 'c'];
 console.log(head(items), last(items)); // a c
-console.log(tail(items), init(items)); // [ 'b', 'c' ] [ 'a', 'b' ]
+console.log(items.slice(1), items.slice(0, -1)); // [ 'b', 'c' ] [ 'a', 'b' ]
 ```
 
 ## Narrow or build one
 
+`isNonEmpty` narrows a mutable array to `NonEmptyArray<T>` and a readonly array to `ReadonlyNonEmptyArray<T>`, so a readonly array stays readonly.
+
 ```ts
-import { append, asNonEmptyArray, head, isNonEmpty, prepend } from 'tsentials/array';
+import { asNonEmptyArray, head, isNonEmpty, last, type NonEmptyArray } from 'tsentials/array';
 import { Maybe } from 'tsentials/maybe';
 
 const input: number[] = [3, 1, 2];
 if (isNonEmpty(input)) console.log(head(input)); // 3
 
+const frozen: readonly number[] = [4, 5];
+if (isNonEmpty(frozen)) console.log(last(frozen)); // 5
+
 console.log(Maybe.isSome(asNonEmptyArray([1, 2]))); // true
 console.log(Maybe.isNone(asNonEmptyArray([]))); // true
 
-console.log(prepend(0, [1, 2]), append([1, 2], 3)); // [ 0, 1, 2 ] [ 1, 2, 3 ]
+// Build one with an annotated literal.
+const withZero: NonEmptyArray<number> = [0, ...input];
+console.log(withZero); // [ 0, 3, 1, 2 ]
 ```
 
 ## Transform
 
-`map`, `sort` and `reverse` return a new `NonEmptyArray`. `filter` returns a plain array because it may be empty. The same functions are on the `NonEmptyArray` namespace.
+Use the array methods. `map`, `filter` and `sort` return plain arrays; narrow again with `isNonEmpty` when you need a `NonEmptyArray`.
 
 ```ts
-import { filter, NonEmptyArray } from 'tsentials/array';
+import { head, isNonEmpty, type NonEmptyArray } from 'tsentials/array';
 
 const items: NonEmptyArray<number> = [3, 1, 2];
-console.log(NonEmptyArray.map(items, (n) => n * 10)); // [ 30, 10, 20 ]
-console.log(NonEmptyArray.sort(items, (a, b) => a - b)); // [ 1, 2, 3 ]
-console.log(NonEmptyArray.reverse(items)); // [ 2, 1, 3 ]
-console.log(filter(items, (n) => n > 5)); // []
+const sorted = [...items].sort((a, b) => a - b);
+if (isNonEmpty(sorted)) console.log(head(sorted)); // 1
+console.log(items.map((n) => n * 10)); // [ 30, 10, 20 ]
+console.log(items.filter((n) => n > 5)); // []
 ```
+
+## Deprecated
+
+These are deprecated and will be removed in 5.0. They still work.
+
+| Deprecated | Use instead |
+|------------|-------------|
+| `tail(items)` | `items.slice(1)` |
+| `init(items)` | `items.slice(0, -1)` |
+| `prepend(x, xs)` | `const ys: NonEmptyArray<T> = [x, ...xs]` |
+| `append(xs, x)` | `[...xs, x]`, narrowed with `isNonEmpty` |
+| `toArray(items)` | `items` (it is already an array) |
+| `map`, `NonEmptyArray.map` | `items.map(fn)`, narrowed with `isNonEmpty` |
+| `filter`, `NonEmptyArray.filter` | `items.filter(fn)` |
+| `reverse`, `NonEmptyArray.reverse` | `[...items].reverse()`, narrowed with `isNonEmpty` |
+| `sort`, `NonEmptyArray.sort` | `[...items].sort(compare)`, narrowed with `isNonEmpty` |
 
 ## Gotchas
 
-- `sort` and `reverse` copy the array. The input is not changed.
+- `Array.prototype.sort` and `reverse` change the array in place. Copy first (`[...items]`).
 - `NonEmptyArray<T>` is mutable. Calling `pop()` or `splice()` on it can empty it while the type still says it is non-empty. Use `ReadonlyNonEmptyArray<T>` for values you do not mutate.
 - `asNonEmptyArray` returns a `Maybe`, not `undefined`.
 
 ## Related
 
 - `tsentials-maybe`: the type `asNonEmptyArray` returns.
-- `tsentials-ord`: `sortBy` for sorting with an `Ord`.
+- `tsentials-ord`: pass `ord.compare` to `sort` to sort with an `Ord`.

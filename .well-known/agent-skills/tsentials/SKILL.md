@@ -88,7 +88,7 @@ type User = { age: number; active: boolean };
 const isAdult = RuleEngine.fromPredicate<User>((u) => u.age >= 18, Err.validation('Age', 'Must be 18+'));
 const isActive = RuleEngine.fromPredicate<User>((u) => u.active, Err.validation('Inactive', 'Not active'));
 
-// andAll collects every error; and/linear stop at the first one
+// andAll collects every error; and stops at the first one
 const result = RuleEngine.evaluate(RuleEngine.andAll(isAdult, isActive), { age: 12, active: false });
 console.log(result.ok ? [] : result.errors.map((e) => e.code)); // [ 'Age', 'Inactive' ]
 ```

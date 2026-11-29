@@ -314,7 +314,7 @@
     </div>
     <div class="module-card">
       <div class="module-import">tsentials/function</div>
-      <div class="module-desc">pipe, flow, identity, constant, flip — function composition and pipelines</div>
+      <div class="module-desc">pipe, flow, identity, constant — function composition and pipelines</div>
     </div>
     <div class="module-card">
       <div class="module-import">tsentials/array</div>
@@ -326,7 +326,7 @@
     </div>
     <div class="module-card">
       <div class="module-import">tsentials/ord</div>
-      <div class="module-desc">Ord&lt;T&gt; — type-safe ordering with sortBy, min, max, clamp, between</div>
+      <div class="module-desc">Ord&lt;T&gt; — type-safe ordering with compare, reverse, contramap, struct</div>
     </div>
     <div class="module-card">
       <div class="module-import">tsentials/predicate</div>
@@ -545,16 +545,16 @@ doubleAndStringify(<span class="num">5</span>); <span class="cmt">// "10"</span>
         <span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span>
         <span>Ord&lt;T&gt; — type-safe ordering</span>
       </div>
-      <pre><code><span class="kw">import</span> { <span class="type">Ord</span>, <span class="fn">sortBy</span>, <span class="fn">clamp</span> } <span class="kw">from</span> <span class="str">'tsentials/ord'</span>;
+      <pre><code><span class="kw">import</span> { <span class="type">Ord</span>, <span class="fn">reverse</span> } <span class="kw">from</span> <span class="str">'tsentials/ord'</span>;
 
 <span class="kw">interface</span> <span class="type">User</span> { <span class="kw">readonly</span> age: <span class="type">number</span>; }
 
 <span class="kw">const</span> users: <span class="type">User</span>[] = [{ age: <span class="num">35</span> }, { age: <span class="num">25</span> }, { age: <span class="num">30</span> }];
 
 <span class="kw">const</span> byAge = <span class="type">Ord</span>.<span class="fn">contramap</span>(<span class="type">Ord</span>.number, (u: <span class="type">User</span>) => u.age);
-<span class="fn">sortBy</span>(users, byAge); <span class="cmt">// [{ age: 25 }, { age: 30 }, { age: 35 }]</span>
+[...users].<span class="fn">sort</span>(byAge.compare); <span class="cmt">// [{ age: 25 }, { age: 30 }, { age: 35 }]</span>
 
-<span class="fn">clamp</span>(<span class="type">Ord</span>.number, <span class="num">0</span>, <span class="num">100</span>, <span class="num">150</span>); <span class="cmt">// 100</span></code></pre>
+[...users].<span class="fn">sort</span>(<span class="fn">reverse</span>(byAge).compare); <span class="cmt">// [{ age: 35 }, { age: 30 }, { age: 25 }]</span></code></pre>
     </div>
 
     <div class="example">

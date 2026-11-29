@@ -2,7 +2,8 @@
  * pipe: left-to-right function composition starting with a value.
  *
  * Builds a pipeline by threading a value through a sequence of unary functions.
- * Each function receives the output of the previous one.
+ * Each function receives the output of the previous one. Typed for up to 15 functions;
+ * split a longer pipeline into two `pipe` calls.
  *
  * @example
  * const result = pipe(
@@ -181,8 +182,9 @@ export function pipe(a: unknown, ...fns: ReadonlyArray<(x: unknown) => unknown>)
 /**
  * flow: left-to-right function composition returning a new function.
  *
- * Combines multiple unary functions into a single function.
- * Each function receives the output of the previous one.
+ * Combines multiple functions into a single function. The first one may take several
+ * arguments, every later one takes one. Typed for up to 9 functions (fewer than `pipe`);
+ * nest a `flow` inside another for more.
  *
  * @example
  * const doubleAndStringify = flow(
@@ -297,6 +299,8 @@ export function constant<A>(a: A): () => A {
  * const subtract = (a: number, b: number) => a - b;
  * const rSubtract = flip(subtract);
  * rSubtract(3, 10); // 7
+ *
+ * @deprecated Write the swap inline, such as `(b, a) => f(a, b)`. Removed in 5.0.
  */
 export function flip<A, B, C>(f: (a: A, b: B) => C): (b: B, a: A) => C {
   return (b, a) => f(a, b);

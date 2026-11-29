@@ -86,7 +86,7 @@ const toVoid = <T>(result: Result<T>): VoidResult =>
  * class UserValidator extends Validator<User> {
  *   protected configure(rules: RuleContext<User>) {
  *     rules.for('name').notEmpty().maxLength(50);
- *     rules.for('email').notEmpty().emailAddress();
+ *     rules.for('email').notEmpty().matches(/^[^@\s]+@[^@\s]+\.[^@\s]+$/);
  *   }
  * }
  * new UserValidator().validate(user);                  // Result<User>

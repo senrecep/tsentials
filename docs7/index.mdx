@@ -74,10 +74,10 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. The package is ESM onl
 | `tsentials/clone` | `Cloneable<T>`, `deepClone`, `cloneArray` |
 | `tsentials/union` | `Union<T>` |
 | `tsentials/json` | `Json`, `JsonObject`, `JsonArray`, `JsonPrimitive`, `safeJsonParse`, `safeJsonStringify`, `parseAndValidate`, type guards |
-| `tsentials/function` | `pipe`, `flow`, `identity`, `constant`, `flip` |
-| `tsentials/array` | `NonEmptyArray<T>`, `head`, `tail`, `last`, `init`, `asNonEmptyArray` |
+| `tsentials/function` | `pipe`, `flow`, `identity`, `constant` |
+| `tsentials/array` | `NonEmptyArray<T>`, `head`, `last`, `isNonEmpty`, `asNonEmptyArray` |
 | `tsentials/eq` | `Eq<T>` |
-| `tsentials/ord` | `Ord<T>`, `sortBy`, `min`, `max`, `clamp`, `between`, `betweenExclusive` |
+| `tsentials/ord` | `Ord<T>`, `reverse`, `contramap`, `struct` |
 | `tsentials/predicate` | `Predicate<T>`, `Refinement<A, B>` |
 | `tsentials/these` | `These<E, A>` |
 | `tsentials/tree` | `Tree<T>`, `drawTree` |
@@ -558,11 +558,11 @@ const asyncResult = await RuleEngine.evaluateAsync(RuleEngine.andAsync(notBanned
 console.log(codes(asyncResult)); // User.Inactive
 ```
 
-- `and` and `linear` stop at the first failure. `andAll` collects all errors. `or` needs one pass.
+- `and` stops at the first failure. `andAll` collects all errors. `or` needs one pass. `linear` and `linearAsync` are deprecated: use `and` and `andAsync`, which behave the same.
 - An empty rule list fails with the `Validation` code `EMPTY_RULE_ARRAY`, in every combinator, sync and async.
 - Every combinator node is guarded: a throwing rule becomes `Rule.EvaluationFailed` (`Unexpected`), so `or` can still pass on a later child and `if` takes the else branch.
-- Async: `andAsync`, `andAllAsync`, `linearAsync`, `orAsync`, `ifAsync`. `AsyncRule<T>` is `(ctx, signal?) => Promise<VoidResult>`. With `{ signal }`, a caller abort rejects `evaluateAsync` (see [Cancellation](#cancellation-abortsignal)).
-- Typed rules return a value. `andTyped` collects all errors and keeps the first rule's value. `ifTyped(cond, then, else?)` and `ifTypedAsync` return the condition's failure when there is no else. `evaluate` on a typed rule returns its `Result<T>`.
+- Async: `andAsync`, `andAllAsync`, `orAsync`, `ifAsync`. `AsyncRule<T>` is `(ctx, signal?) => Promise<VoidResult>`. With `{ signal }`, a caller abort rejects `evaluateAsync` (see [Cancellation](#cancellation-abortsignal)).
+- Typed rules return a value. `andTyped` runs every rule, collects all errors and keeps the first rule's value. `linearTyped` stops at the first failure and keeps the last rule's value. `ifTyped(cond, then, else?)` and `ifTypedAsync` return the condition's failure when there is no else. `evaluate` on a typed rule returns its `Result<T>`.
 
 ---
 
@@ -1171,7 +1171,7 @@ console.log(isJson(cyclic)); // false (a cycle returns false instead of throwing
 | Code | Cause |
 |------|-------|
 | `Json.SyntaxError` | `JSON.parse` failed on malformed input |
-| `Json.ValidationError` | The parsed value is not valid JSON data |
+| `Json.ValidationError` | `safeJsonParse`: a number is too large to represent, such as `1e400` (it parses to `Infinity`) |
 | `Json.TypeValidationError` | `parseAndValidate`: the type guard returned `false` |
 | `<path>.Invalid` | `parseAndValidate` with a Standard Schema: one error per issue |
 | `Json.StringifyFailed` | `JSON.stringify` failed, for example on a cycle |
@@ -1255,19 +1255,20 @@ Each variant has `decode(fields)` returning `Result`, and optional `wire` (defau
 ## pipe and flow
 
 ```ts
-import { pipe, flow, identity, constant, flip } from 'tsentials/function';
+import { pipe, flow, identity, constant } from 'tsentials/function';
 
 // pipe threads a value through unary functions (up to 15 steps, fully typed).
 console.log(pipe(5, (n) => n * 2, (n) => n + 1, (n) => String(n))); // 11
 
-// flow composes functions into a reusable one.
+// flow composes functions into a reusable one (up to 9 steps, fully typed).
 const doubleAndStringify = flow((n: number) => n * 2, (n) => String(n));
 console.log(doubleAndStringify(5)); // 10
 
 console.log(identity(42)); // 42
 console.log(constant(true)()); // true
-console.log(flip((a: number, b: number) => a - b)(3, 10)); // 7
 ```
+
+`pipe` is typed for up to 15 functions and `flow` for up to 9. Split a longer `pipe` into two calls, or nest one `flow` in another. `flip` is deprecated: write the swap inline, such as `(b, a) => f(a, b)`.
 
 ---
 
@@ -1276,12 +1277,12 @@ console.log(flip((a: number, b: number) => a - b)(3, 10)); // 7
 An array type with at least one element, so `head` and `last` need no null check.
 
 ```ts
-import { NonEmptyArray, asNonEmptyArray, isNonEmpty, prepend, append, head, tail, last, init } from 'tsentials/array';
+import { type NonEmptyArray, asNonEmptyArray, isNonEmpty, head, last } from 'tsentials/array';
 import { Maybe } from 'tsentials/maybe';
 
 const items: NonEmptyArray<string> = ['a', 'b', 'c'];
 console.log(head(items), last(items)); // a c
-console.log(tail(items), init(items)); // [ 'b', 'c' ] [ 'a', 'b' ]
+console.log(items.slice(1), items.slice(0, -1)); // [ 'b', 'c' ] [ 'a', 'b' ]
 
 console.log(Maybe.isNone(asNonEmptyArray([]))); // true
 console.log(Maybe.getOrUndefined(asNonEmptyArray([1, 2]))); // [ 1, 2 ]
@@ -1289,12 +1290,17 @@ console.log(Maybe.getOrUndefined(asNonEmptyArray([1, 2]))); // [ 1, 2 ]
 const values: number[] = [1, 2, 3];
 if (isNonEmpty(values)) console.log(head(values)); // 1
 
-console.log(prepend(0, [1, 2]), append([1, 2], 3)); // [ 0, 1, 2 ] [ 1, 2, 3 ]
+// A readonly array narrows to ReadonlyNonEmptyArray and stays readonly.
+const frozen: readonly number[] = [4, 5];
+if (isNonEmpty(frozen)) console.log(last(frozen)); // 5
 
-// map, reverse and sort keep the guarantee; filter returns a plain array.
-console.log(NonEmptyArray.map(items, (s) => s.toUpperCase())); // [ 'A', 'B', 'C' ]
-console.log(NonEmptyArray.filter(items, (s) => s !== 'a')); // [ 'b', 'c' ]
+// Build one with an annotated literal; narrow the result of map with isNonEmpty.
+const withZero: NonEmptyArray<number> = [0, ...values];
+const upper = items.map((s) => s.toUpperCase());
+if (isNonEmpty(upper)) console.log(head(upper), withZero); // A [ 0, 1, 2, 3 ]
 ```
+
+`tail`, `init`, `prepend`, `append`, `toArray` and `NonEmptyArray.map`, `filter`, `reverse` and `sort` are deprecated. Use the array methods (`slice(1)`, `slice(0, -1)`, `map`, `filter`, `[...xs].reverse()`, `[...xs].sort(compare)`) and narrow with `isNonEmpty` when you need a `NonEmptyArray` again.
 
 ---
 
@@ -1304,7 +1310,7 @@ console.log(NonEmptyArray.filter(items, (s) => s !== 'a')); // [ 'b', 'c' ]
 
 ```ts
 import { Eq } from 'tsentials/eq';
-import { Ord, sortBy, min, max, clamp, between, betweenExclusive, reverse } from 'tsentials/ord';
+import { Ord, reverse } from 'tsentials/ord';
 
 interface User {
   readonly id: number;
@@ -1324,18 +1330,16 @@ const carol: User = { id: 1, name: 'Carol', age: 35 };
 const alice: User = { id: 2, name: 'Alice', age: 30 };
 const byAge = Ord.contramap(Ord.number, (u: User) => u.age);
 
-console.log(sortBy([carol, alice], byAge).map((u) => u.name)); // [ 'Alice', 'Carol' ]
-console.log(sortBy([alice, carol], reverse(byAge)).map((u) => u.name)); // [ 'Carol', 'Alice' ]
-console.log(min(byAge, carol, alice).name, max(byAge, carol, alice).name); // Alice Carol
-console.log(clamp(Ord.number, 0, 100, 150)); // 100
-console.log(between(Ord.number, 0, 100, 42), betweenExclusive(Ord.number, 0, 100, 100)); // true false
+console.log([carol, alice].sort(byAge.compare).map((u) => u.name)); // [ 'Alice', 'Carol' ]
+console.log([alice, carol].sort(reverse(byAge).compare).map((u) => u.name)); // [ 'Carol', 'Alice' ]
+console.log(byAge.compare(carol, alice) <= 0 ? carol.name : alice.name); // Alice (the younger)
 
 // Field by field, stops at the first difference.
 const byNameThenAge = Ord.struct({ name: Ord.string, age: Ord.number });
 console.log(byNameThenAge.compare(alice, carol)); // -1
 ```
 
-`sortBy` returns a sorted copy. `clamp` throws when the lower bound is greater than the upper bound.
+Pass `ord.compare` to `Array.prototype.sort`; copy the array first (`[...xs]`) to keep the original. `sortBy`, `min`, `max`, `clamp`, `between` and `betweenExclusive` are deprecated: write the comparison with `ord.compare` instead.
 
 ---
 
@@ -1487,6 +1491,8 @@ console.log(toSnakeCase('Hello123World')); // hello_123_world
 
 The functions split camelCase, PascalCase and mixed input in any script. Any character that is not a letter, combining mark or digit separates words, and a run of digits is its own word.
 
+Import them from `tsentials/string`. The copies exported from the root `tsentials` entry are deprecated and will be removed in 5.0.
+
 ---
 
 ## UUID
@@ -1525,6 +1531,7 @@ Eager, `Result`-based model validation (`tsentials/validation`).
 - The default cascade is `Stop`: the first failure on a chain skips the rest of that chain. `cascade(CascadeMode.Continue)` collects every failure.
 - Every built-in rule skips `null` and `undefined` except `notNull`, `notEmpty` and `equal`. Put `notEmpty()` first to require a value.
 - The error code is `<path>.<Rule>`, such as `address.city.NotEmpty`.
+- `emailAddress` is deprecated. Check the shape with `matches(pattern)` or `must(predicate, code, message)`, and confirm the address by sending mail to it.
 
 ```ts
 import { Validator, CascadeMode, type RuleContext } from 'tsentials/validation';
@@ -1537,13 +1544,13 @@ const codes = (r: Result<unknown>) => (r.ok ? 'ok' : r.errors.map((e) => e.code)
 
 const r = Validator.validate(user, (rules) => {
   rules.for('name').notEmpty().maxLength(50);
-  rules.for('email').notEmpty().emailAddress();
+  rules.for('email').notEmpty().matches(/^[^@\s]+@[^@\s]+\.[^@\s]+$/);
   rules.for('address.city').notEmpty();
   rules.forEach('items', (item) => {
     item.for('sku').notEmpty();
   });
 });
-console.log(codes(r)); // name.NotEmpty, email.EmailAddress, address.city.NotEmpty, items[0].sku.NotEmpty
+console.log(codes(r)); // name.NotEmpty, email.Matches, address.city.NotEmpty, items[0].sku.NotEmpty
 
 class UserValidator extends Validator<User> {
   protected configure(rules: RuleContext<User>) {

@@ -19,6 +19,8 @@ import { defineEnum, enumValueErrorToAppError } from 'tsentials/enums';
 import type { EnumMember, EnumDefinition, EnumParseOptions, EnumNaming, EnumValueError } from 'tsentials/enums';
 ```
 
+The naming helpers `convertEnumName`, `toCamelCaseName` and `toSeparated` are deprecated and will be removed in 5.0. Pick the policy with the `naming` option of `defineEnum`, and read a wire name with `format(member)` or `wireNames`.
+
 ## Define
 
 ```ts

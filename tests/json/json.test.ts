@@ -177,6 +177,16 @@ describe('safeJsonParse (ValidationError branch)', () => {
     }
   });
 
+  it('returns Json.ValidationError for a number that overflows to Infinity', () => {
+    for (const text of ['1e400', '{"n":[-1e999]}']) {
+      const error = Result.firstError(safeJsonParse(text));
+      expect(error?.code).toBe('Json.ValidationError');
+      expect(error?.description).toBe(
+        'The JSON text contains a number too large to represent (it parses to Infinity or -Infinity).',
+      );
+    }
+  });
+
   it('uses fallback message when JSON.parse throws a non-Error value', () => {
     vi.spyOn(JSON, 'parse').mockImplementation(() => {
       throw 'string error';

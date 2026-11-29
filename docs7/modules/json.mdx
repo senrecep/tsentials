@@ -23,7 +23,7 @@ import type { Discriminated, Json, JsonArray, JsonObject, JsonPrimitive } from '
 | Code | Type | From | Cause |
 |------|------|------|-------|
 | `Json.SyntaxError` | Validation | `safeJsonParse`, `parseAndValidate` | `JSON.parse` threw; the description is its message |
-| `Json.ValidationError` | Validation | `safeJsonParse` | the parsed value fails `isJson`, for example `1e999` parses to `Infinity` |
+| `Json.ValidationError` | Validation | `safeJsonParse` | a number is too large to represent: `1e999` parses to `Infinity`, which is not JSON data. This is the only case, because `JSON.parse` returns JSON data otherwise |
 | `Json.TypeValidationError` | Validation | `parseAndValidate` | your type guard returned `false` |
 | `Json.StringifyFailed` | Unexpected | `safeJsonStringify` | `JSON.stringify` threw, for example on a circular reference |
 | `Json.NotAnObject` | Validation | `defineDiscriminated` codec | the value is not a plain object |

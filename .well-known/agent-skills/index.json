@@ -22,7 +22,7 @@
     },
     {
       "name": "tsentials-rules",
-      "description": "Use when composing business rules in TypeScript with tsentials/rules. A Rule<T> is a function returning VoidResult. Combine rules with RuleEngine.and/andAll/linear/or/if (sync) or their Async variants, build them with fromPredicate, and run them with evaluate (sync, never throws) or evaluateAsync (AbortSignal-aware).",
+      "description": "Use when composing business rules in TypeScript with tsentials/rules. A Rule<T> is a function returning VoidResult. Combine rules with RuleEngine.and/andAll/or/if (sync) or their Async variants, build them with fromPredicate, and run them with evaluate (sync, never throws) or evaluateAsync (AbortSignal-aware).",
       "files": ["SKILL.md"]
     },
     {
@@ -57,12 +57,12 @@
     },
     {
       "name": "tsentials-function",
-      "description": "Use when building pipelines or composing functions. pipe threads a value through functions, flow builds a reusable composed function, plus identity, constant and flip.",
+      "description": "Use when building pipelines or composing functions. pipe threads a value through functions, flow builds a reusable composed function, plus identity and constant. flip is deprecated.",
       "files": ["SKILL.md"]
     },
     {
       "name": "tsentials-array",
-      "description": "Use when working with arrays that must have at least one element. NonEmptyArray<T> type, head/last/tail/init without undefined checks, isNonEmpty and asNonEmptyArray to narrow plain arrays, prepend/append to build one, and map/sort/reverse that keep the guarantee.",
+      "description": "Use when working with arrays that must have at least one element. NonEmptyArray<T> and ReadonlyNonEmptyArray<T> types, head/last without undefined checks, and isNonEmpty and asNonEmptyArray to narrow plain arrays. tail, init, prepend, append, toArray and the map/filter/reverse/sort helpers are deprecated in favour of array methods.",
       "files": ["SKILL.md"]
     },
     {
@@ -72,7 +72,7 @@
     },
     {
       "name": "tsentials-ord",
-      "description": "Use when you need type-safe ordering. Ord<T> with compare, sortBy for sorting arrays, min/max, clamp/between/betweenExclusive for range checks, reverse for descending order, and contramap/struct for ordering objects by fields.",
+      "description": "Use when you need type-safe ordering. Ord<T> with compare for sorting and range checks, reverse for descending order, and contramap/struct for ordering objects by fields. sortBy, min, max, clamp, between and betweenExclusive are deprecated.",
       "files": ["SKILL.md"]
     },
     {

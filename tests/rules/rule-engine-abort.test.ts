@@ -132,7 +132,6 @@ describe('async combinators forward the signal and stop on abort', () => {
     };
 
   it.each([
-    ['linearAsync', RuleEngine.linearAsync, ok],
     ['andAsync', RuleEngine.andAsync, ok],
     ['andAllAsync', RuleEngine.andAllAsync, ok],
     ['orAsync', RuleEngine.orAsync, fail],
@@ -146,7 +145,6 @@ describe('async combinators forward the signal and stop on abort', () => {
   });
 
   it.each([
-    ['linearAsync', RuleEngine.linearAsync, ok],
     ['andAsync', RuleEngine.andAsync, ok],
     ['andAllAsync', RuleEngine.andAllAsync, ok],
     ['orAsync', RuleEngine.orAsync, fail],
@@ -276,9 +274,9 @@ describe('per-node exception guard (every node turns a throw into a failure)', (
     expect(next).not.toHaveBeenCalled();
   });
 
-  it('linear stops at a throwing child with Rule.EvaluationFailed', () => {
+  it('and stops at a throwing child with Rule.EvaluationFailed', () => {
     const next = vi.fn(() => Result.ok());
-    const r = RuleEngine.linear(throwing, next)({});
+    const r = RuleEngine.and(throwing, next)({});
     expect(Result.firstError(r)?.code).toBe('Rule.EvaluationFailed');
     expect(next).not.toHaveBeenCalled();
   });

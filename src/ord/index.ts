@@ -4,7 +4,7 @@
  * Provides composable comparison logic for sorting, min/max, and ordered collections.
  *
  * @example
- * import { Ord, sortBy, min, max, contramap } from 'tsentials/ord';
+ * import { Ord, contramap } from 'tsentials/ord';
  *
  * interface User {
  *   readonly age: number;
@@ -12,9 +12,7 @@
  * }
  *
  * const byAge = contramap(Ord.number, (u: User) => u.age);
- * const sorted = sortBy(users, byAge);
- *
- * const youngest = min(byAge, userA, userB);
+ * const sorted = [...users].sort(byAge.compare);
  */
 
 import { type Eq, strict } from '../eq/index.js';
@@ -131,6 +129,8 @@ export function struct<A extends object>(ords: { [K in keyof A]: Ord<A[K]> }): O
  *
  * @example
  * const sorted = sortBy(users, byAge);
+ *
+ * @deprecated Use `[...items].sort(ord.compare)`. Removed in 5.0.
  */
 export function sortBy<A>(as: ReadonlyArray<A>, ord: Ord<A>): Array<A> {
   return [...as].sort((a, b) => ord.compare(a, b));
@@ -138,6 +138,8 @@ export function sortBy<A>(as: ReadonlyArray<A>, ord: Ord<A>): Array<A> {
 
 /**
  * Returns the lesser of two values according to the Ord.
+ *
+ * @deprecated Use `ord.compare(first, second) <= 0 ? first : second`. Removed in 5.0.
  */
 export function min<A>(ord: Ord<A>, first: A, second: A): A {
   return ord.compare(first, second) <= 0 ? first : second;
@@ -145,6 +147,8 @@ export function min<A>(ord: Ord<A>, first: A, second: A): A {
 
 /**
  * Returns the greater of two values according to the Ord.
+ *
+ * @deprecated Use `ord.compare(first, second) >= 0 ? first : second`. Removed in 5.0.
  */
 export function max<A>(ord: Ord<A>, first: A, second: A): A {
   return ord.compare(first, second) >= 0 ? first : second;
@@ -152,6 +156,8 @@ export function max<A>(ord: Ord<A>, first: A, second: A): A {
 
 /**
  * Clamps a value between a minimum and maximum.
+ *
+ * @deprecated Use `ord.compare(value, lower) < 0 ? lower : ord.compare(value, upper) > 0 ? upper : value` (clamp also throws when lower > upper). Removed in 5.0.
  */
 export function clamp<A>(ord: Ord<A>, lower: A, upper: A, value: A): A {
   if (ord.compare(lower, upper) > 0) {
@@ -162,6 +168,8 @@ export function clamp<A>(ord: Ord<A>, lower: A, upper: A, value: A): A {
 
 /**
  * Checks whether a value is between a minimum and maximum (inclusive).
+ *
+ * @deprecated Use `ord.compare(value, lower) >= 0 && ord.compare(value, upper) <= 0`. Removed in 5.0.
  */
 export function between<A>(ord: Ord<A>, lower: A, upper: A, value: A): boolean {
   return ord.compare(value, lower) >= 0 && ord.compare(value, upper) <= 0;
@@ -169,6 +177,8 @@ export function between<A>(ord: Ord<A>, lower: A, upper: A, value: A): boolean {
 
 /**
  * Checks whether a value is strictly between a minimum and maximum (both bounds excluded).
+ *
+ * @deprecated Use `ord.compare(value, lower) > 0 && ord.compare(value, upper) < 0`. Removed in 5.0.
  */
 export function betweenExclusive<A>(ord: Ord<A>, lower: A, upper: A, value: A): boolean {
   return ord.compare(value, lower) > 0 && ord.compare(value, upper) < 0;
@@ -184,10 +194,16 @@ export const Ord = {
   reverse,
   contramap,
   struct,
+  /** @deprecated Use `[...items].sort(ord.compare)`. Removed in 5.0. */
   sortBy,
+  /** @deprecated Use `ord.compare(first, second) <= 0 ? first : second`. Removed in 5.0. */
   min,
+  /** @deprecated Use `ord.compare(first, second) >= 0 ? first : second`. Removed in 5.0. */
   max,
+  /** @deprecated Use `ord.compare(value, lower) < 0 ? lower : ord.compare(value, upper) > 0 ? upper : value` (clamp also throws when lower > upper). Removed in 5.0. */
   clamp,
+  /** @deprecated Use `ord.compare(value, lower) >= 0 && ord.compare(value, upper) <= 0`. Removed in 5.0. */
   between,
+  /** @deprecated Use `ord.compare(value, lower) > 0 && ord.compare(value, upper) < 0`. Removed in 5.0. */
   betweenExclusive,
 } as const;

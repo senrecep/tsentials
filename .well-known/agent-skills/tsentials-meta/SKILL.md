@@ -23,12 +23,12 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. ESM only.
 | `tsentials/rules` | `RuleEngine`, `Rule`, `AsyncRule`, `TypedRule` | `tsentials-rules` |
 | `tsentials/union` | `Union` tagged unions | `tsentials-union` |
 | `tsentials/these` | `These` (Left, Right or Both) | `tsentials-these` |
-| `tsentials/function` | `pipe`, `flow`, `identity`, `constant`, `flip` | `tsentials-function` |
+| `tsentials/function` | `pipe`, `flow`, `identity`, `constant` | `tsentials-function` |
 | `tsentials/array` | `NonEmptyArray`, `head`, `last`, `isNonEmpty`, `asNonEmptyArray` | `tsentials-array` |
 | `tsentials/tree` | `Tree`, `drawTree` | `tsentials-tree` |
 | `tsentials/record` | `Record` object utilities | `tsentials-record` |
 | `tsentials/eq` | `Eq` | `tsentials-eq` |
-| `tsentials/ord` | `Ord`, `sortBy`, `min`, `max`, `clamp`, `between` | `tsentials-ord` |
+| `tsentials/ord` | `Ord`, `reverse`, `contramap`, `struct` | `tsentials-ord` |
 | `tsentials/predicate` | `Predicate`, `Refinement` | `tsentials-predicate` |
 | `tsentials/string` | `toPascalCase`, `toCamelCase`, `toKebabCase`, `toSnakeCase`, `toMacroCase`, `toTrainCase`, `toTitleCase`, `toUnderscoreCamelCase` | `tsentials-string` |
 | `tsentials/uuid` | `uuidv7`, `monotonicUuidv7`, `uuidv5`, `createUuidv5`, `UuidNamespaces` | `tsentials-uuid` |
@@ -58,12 +58,12 @@ import { asMaybe, choose, Maybe, tryFind, tryFirst, tryLast } from 'tsentials/ma
 import { type AsyncRule, type Rule, RuleEngine } from 'tsentials/rules';
 import { Union } from 'tsentials/union';
 import { These } from 'tsentials/these';
-import { constant, flip, flow, identity, pipe } from 'tsentials/function';
+import { constant, flow, identity, pipe } from 'tsentials/function';
 import { asNonEmptyArray, head, isNonEmpty, last, NonEmptyArray } from 'tsentials/array';
 import { drawTree, Tree } from 'tsentials/tree';
 import { Record } from 'tsentials/record';
 import { Eq } from 'tsentials/eq';
-import { between, clamp, max, min, Ord, sortBy } from 'tsentials/ord';
+import { contramap, Ord, reverse, struct } from 'tsentials/ord';
 import { Predicate } from 'tsentials/predicate';
 import { toCamelCase, toKebabCase, toPascalCase, toSnakeCase } from 'tsentials/string';
 import { createUuidv5, monotonicUuidv7, UuidNamespaces, uuidv5, uuidv7 } from 'tsentials/uuid';

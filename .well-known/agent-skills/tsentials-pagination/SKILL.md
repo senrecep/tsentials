@@ -17,7 +17,7 @@ Offset paging and keyset (cursor) paging. Import from `tsentials/pagination`; th
 ```ts no-run
 import { paginate, keysetOrdering, keysetPaginate } from 'tsentials/pagination';
 import { planKeysetPage, createKeysetPageResponse, keysetPredicate, keysetPredicateToSql } from 'tsentials/pagination';
-import { encodeCursor, decodeCursor, normalizePaginationRequest, normalizeCursorRequest, skipCount, createPaginationResponse } from 'tsentials/pagination';
+import { encodeCursor, decodeCursor, normalizePaginationRequest, skipCount, createPaginationResponse } from 'tsentials/pagination';
 import type { PaginationResponse, KeysetPaginationResponse, CursorProtector } from 'tsentials/pagination';
 ```
 
@@ -41,7 +41,7 @@ console.log(found.items.map((u) => u.name), found.totalCount); // [ 'Ann', 'Dan'
 
 - Options: `search`, `includeTotalCount` and `maxPageSize` (default 100). `pageNumber` is clamped to at least 1, and `pageSize` to `[1, maxPageSize]`. Offset helpers never throw on out-of-range input.
 - `search` is trimmed; the filter runs only when the term is not empty.
-- For database queries use `normalizePaginationRequest(request, max?)`, `skipCount(request)` (the OFFSET) and `createPaginationResponse(items, pageNumber, pageSize, totalCount)`. `normalizeCursorRequest(request, maxLimit?)` trims `search` and clamps `limit` (default 10) for your own cursor requests.
+- For database queries use `normalizePaginationRequest(request, max?)`, `skipCount(request)` (the OFFSET) and `createPaginationResponse(items, pageNumber, pageSize, totalCount)`. `normalizeCursorRequest`, `CursorPaginationRequest` and `NormalizedCursorPaginationRequest` are deprecated and will be removed in 5.0: use keyset paging (`KeysetPaginationRequest` with `planKeysetPage` or `keysetPaginate`), which validates the cursor.
 
 ## Keyset paging (in memory)
 
