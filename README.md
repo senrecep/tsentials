@@ -18,6 +18,8 @@ Railway-oriented programming for TypeScript. Functions return `Result<T>` or `Ma
 > **[Your Function Signature Is Lying →](https://www.senrecep.com/en/blog/your-function-signature-is-lying)**
 > Why `try/catch` falls short in TypeScript, and the design decisions behind `tsentials`.
 
+Upgrading to 5.0? Read [Deprecated in 4.3, removed in 5.0](docs/MIGRATION-5.md) for every deprecated API and what to use instead.
+
 ## Contents
 
 - [Install](#install)

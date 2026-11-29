@@ -65,7 +65,8 @@
         "pages": [
           "guides/behaviour-changes",
           "guides/idempotency",
-          "guides/mediator-recipes"
+          "guides/mediator-recipes",
+          "guides/migration-5"
         ]
       },
       {
