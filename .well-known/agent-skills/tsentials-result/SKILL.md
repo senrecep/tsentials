@@ -227,7 +227,7 @@ console.log(Result.firstError(Result.fromJSON(JSON.parse('{"value":3}'))).code);
 | Function | Notes |
 |----------|-------|
 | `success(value)`, `ok()`, `failure(...errors)`, `failureFrom(errors)` | `fromValue` and `fromError` are aliases |
-| `successIf(cond, value, err)`, `failIf(cond, value, err)` | Conditional creation |
+| `successIf(cond, value, err)` | Conditional creation |
 | `try(fn, onError?)`, `tryAsync(fn, onError?, { signal }?)` | Thrown value → failure; `fn` gets the signal |
 | `fromJSON<T>(json)` | Accepts `{ ok, value }` / `{ ok: false, errors }` and also `{ isSuccess, isFailure, value, errors }` with keys in any case. A bad shape is a Validation failure `Result.InvalidJson` (`AppError.InvalidJson` per bad error entry). `value` is not validated |
 | `isSuccess(r)`, `isFailure(r)` | Type guards |
@@ -240,29 +240,27 @@ console.log(Result.firstError(Result.fromJSON(JSON.parse('{"value":3}'))).code);
 |----------|-------|
 | `then(r, fn)` | Bind: `fn` returns a `Result<U>` |
 | `map(r, fn)` | Transform the value |
-| `ensure(r, pred, err)`, `failWhen(r, pred, err)` | Guard. `err` may be `(value) => AppError`, called only when the guard fails |
+| `ensure(r, pred, err)` | Guard. `err` may be `(value) => AppError`, called only when the guard fails |
 | `thenEnsure(r, check)` | `check` returns a `Result`; keeps the original value, returns the check's errors on failure |
 | `ensureNotNull(r, err)` | Fails on `null`/`undefined`, narrows the type |
 | `tap`, `tapError`, `tapErrorFirst` | Side effects |
-| `bindIf`, `tapIf`, `tapErrorIf` | `cond: boolean \| (value or errors) => boolean` |
+| `bindIf(r, cond, fn)` | `cond: boolean \| (value) => boolean` |
 | `mapError(r, fn)`, `mapEachError(r, fn)` | Transform the error array, or each error in order |
 | `tryCatch(r, fn, err?)` | Apply a throwing `fn` to the value |
-| `match`, `matchFirst`, `matchLast` | Exit with a value |
-| `switch`, `switchFirst`, `switchLast` | Exit with side effects only |
+| `match` | Exit with a value |
 | `always(r, fn)` | Returns `fn(result)` |
 
 ### Result: recover and extract
 
 | Function | Notes |
 |----------|-------|
-| `compensate(r, fn)`, `compensateFirst(r, fn)` | `fn` gets all errors / the first error and returns a new `Result` |
+| `compensate(r, fn)` | `fn` gets all errors and returns a new `Result` |
 | `recover(r, match, fn)` | `match` is an `ErrorType` or a predicate. Scans ALL errors; the first match goes to `fn` |
-| `recoverFirst(r, match, fn)` | Recovers only if the FIRST error matches |
 | `else(r, fallback)` | `fallback: T \| (errors) => T`, returns a success |
 | `unwrap(r)` | Value, or throws `ResultUnwrapError` (a `DomainError` carrying the errors) |
 | `unwrapOr(r, default)`, `unwrapOrElse(r, fn)` | Value or fallback |
 | `unwrapOrThrow(r, messageOrError?)` | A string becomes the `ResultUnwrapError` message; an `Error` is thrown as is |
-| `deconstruct(r)`, `tryGet(r)` | `[ok, value, errors]`; `deconstruct` uses `null`, `tryGet` uses `undefined` for the missing parts |
+| `deconstruct(r)` | `[ok, value, errors]`; `null` for the missing parts |
 
 ### Result: combine
 
@@ -280,7 +278,7 @@ console.log(Result.firstError(Result.fromJSON(JSON.parse('{"value":3}'))).code);
 
 ### Result: async variants
 
-`thenAsync`, `mapAsync`, `ensureAsync`, `thenEnsureAsync`, `tapAsync`, `tapErrorAsync`, `mapErrorAsync`, `mapEachErrorAsync`, `compensateAsync`, `compensateFirstAsync`, `recoverAsync`, `recoverFirstAsync`, `bindIfAsync`, `alwaysAsync`, `tryCatchAsync`. Each takes a sync `Result` and an async callback and returns a `Promise<Result>` (`alwaysAsync` returns `Promise<U>`).
+`thenAsync`, `mapAsync`, `ensureAsync`, `thenEnsureAsync`, `tapAsync`, `tapErrorAsync`, `mapErrorAsync`, `mapEachErrorAsync`, `compensateAsync`, `recoverAsync`, `bindIfAsync`, `alwaysAsync`, `tryCatchAsync`. Each takes a sync `Result` and an async callback and returns a `Promise<Result>` (`alwaysAsync` returns `Promise<U>`).
 
 ### ResultChain
 
@@ -288,9 +286,9 @@ Entry: `chain(result)` or `ResultChain.of(result)`. `ResultChain.fromPromise(pro
 
 | Kind | Methods |
 |------|---------|
-| Sync, return `ResultChain` | `bind`, `map`, `ensure`, `thenEnsure`, `tap`, `tapError`, `mapError`, `mapEachError`, `else`, `compensate`, `compensateFirst`, `recover` (all errors), `recoverFirst`, `bindIf`, `tapIf`, `tapErrorIf` |
+| Sync, return `ResultChain` | `bind`, `map`, `ensure`, `thenEnsure`, `tap`, `tapError`, `mapError`, `mapEachError`, `else`, `compensate`, `recover` (all errors), `bindIf` |
 | Exit | `match`, `always`, `unwrap()` (the `Result`), `unwrapOr`, `unwrapOrElse`, `unwrapOrThrow` |
-| Async, return `ResultAsync` | `toAsync`, `thenAsync`, `mapAsync`, `ensureAsync`, `thenEnsureAsync`, `tapAsync`, `tapErrorAsync`, `mapErrorAsync`, `mapEachErrorAsync`, `compensateAsync`, `compensateFirstAsync`, `recoverAsync`, `recoverFirstAsync`, `bindIfAsync`, `elseAsync` |
+| Async, return `ResultAsync` | `toAsync`, `thenAsync`, `mapAsync`, `ensureAsync`, `thenEnsureAsync`, `tapAsync`, `tapErrorAsync`, `mapErrorAsync`, `mapEachErrorAsync`, `compensateAsync`, `recoverAsync`, `bindIfAsync`, `elseAsync` |
 | Async exit, return `Promise<U>` | `matchAsync`, `alwaysAsync` |
 
 ### ResultAsync
@@ -298,9 +296,29 @@ Entry: `chain(result)` or `ResultChain.of(result)`. `ResultChain.fromPromise(pro
 | Kind | Members |
 |------|---------|
 | Factories | `fromAsync(promise)`, `ResultAsync.from(promise)`, `success`, `ok`, `failure`, `fromResult(result)`, `try(fn, onError?, { signal }?)`, `fromThrowable(fn, onError?)` (reusable wrapper) |
-| Steps, return `ResultAsync` | `andThen`, `map`, `ensure`, `thenEnsure`, `failWhen`, `ensureNotNull`, `tap`, `tapError`, `mapError`, `mapEachError`, `compensate`, `compensateFirst`, `recover` (all errors), `recoverFirst`, `else`, `bindIf`, `tapIf`, `tapErrorIf` |
-| Exit, return a `Promise` | `match`, `matchFirst`, `always`, `unwrap`, `unwrapOr`, `unwrapOrElse`, `unwrapOrThrow`, `toResult()` (`Promise<Result<T>>`), or `await` it |
+| Steps, return `ResultAsync` | `andThen`, `map`, `ensure`, `thenEnsure`, `ensureNotNull`, `tap`, `tapError`, `mapError`, `mapEachError`, `compensate`, `recover` (all errors), `else`, `bindIf` |
+| Exit, return a `Promise` | `match`, `always`, `unwrap`, `unwrapOr`, `unwrapOrElse`, `unwrapOrThrow`, `toResult()` (`Promise<Result<T>>`), or `await` it |
 | Static | `sequence(items, { signal }?)` → `ResultAsync<T[]>`, `partition(items, { signal }?)` → `Promise<{ ok, err }>`, `combine(...items)` → tuple |
+
+### Serializer
+
+`jsonResultSerializer` turns a `Result` into JSON text and back (`ResultSerializer` is its interface). `deserialize` returns `undefined` when the text is not a serialized result, and revives errors the way `Err.fromJSON` reads them. It is exported from `tsentials/result`; `tsentials/mediator` re-exports it.
+
+### Deprecated
+
+These still work and are removed in 5.0. Do not use them in new code. The same names on `ResultChain` and `ResultAsync` are deprecated too.
+
+| Deprecated | Use instead |
+|------------|-------------|
+| `failIf(cond, value, err)` | `successIf(!cond, value, err)` |
+| `failWhen(r, pred, err)` | `ensure(r, (v) => !pred(v), err)` |
+| `tapIf`, `tapErrorIf` | `tap` / `tapError` with the condition inside the callback |
+| `switch`, `switchFirst`, `switchLast` | `match` (`await` it when a callback is async) |
+| `matchFirst`, `matchLast` | `match` with `Result.firstError(r)` / `Result.lastError(r)` in the error branch |
+| `compensateFirst`, `compensateFirstAsync` | `compensate` / `compensateAsync` with `Result.firstError(r)` |
+| `recoverFirst`, `recoverFirstAsync` | `recover` / `recoverAsync` (they scan every error), or `compensate` with a check of the first error |
+| `elseWith(r, fn)` | `unwrapOrElse(r, fn)` |
+| `tryGet(r)` | `deconstruct(r)` (missing parts are `null`, not `undefined`) |
 
 ## Gotchas
 
@@ -311,10 +329,9 @@ Entry: `chain(result)` or `ResultChain.of(result)`. `ResultChain.fromPromise(pro
 - `fromAsync(Result.success(1))` is a type error. Use `ResultAsync.fromResult(...)`.
 - `else(fallback)` calls a function-typed `fallback` with the errors. To fall back to a function value, wrap it: `Result.else(r, () => fn)`.
 - `Result.and` collects every error, also for void results. Use `firstFailureOrSuccesses` to stop at the first failure.
-- `recover` scans all errors on `Result`, `ResultChain` and `ResultAsync`. Use `recoverFirst` to look at the first error only.
-- The sync `tap`, `tapError`, `tapErrorFirst`, `tapIf`, `tapErrorIf` and `switch*` do not await `fn`. A returned promise is dropped, and its rejection surfaces as an unhandled `TypeError` that names the method, with the original error as `cause`. Use `tapAsync`, a `ResultAsync` chain, or `await Result.match(...)`.
+- `recover` scans all errors on `Result`, `ResultChain` and `ResultAsync`. To act on the first error only, use `compensate` and check `Result.firstError(r)`.
+- The sync `tap`, `tapError` and `tapErrorFirst` (and the deprecated `tapIf`, `tapErrorIf` and `switch*`) do not await `fn`. A returned promise is dropped, and its rejection surfaces as an unhandled `TypeError` that names the method, with the original error as `cause`. Use `tapAsync`, a `ResultAsync` chain, or `await Result.match(...)`.
 - `resultToMaybe` turns a `null`/`undefined` success, including `Result.ok()`, into None.
-- `elseWith` on `Result`, `ResultChain` and `ResultAsync` is deprecated. Use `unwrapOrElse`.
 
 ## Related skills
 

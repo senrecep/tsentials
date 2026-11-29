@@ -136,7 +136,7 @@ console.log(parsed.ok); // false
 console.log(Result.ok()); // { ok: true, value: undefined }
 ```
 
-`Result.failIf(cond, value, err)` is the reverse of `successIf`. `Result.failureFrom(errors)` builds a failure from an array of at least one error.
+`Result.failureFrom(errors)` builds a failure from an array of at least one error.
 
 ### Sync pipeline
 
@@ -170,7 +170,7 @@ Result.tapError(small, (errs) => console.log('failed', errs[0]?.code)); // faile
 console.log(Result.match(doubled, (v) => `ok ${v}`, (errs) => `${errs.length} errors`)); // ok 8
 ```
 
-The sync `tap`, `tapError`, `tapErrorFirst`, `tapIf`, `tapErrorIf` and `switch*` methods do not await their callback. A promise returned to them is dropped, and if it rejects, the unhandled rejection is a `TypeError` that names the method and carries the original error as `cause`. For async work use `Result.tapAsync`, `Result.tapErrorAsync` or a `ResultAsync` chain. The typescript-eslint rule [`no-misused-promises`](https://typescript-eslint.io/rules/no-misused-promises/) catches this at lint time.
+The sync `tap`, `tapError` and `tapErrorFirst` methods (and the deprecated `tapIf`, `tapErrorIf` and `switch*`) do not await their callback. A promise returned to them is dropped, and if it rejects, the unhandled rejection is a `TypeError` that names the method and carries the original error as `cause`. For async work use `Result.tapAsync`, `Result.tapErrorAsync` or a `ResultAsync` chain. The typescript-eslint rule [`no-misused-promises`](https://typescript-eslint.io/rules/no-misused-promises/) catches this at lint time.
 
 ### Conditional steps
 
@@ -182,13 +182,14 @@ import { Err } from 'tsentials/errors';
 console.log(Result.bindIf(Result.success(5), true, (n) => Result.success(n * 2))); // { ok: true, value: 10 }
 console.log(Result.bindIf(Result.success(2), (n) => n > 3, (n) => Result.success(n * 2))); // { ok: true, value: 2 }
 
-Result.tapIf(Result.success(42), (v) => v > 10, (v) => console.log('big', v)); // big 42
+// For a conditional side effect, put the condition inside tap or tapError.
+Result.tap(Result.success(42), (v) => {
+  if (v > 10) console.log('big', v); // big 42
+});
 
-Result.tapErrorIf(
-  Result.failure(Err.unexpected('Db.Down', 'Database is down')),
-  (errs) => errs.length > 0,
-  (errs) => console.log('track', errs[0]?.code), // track Db.Down
-);
+Result.tapError(Result.failure(Err.unexpected('Db.Down', 'Database is down')), (errs) => {
+  if (errs.length > 0) console.log('track', errs[0]?.code); // track Db.Down
+});
 ```
 
 ### Error recovery and extraction
@@ -200,18 +201,15 @@ import { Err, ErrorType } from 'tsentials/errors';
 const invalid = Err.validation('Name.Empty', 'Name is empty');
 const missing = Err.notFound('User.NotFound', 'No user');
 
-// compensate recovers from any failure; compensateFirst receives the first error.
+// compensate recovers from any failure and receives all errors.
 console.log(Result.compensate(Result.failure<number>(invalid), () => Result.success(-1))); // { ok: true, value: -1 }
-console.log(Result.compensateFirst(Result.failureFrom<string>([invalid, missing]), (first) => Result.success(first.code)));
+const both = Result.failureFrom<string>([invalid, missing]);
+console.log(Result.compensate(both, () => Result.success(Result.firstError(both).code)));
 // { ok: true, value: 'Name.Empty' }
 
 // recover scans ALL errors; the first error matching the ErrorType or predicate goes to fn.
 const guest = Result.recover(Result.failureFrom<string>([invalid, missing]), ErrorType.NotFound, () => Result.success('guest'));
 console.log(guest); // { ok: true, value: 'guest' }
-
-// recoverFirst recovers only when the FIRST error matches.
-const notRecovered = Result.recoverFirst(Result.failureFrom<string>([invalid, missing]), ErrorType.NotFound, () => Result.success('guest'));
-console.log(notRecovered.ok); // false
 
 // mapEachError maps every error in order; mapError maps the whole array.
 const wrapped = Result.mapEachError(Result.failure(missing), (e) => Err.with(e, { code: `Api.${e.code}` }));
@@ -236,6 +234,22 @@ try {
 ```
 
 `Result.unwrap(r)` throws a `ResultUnwrapError` carrying the errors when `r` is a failure. `unwrapOrThrow` takes your own message or your own `Error` instance, which it throws as is.
+
+### Deprecated Result methods
+
+These methods still work but are deprecated and will be removed in 5.0. The same names on `ResultChain` and `ResultAsync` are deprecated too.
+
+| Deprecated | Use instead |
+|---|---|
+| `failIf(cond, value, err)` | `successIf(!cond, value, err)` |
+| `failWhen(r, pred, err)` | `ensure(r, (v) => !pred(v), err)` |
+| `tapIf(r, cond, fn)`, `tapErrorIf(r, cond, fn)` | `tap` / `tapError` with the condition inside the callback |
+| `switch`, `switchFirst`, `switchLast` | `match` (`await` it when a callback is async) |
+| `matchFirst`, `matchLast` | `match` with `Result.firstError(r)` / `Result.lastError(r)` in the error branch |
+| `compensateFirst`, `compensateFirstAsync` | `compensate` / `compensateAsync` with `Result.firstError(r)` |
+| `recoverFirst`, `recoverFirstAsync` | `recover` / `recoverAsync` (scan every error), or `compensate` with a check of the first error |
+| `elseWith(r, fn)` | `unwrapOrElse(r, fn)` |
+| `tryGet(r)` | `deconstruct(r)` (missing parts are `null`, not `undefined`) |
 
 ### Async pipeline: ResultAsync\<T\>
 
