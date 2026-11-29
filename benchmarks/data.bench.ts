@@ -56,6 +56,7 @@ const byNewest = keysetOrdering<Order>('Order')
   .ascending('id', 'number');
 const firstPage = keysetPaginate(orders, { limit: 50 }, byNewest);
 const after = firstPage.ok ? firstPage.value.nextCursor : undefined;
+if (after === undefined) throw new Error('The first page has no next cursor.');
 
 test('keysetPaginate (10 000 items, 50 per page)', async ({ bench }) => {
   await bench.compare(
@@ -63,7 +64,7 @@ test('keysetPaginate (10 000 items, 50 per page)', async ({ bench }) => {
       keysetPaginate(orders, { limit: 50 }, byNewest);
     }),
     bench('page after a cursor', () => {
-      keysetPaginate(orders, after === undefined ? { limit: 50 } : { limit: 50, after }, byNewest);
+      keysetPaginate(orders, { limit: 50, after }, byNewest);
     }),
   );
 });

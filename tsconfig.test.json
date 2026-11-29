@@ -5,10 +5,9 @@
     "noEmit": true,
     "types": ["vitest/globals", "node"],
     "paths": {
-      "~/*": ["./src/*"],
-      "tsentials/*": ["./src/*/index.ts"]
+      "~/*": ["./src/*"]
     }
   },
-  "include": ["src/**/*", "tests/**/*", "benchmarks/**/*"],
+  "include": ["src/**/*", "tests/**/*"],
   "exclude": ["node_modules", "dist"]
 }
