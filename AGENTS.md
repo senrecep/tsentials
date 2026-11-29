@@ -65,7 +65,7 @@ src/
   Deprecated in 4.3, removed in 5.0: entity/, union/, predicate/, these/, record/
 ```
 
-**Subpath-only policy.** `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `outbox`, `outbox-sql`, `db` and `testing` are not re-exported from the root `tsentials` entry. From `http`, the root has only `fetchResult`, `responseToResult`, `RequestBuilder`, `HttpCodes` and the status mappers; the server helpers and the SSRF checks are in `tsentials/http` only. `jsonResultSerializer` is in `tsentials/result` only (`tsentials/mediator` re-exports it). The deprecated time helpers are exported from `tsentials/time` only. Everything else is also available from `tsentials`. Keep this split when adding exports; `npm run size` enforces the budgets.
+**Subpath-only policy.** `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `outbox`, `outbox-sql`, `db` and `testing` are not re-exported from the root `tsentials` entry. From `http`, the root has only `fetchResult`, `responseToResult`, `RequestBuilder`, `HttpCodes` and the status mappers; the server helpers and the SSRF checks are in `tsentials/http` only. `groupErrorsByField` is in `tsentials/errors` only. `jsonResultSerializer` is in `tsentials/result` only (`tsentials/mediator` re-exports it). The deprecated time helpers are exported from `tsentials/time` only. Everything else is also available from `tsentials`. Keep this split when adding exports; `npm run size` enforces the budgets.
 
 ## Naming rules
 
@@ -153,22 +153,28 @@ await fromAsync(promiseOfResult).andThen(fn).map(fn).tap(fn).match(onOk, onErr)
 ### Errors (`tsentials-errors`)
 
 ```ts ignore
-import { Err, ErrorType, ErrorMetadata, DomainError, errorTypeToHttpStatus } from 'tsentials/errors';
+import { Err, ErrorType, ErrorMetadata, DomainError, errorTypeToHttpStatus, groupErrorsByField, type AppError } from 'tsentials/errors';
 
-// AppError = { code, description, type: ErrorType, metadata?: Map<string, unknown> }
-Err.failure / unexpected / validation / conflict / notFound / unauthorized / forbidden / unknown(code?, description?, metadata?)
+// AppError<K extends ErrorType = ErrorType> = { code, description, type: K, metadata?: Map<string, unknown> }
+Err.failure / unexpected / validation / conflict / notFound / unauthorized / forbidden / domain / unknown(code?, description?, metadata?)
+// Each factory returns a narrowed alias: FailureError, UnexpectedError, ValidationError, ConflictError, NotFoundError,
+// UnauthorizedError, ForbiddenError, UnknownError, DomainKindError. Err.with and Err.combine return a plain AppError.
+// Annotate a variable `AppError` when it may hold errors of several types.
+Err.domain()                                       // a business rule rejected a valid request; 422; not retried. Not the DomainError class
+Err.is(e, ErrorType.NotFound); Err.isAnyOf(e, ErrorType.Validation, ErrorType.Domain)   // type guards
 Err.notFound()                                     // code defaults to the type name: 'NotFound'
-Err.fromException(e, ErrorType.Unexpected?, code?) // default type Failure, code 'Error'
+Err.fromException(e, type?, code? | { code?, description? }, metadata?)   // default type Unexpected; code is the constructor name
 Err.combine(e1, [e2, e3]); Err.equals(a, b); Err.with(e, patch)
 Err.toJSON(e)   // { code, description, type, numericType, metadata? }; JSON.stringify(e) gives the same
 Err.fromJSON(j) // an unrecognised type reads as Unknown
 
-// ErrorType: Failure, Unexpected, Validation, Conflict, NotFound, Unauthorized, Forbidden, Unknown (numericType 7)
-errorTypeToHttpStatus(t)   // Validation 400, Unauthorized 401, Forbidden 403, NotFound 404, Conflict 409, Failure/Unexpected/Unknown 500
+// ErrorType: Failure, Unexpected, Validation, Conflict, NotFound, Unauthorized, Forbidden, Unknown (numericType 7), Domain (numericType 8)
+errorTypeToHttpStatus(t)   // Validation 400, Unauthorized 401, Forbidden 403, NotFound 404, Conflict 409, Domain 422, Failure/Unexpected/Unknown 500
 
 ErrorMetadata.FIELD_KEY                        // 'field'
 ErrorMetadata.forField('address.city')         // Map { field → 'address.city' }
 ErrorMetadata.getField(err.metadata)           // string | undefined
+groupErrorsByField(errors, { naming? })        // { [field or code]: description[] }; naming renames each path segment, keeps [i]
 ErrorMetadata.fromRecord(obj); ErrorMetadata.toRecord(m); ErrorMetadata.combine(base, extra)  // first wins on key collision
 // Exception metadata keys: exceptionType, exceptionMessage, exceptionStackTrace, innerException (from error.cause),
 // innerExceptions (AggregateError.errors, keyed by index), plus the error's own enumerable string/number/boolean
@@ -239,20 +245,21 @@ export const PUT = withProblemDetails(async (req) => {
   if (!body.ok) return body;                                    // a Result goes through resultToResponse
   const pre = ifMatches(req, current, { required: true });      // VoidResult (412 / 428 / 400)
   return Result.then(pre, () => save(body.value));
-}, { statusOf: defaultErrorStatus, mappers: [], onError: (e, req) => log(e) });
+}, { mappers: [], onError: (e, req) => log(e) });
 resultToResponse(r, { success: { status, headers } }); resultToCreated(r, (v) => location); resultToNoContent(r)
 toProblemDetails(errors, options); toProblemResponse(errors, options)
 notModified(req, current) ?? withValidators(res, current)   // 304, or the response with ETag / Last-Modified
 ```
 
 - Network, HTTP and parse errors become failures. A caller abort rejects. Default timeout 30 s (`timeout: 0` or `Infinity` disables) gives `Http.Timeout` (Unexpected).
-- Status to ErrorType: 400/411/413-417/422 Validation; 401/407 Unauthorized; 403 Forbidden; 404/410 NotFound; 409/412/429 Conflict; 408 and 5xx Unexpected; other 4xx Failure. ProblemDetails `errors` become one AppError each.
+- Status to ErrorType: 400/411/413-417/422 Validation; 401/407 Unauthorized; 403 Forbidden; 404/410 NotFound; 409/412/429 Conflict; 408 and 5xx Unexpected; other 4xx Failure. ProblemDetails `errors` become one AppError each. A dictionary key that `errorCodes` does not list gets `field` metadata. No incoming status maps to Domain: a 422 reads as Validation, and only an `errors` entry with `type: 'Domain'` reads as Domain.
 - A JSON 2xx with an empty body is a NotFound failure, except `fetchResult.delete`, which succeeds with `undefined`.
 - `fetchResult` sets `retryAfterMs` metadata from `Retry-After`; `ResiliencePolicy` retries honour it.
 - `responseToResult` applies the `fetchResult` rules (status mapping, ProblemDetails, response metadata, body reading) to a `Response` from `fetch` or another client. Pass it unread.
-- Problem options: `status`, `statusOf` (default `errorTypeToHttpStatus(e.type)`; pass `defaultErrorStatus` for 412/428/415/413 and the idempotency codes), `title`, `detail`, `typeUri`, `extensions`, `request` (adds `instance`, the path or `'methodAndPath'`, and `traceId` from a valid `traceparent`; the query is never written). An `Idempotency.*` primary error adds a top-level `code`.
-- `withProblemDetails(handler, { mappers, onError, ...problemOptions })`: a returned `Response` passes through; a `Result` goes to `resultToResponse`; the request's own abort gives 499 (`CLIENT_CLOSED_REQUEST`); then `onError`, the mappers, a `DomainError`'s errors, else 500 `An unexpected error occurred.` The thrown message is never written.
-- `readJsonBody<T = Json>(req, { maxBytes /* 1 MiB; 0 = no limit */, guard, signal })` fails with `Http.UnsupportedMediaType`, `Http.PayloadTooLarge` or `$` `The value is invalid.`, all Validation (415/413/400 with `defaultErrorStatus`).
+- Problem options: `status`, `statusOf` (default `defaultErrorStatus`: 412/428/415/413 and the idempotency codes, else `errorTypeToHttpStatus(e.type)`), `title`, `detail`, `typeUri`, `extensions`, `request` (adds `instance`, the path or `'methodAndPath'`, and `traceId` from a valid `traceparent`; the query is never written), `errorsShape: 'list' | 'dictionary' | 'byField'` (default `'list'`; `fieldName` renames each field path segment, `'byField'` only), `errorFields: { codes, validationErrors, messages, allErrors }` (`allErrors` writes `Err.toJSON` entries), `exposeExceptionDetails` (default false). An `Idempotency.*` primary error adds a top-level `code`. In `'byField'`, `errorCodes` leaves out the codes of field-keyed Validation errors.
+- A body with status >= 500 (after `status`) has `detail` `SERVER_ERROR_DETAIL` (`An unexpected error occurred.`) and no `exception*`, `innerException(s)` or `stackTrace` extensions. Every error whose status is 500 or more (Failure included) loses its description and metadata in `messages` and `allErrors`. Map business failures to a 4xx with `statusOf`; `exposeExceptionDetails: true` keeps everything (development only). Narrow `ProblemDetails.errors` with `Array.isArray`.
+- `withProblemDetails(handler, { mappers, onError, ...problemOptions })`: a returned `Response` passes through; a `Result` goes to `resultToResponse`; the request's own abort gives 499 (`CLIENT_CLOSED_REQUEST`); then `onError`, the mappers, a `DomainError`'s errors, else 500 `SERVER_ERROR_DETAIL`. The thrown message is never written.
+- `readJsonBody<T = Json>(req, { maxBytes /* 1 MiB; 0 = no limit */, guard, signal })` fails with `Http.UnsupportedMediaType`, `Http.PayloadTooLarge` or `$` `The value is invalid.`, all Validation (415/413/400 by default).
 - Conditional: `computeETag`, `formatETag`, `etagFromVersion(v)` (`Promise<string | undefined>`), `ifMatchVersion(req)`, `ifMatches(req, current, { required })` (a `ConditionalErrors` failure), `checkIfMatch` (a Response or undefined), `notModified` (304), `withValidators`. 204, 205 and 304 never have a body.
 - SSRF: a refusal is a Forbidden failure `Http.SsrfBlocked` with metadata `reason`: `RequestNotAllowed` | `HostNotAllowed` | `AddressNotAllowed` | `RedirectLimitExceeded`. Without `resolve`, any host name is refused. `allowedHosts` lists exceptions; it is not an allowlist. An invalid CIDR throws `TypeError`. `guardedFetch` follows redirects by hand and checks every hop; a cross-origin hop drops `Authorization`, `Cookie` and `Proxy-Authorization`. Its `timeout` (default 30 s, `0` or `Infinity` disables) gives `Http.Timeout`; a network error is an Unexpected failure. DNS rebinding is not prevented.
 - `HttpCodes` has 40 named status constants (`HttpCodes.Ok`, `HttpCodes.TooManyRequests`, ...); `HttpCode` is their union type.
@@ -284,6 +291,8 @@ fromStandardSchema(schema, value)                          // Result<Output>; ea
 await fromStandardSchemaAsync(schema, value, { signal })   // sync or async schemas; the sync form throws TypeError on an async schema
 ```
 
+Field metadata: failures a chain builds itself (built-ins with the default or a string message, `must`, `mustAsync`, `chain.addError(code, description)`) carry `ErrorMetadata.forField(<path>)`, for example `'address.city'` or `'items[0].sku'`. `setValidator` / `setValidatorAsync` set a nested error's field to `<path>.<nested field>`, or `<path>` when it has none, and keep its other metadata. `addError(error)`, an `AppError` passed as the message, `satisfies` and `addFailure` add no field. A test that compares a whole validation error must expect the field.
+
 Other rules: `must`, `notNull`, `length`, `minLength`, `maxLength`, `matches`, `equal`, `notEqual`, `greaterThan`, `inclusiveBetween`, `minCount`, `isDefinedEnum`, `isOneOf`, `setValidator`, `satisfies(rule)`. `validate()` throws `TypeError` if `configure` returns a promise.
 
 ### Resilience (`tsentials-resilience`, subpath-only)
@@ -304,7 +313,7 @@ await retryIfFailed((signal) => loadOrder(id, signal), { maxAttempts: 2, delay: 
 - `maxAttempts` counts retries (default 3), so the action runs at most `maxAttempts + 1` times. `delay` default 1000 ms. `backoff`: `'constant' | 'linear' | 'exponential'` (default exponential).
 - `useJitter` (default false) multiplies each backoff by a random factor in [0.75, 1.25). `maxDelay` caps the delay after jitter.
 - A failure with `retryAfterMs` metadata waits `max(backoff, min(retryAfterMs, maxRetryAfterMs))`; `maxRetryAfterMs` default 30 000. That wait is not jittered.
-- Retryable: a failure whose first error is not Validation, NotFound, Unauthorized or Forbidden, and any thrown value.
+- Retryable: a failure whose first error is not Validation, NotFound, Unauthorized, Forbidden or Domain, and any thrown value.
 
 ### Pagination (`tsentials-pagination`, subpath-only)
 
