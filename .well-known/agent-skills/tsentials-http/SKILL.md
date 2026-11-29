@@ -1,6 +1,6 @@
 ---
 name: tsentials-http
-description: Use when making HTTP calls that return Result<T> instead of throwing, or answering HTTP requests on the server with tsentials. Client side covers fetchResult (get/post/put/patch/delete/send), RequestBuilder (headers, query, route placeholders, json/raw body, timeout, signal, responseType, idempotencyKey, send<T>()), status-to-AppError mapping (httpStatusToError, httpStatusToErrorType, problemDetailsToErrors, extractErrorDescription), retry metadata and idempotentRetryClassifier. Server side covers problem+json responses (toProblemDetails, toProblemResponse, resultToResponse, resultToCreated, resultToNoContent, defaultErrorStatus, instance and traceId), fetch-style handlers (withProblemDetails for thrown errors, readJsonBody), conditional requests (computeETag, formatETag, etagFromVersion, notModified for 304, withValidators, ifMatches, ifMatchVersion, checkIfMatch for 412/428), isBlockedAddress for SSRF checks, and HttpCodes constants.
+description: Use when making HTTP calls that return Result<T> instead of throwing, or answering HTTP requests on the server with tsentials. Client side covers fetchResult (get/post/put/patch/delete/send), RequestBuilder (headers, query, route placeholders, json/raw body, timeout, signal, responseType, idempotencyKey, send<T>()), status-to-AppError mapping (httpStatusToError, httpStatusToErrorType, problemDetailsToErrors, extractErrorDescription), responseToResult (turn a Response from fetch or another client into a Result), retry metadata and idempotentRetryClassifier. Server side covers problem+json responses (toProblemDetails, toProblemResponse, resultToResponse, resultToCreated, resultToNoContent, defaultErrorStatus, instance and traceId), fetch-style handlers (withProblemDetails for thrown errors, readJsonBody), conditional requests (computeETag, formatETag, etagFromVersion, notModified for 304, withValidators, ifMatches, ifMatchVersion, checkIfMatch for 412/428), SSRF checks (isBlockedAddress, checkOutboundUrl, guardedFetch with per-redirect checks), and HttpCodes constants.
 ---
 
 # tsentials/http
@@ -13,19 +13,20 @@ A `fetch` wrapper that returns `Result<T>`, plus server helpers that turn `AppEr
 - Build a request with headers, query parameters, route placeholders and a body.
 - Retry an HTTP call safely, with or without an idempotency key.
 - Answer a server request with problem+json, a 304, or a 412/428 precondition response.
-- Reject private and loopback IP addresses before an outbound request.
+- Turn a `Response` from native `fetch` or another client into a `Result`.
+- Reject private and loopback addresses before an outbound request, including on redirects.
 
 ## Import
 
 ```ts
-import { fetchResult, RequestBuilder, HttpCodes } from 'tsentials/http';
+import { fetchResult, RequestBuilder, HttpCodes, responseToResult } from 'tsentials/http';
 import { httpStatusToError, httpStatusToErrorType, problemDetailsToErrors, extractErrorDescription } from 'tsentials/http';
 import { HttpErrorMetadataKeys, parseRetryAfter, idempotentRetryClassifier, withIdempotencyKey } from 'tsentials/http';
 import { toProblemDetails, toProblemResponse, resultToResponse, resultToCreated, resultToNoContent, rfc9110TypeUri, defaultErrorStatus } from 'tsentials/http';
 import { withProblemDetails, readJsonBody, CLIENT_CLOSED_REQUEST } from 'tsentials/http';
 import { computeETag, formatETag, etagFromVersion, notModified, withValidators, checkIfMatch, ifMatches, ifMatchVersion } from 'tsentials/http';
 import { parseETagList, compareETags, ConditionalErrorCodes, ConditionalErrors } from 'tsentials/http';
-import { isBlockedAddress } from 'tsentials/http';
+import { isBlockedAddress, checkOutboundUrl, guardedFetch } from 'tsentials/http';
 ```
 
 ## fetchResult
@@ -70,6 +71,32 @@ How a response becomes a `Result`:
 - A network error is an `Unexpected` failure whose code is the thrown error's class name, such as `TypeError`.
 - An error status is a failure built from the status and the problem+json body. See [Status mapping](#status-mapping).
 - Bodies that are not read are cancelled, so the connection is released.
+
+## responseToResult
+
+`responseToResult<T>(response, options?)` applies the `fetchResult` rules to a `Response` you already have. Pass the response unread. With ky, set `throwHttpErrors: false` so error responses reach it.
+
+```ts ignore
+responseToResult<T>(response: Response, options?: {
+  responseType?: 'json' | 'text' | 'blob' | 'arrayBuffer'; // default 'json'
+  allowEmptyBody?: boolean; // empty JSON body → success(undefined) instead of NotFound
+  signal?: AbortSignal;     // aborted → a failed body read rejects instead of failing
+}): Promise<Result<T>>
+```
+
+```ts
+import { responseToResult } from 'tsentials/http';
+
+const res = new Response(JSON.stringify({ title: 'Conflict', detail: 'Version 3 is stale.' }), {
+  status: 409,
+  headers: { 'content-type': 'application/problem+json' },
+});
+const r = await responseToResult<{ id: number }>(res);
+console.log(r.ok ? r.value.id : `${r.errors[0]?.code} ${r.errors[0]?.description}`); // Http.409 Version 3 is stale.
+
+const empty = new Response('', { headers: { 'content-type': 'application/json' } });
+console.log((await responseToResult(empty, { allowEmptyBody: true })).ok); // true
+```
 
 ## Timeout and cancellation
 
@@ -481,7 +508,59 @@ const data = await fetchResult.get<unknown>(target, { redirect: 'manual' });
 console.log(data.ok);
 ```
 
-This is a pure check, not a full SSRF defence. `fetch` resolves the host again, so a DNS rebinding answer can still reach a blocked address. Pin the checked address in the connection to prevent that. `fetch` follows redirects by default: pass `redirect: 'manual'` and check each `Location` yourself.
+This is a pure check, not a full SSRF defence. Use `guardedFetch` below, which also checks redirects.
+
+### checkOutboundUrl and guardedFetch
+
+```ts ignore
+checkOutboundUrl(url: string | URL, options?: SsrfOptions & { signal?: AbortSignal | null }): Promise<Result<URL>>
+guardedFetch(url: string | URL, init?: RequestInit & SsrfOptions & { maxRedirects?: number; timeout?: number }): Promise<Result<Response>>
+// SsrfOptions = { allowHttp?, allowedPorts?, blockedHosts?, allowedHosts?, blockedNetworks?, allowedNetworks?,
+//                 resolve?: (host, signal?) => Promise<readonly string[]> }
+```
+
+A refused request is a `Forbidden` failure with code `Http.SsrfBlocked`. Its metadata `reason` is one of:
+
+| reason | When |
+|--------|------|
+| `RequestNotAllowed` | Not an absolute URL; scheme not `https:` (`http:` needs `allowHttp`); port not in `allowedPorts`; invalid or hidden (`opaqueredirect`) redirect target |
+| `HostNotAllowed` | Host in `blockedHosts`; a host name with no `resolve`, no addresses or a resolver error (fail closed) |
+| `AddressNotAllowed` | An address blocked by `isBlockedAddress` or `blockedNetworks` and not in `allowedNetworks` |
+| `RedirectLimitExceeded` | More than `maxRedirects` (default 5) redirects |
+
+- Host names compare case-insensitively, without a trailing dot; an internationalized name matches its punycode form (`'bücher.example'` = `xn--bcher-kva.example`). `allowedHosts` skips the address checks for those hosts; it is not an allowlist.
+- IP literals are checked as `URL` normalizes them, so `https://0x7f000001/` is `127.0.0.1`.
+- An invalid CIDR in `blockedNetworks` or `allowedNetworks` throws a `TypeError`.
+- `guardedFetch` always uses `redirect: 'manual'` and checks each hop. 303 (except HEAD), and 301/302 after POST, become GET without a body. A cross-origin hop drops `Authorization`, `Cookie` and `Proxy-Authorization`.
+- `guardedFetch` returns the final `Response` for any status. Pass it to `responseToResult`. A network error is an `Unexpected` failure. A caller abort rejects.
+- `guardedFetch` `timeout` (default 30000 ms; `0`/`Infinity` off) covers `resolve` and every hop up to the final headers, not the body. It ends in an `Unexpected` failure `Http.Timeout`. Do not pass `AbortSignal.timeout(...)` as `signal` for this: that rejects like a caller abort. An invalid CIDR throws a `TypeError`, an invalid `maxRedirects` or `timeout` a `RangeError`, before any request.
+
+```ts
+import { checkOutboundUrl } from 'tsentials/http';
+
+const resolve = async (host: string) => (host === 'metadata.internal' ? ['169.254.169.254'] : ['93.184.215.14']);
+
+const a = await checkOutboundUrl('https://api.example/v1', { resolve });
+console.log(a.ok); // true
+const b = await checkOutboundUrl('https://metadata.internal/', { resolve });
+console.log(b.ok ? '' : `${b.errors[0]?.code} ${b.errors[0]?.metadata?.get('reason')}`); // Http.SsrfBlocked AddressNotAllowed
+const c = await checkOutboundUrl('https://example.com/');
+console.log(c.ok ? '' : c.errors[0]?.metadata?.get('reason')); // HostNotAllowed
+```
+
+```ts no-run
+import { lookup } from 'node:dns/promises';
+import { guardedFetch, responseToResult } from 'tsentials/http';
+import { fromAsync } from 'tsentials/result';
+
+const resolve = async (host: string) => (await lookup(host, { all: true })).map((a) => a.address);
+
+const page = await fromAsync(guardedFetch('https://example.com/', { resolve, maxRedirects: 3, timeout: 5_000 }))
+  .andThen((res) => responseToResult<string>(res, { responseType: 'text' }));
+console.log(page.ok); // true
+```
+
+DNS rebinding is not prevented. `fetch` resolves the host again, so a second DNS answer can still reach a blocked address. Closing that gap needs a DNS lookup hook in the HTTP client itself.
 
 ## HttpCodes
 

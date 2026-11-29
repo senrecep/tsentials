@@ -20,8 +20,12 @@ export {
   parseETagList,
   withValidators,
 } from './conditional.js';
-export type { FetchResultInit, ResponseBodyType } from './fetch-result.js';
-export { fetchResult } from './fetch-result.js';
+export type {
+  FetchResultInit,
+  ResponseBodyType,
+  ResponseToResultOptions,
+} from './fetch-result.js';
+export { fetchResult, responseToResult } from './fetch-result.js';
 export type { HttpCode } from './http-codes.js';
 export { HttpCodes } from './http-codes.js';
 export type { IdempotencyKeyOptions } from './idempotency-client.js';
@@ -52,6 +56,8 @@ export {
 export type { QueryValue } from './request-builder.js';
 export { RequestBuilder } from './request-builder.js';
 export { HttpErrorMetadataKeys, parseRetryAfter } from './response-metadata.js';
+export type { GuardedFetchInit, SsrfBlockReason, SsrfOptions } from './ssrf.js';
+export { checkOutboundUrl, guardedFetch } from './ssrf.js';
 export {
   extractErrorDescription,
   httpStatusToError,

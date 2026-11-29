@@ -1,4 +1,5 @@
-type Network = readonly [bytes: readonly number[], prefix: number];
+/** @internal A parsed CIDR network: address bytes and prefix length. */
+export type Network = readonly [bytes: readonly number[], prefix: number];
 
 // Address ranges an outbound request must not reach.
 const BLOCKED_IPV4 = [
@@ -17,7 +18,7 @@ const BLOCKED_IPV4 = [
   '203.0.113.0/24',
   '224.0.0.0/4',
   '240.0.0.0/4',
-].map(network);
+].map(parseNetwork);
 
 const BLOCKED_IPV6 = [
   '::/128',
@@ -35,14 +36,14 @@ const BLOCKED_IPV6 = [
   '3fff::/20',
   '5f00::/16',
   '64:ff9b:1::/48',
-].map(network);
+].map(parseNetwork);
 
-const IPV4_COMPATIBLE = network('::/96');
-const UNSPECIFIED_AND_LOOPBACK = network('::/127');
-const IPV4_MAPPED = network('::ffff:0:0/96');
-const SIIT = network('::ffff:0:0:0/96');
-const NAT64 = network('64:ff9b::/96');
-const SIX_TO_FOUR = network('2002::/16');
+const IPV4_COMPATIBLE = parseNetwork('::/96');
+const UNSPECIFIED_AND_LOOPBACK = parseNetwork('::/127');
+const IPV4_MAPPED = parseNetwork('::ffff:0:0/96');
+const SIIT = parseNetwork('::ffff:0:0:0/96');
+const NAT64 = parseNetwork('64:ff9b::/96');
+const SIX_TO_FOUR = parseNetwork('2002::/16');
 
 /**
  * Returns `true` when `address` is an IP literal that an outbound request must not reach, using
@@ -86,9 +87,35 @@ function contains([net, prefix]: Network, bytes: readonly number[]): boolean {
   return true;
 }
 
-function network(cidr: string): Network {
-  const [text = '', prefix = ''] = cidr.split('/');
-  return [parseAddress(text) as number[], Number(prefix)];
+/** @internal Parses a CIDR such as `10.0.0.0/8` or `fc00::/7`; throws a TypeError when invalid. */
+export function parseNetwork(cidr: string): Network {
+  const [text = '', prefix = '', extra] = cidr.split('/');
+  const bytes = parseAddress(text);
+  const bits = Number(prefix);
+  if (
+    bytes === undefined ||
+    extra !== undefined ||
+    !/^\d{1,3}$/.test(prefix) ||
+    bits > bytes.length * 8
+  )
+    throw new TypeError(`Invalid network '${cidr}': expected an IP address and a prefix length.`);
+  return [bytes, bits];
+}
+
+/** @internal `true` when `address` is an IP literal (optionally in brackets). */
+export function isIpLiteral(address: string): boolean {
+  return parseAddress(address) !== undefined;
+}
+
+/**
+ * @internal `true` when the IP literal `address`, or the IPv4 address embedded in it, lies in one
+ * of `networks`. A network only matches addresses of its own family.
+ */
+export function inNetworks(address: string, networks: readonly Network[]): boolean {
+  const bytes = parseAddress(address);
+  if (bytes === undefined) return false;
+  const forms = [bytes, normalize(bytes)];
+  return networks.some((n) => forms.some((b) => b.length === n[0].length && contains(n, b)));
 }
 
 function parseAddress(address: string): number[] | undefined {

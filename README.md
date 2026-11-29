@@ -69,7 +69,7 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. The package is ESM onl
 | `tsentials/errors` | `AppError`, `ErrorType`, `Err`, `ErrorMetadata`, `DomainError` |
 | `tsentials/rules` | `Rule<T>`, `RuleEngine` |
 | `tsentials/entity` | `createEntityBase`, `createEntityBaseWithId`, `createSoftDeletable`, `DomainEvent` |
-| `tsentials/http` | `fetchResult`, `RequestBuilder`, `HttpCodes`, problem responses, conditional requests, `isBlockedAddress` |
+| `tsentials/http` | `fetchResult`, `RequestBuilder`, `responseToResult`, `HttpCodes`, problem responses, conditional requests, SSRF checks (`isBlockedAddress`, `checkOutboundUrl`, `guardedFetch`) |
 | `tsentials/time` | `DateTimeProvider`, `SystemDateTimeProvider`, `createFakeDateTimeProvider`, date helpers |
 | `tsentials/clone` | `Cloneable<T>`, `deepClone`, `cloneArray` |
 | `tsentials/union` | `Union<T>` |
@@ -708,6 +708,32 @@ Relative URLs stay relative and resolve as they do with plain `fetch`. `RequestB
 
 Failures carry response metadata under `HttpErrorMetadataKeys`: status, `Retry-After`, the ProblemDetails `code` and the replay flag. `withIdempotencyKey(init, key?)` adds the header to a plain `RequestInit`. Both `idempotencyKey()` and `withIdempotencyKey()` accept `{ idempotencyKeyGenerator }`, a `() => string` used instead of `crypto.randomUUID()`; it runs once per call and an invalid key throws `TypeError`. `idempotentRetryClassifier(method, hasKey)` is a `shouldRetry` for `ResiliencePolicy.withRetry` that never retries an unsafe method (anything but GET, HEAD, PUT, DELETE and OPTIONS) without a key.
 
+### Response to Result
+
+`responseToResult(response, options?)` turns a `Response` you already have into a `Result<T>` with the same rules as `fetchResult`: status mapping, problem+json errors, response metadata and body reading. Use it with native `fetch` or with any client that gives you the unread `Response`, such as ky with `throwHttpErrors: false`.
+
+```ts
+import { responseToResult } from 'tsentials/http';
+
+const ok = new Response(JSON.stringify({ id: 7, name: 'Alice' }), {
+  headers: { 'content-type': 'application/json' },
+});
+const user = await responseToResult<{ id: number; name: string }>(ok);
+console.log(user.ok && user.value.name); // Alice
+
+const problem = new Response(JSON.stringify({ detail: 'User 8 was not found.', errorCodes: ['User.NotFound'] }), {
+  status: 404,
+  headers: { 'content-type': 'application/problem+json' },
+});
+const missing = await responseToResult(problem);
+console.log(missing.ok ? '' : missing.errors[0]?.code); // User.NotFound
+
+const text = await responseToResult<string>(new Response('a,b'), { responseType: 'text' });
+console.log(text.ok && text.value); // a,b
+```
+
+Options: `responseType` (as on `fetchResult`), `allowEmptyBody` (an empty JSON body is a void success, as for `fetchResult.delete`) and `signal` (when it is aborted, a failed body read rejects instead of becoming a failure).
+
 ### Status mapping
 
 ```ts
@@ -859,7 +885,49 @@ console.log(isBlockedAddress('8.8.8.8')); // false
 console.log(isBlockedAddress('127.1')); // true
 ```
 
-Parsing is strict: anything that is not a plain IPv4 or IPv6 literal (`127.1`, `0177.0.0.1`, a host name) counts as blocked. Before a server-side request to a user-supplied URL, resolve the host (`dns.lookup(host, { all: true })`) and check every address. This is not a full SSRF defence: also handle redirects and DNS rebinding.
+Parsing is strict: anything that is not a plain IPv4 or IPv6 literal (`127.1`, `0177.0.0.1`, a host name) counts as blocked.
+
+`checkOutboundUrl(url, options?)` checks a whole URL before a server-side request. It returns the parsed `URL`, or a `Forbidden` failure with code `Http.SsrfBlocked` and a `reason` in its metadata:
+
+- `RequestNotAllowed`: not an absolute URL, not `https:` (`http:` too with `allowHttp`), or a port outside `allowedPorts`.
+- `HostNotAllowed`: the host is in `blockedHosts`, or a host name cannot be resolved. Without a `resolve` option every host name is refused.
+- `AddressNotAllowed`: an address is blocked by `isBlockedAddress` or `blockedNetworks` and is not in `allowedNetworks`.
+
+`allowedHosts` lists host names that skip the address checks, such as an internal service. It is an exception list, not an allowlist. Host names in `blockedHosts` and `allowedHosts` compare case-insensitively, without a trailing dot, and an internationalized name matches its punycode form (`'bücher.example'` matches `xn--bcher-kva.example`).
+
+```ts
+import { checkOutboundUrl } from 'tsentials/http';
+
+const resolve = async (host: string) => (host === 'internal.example' ? ['10.0.0.7'] : ['93.184.215.14']);
+
+const pub = await checkOutboundUrl('https://api.example/data', { resolve });
+console.log(pub.ok && pub.value.hostname); // api.example
+
+const internal = await checkOutboundUrl('https://internal.example/', { resolve });
+console.log(internal.ok ? '' : internal.errors[0]?.metadata?.get('reason')); // AddressNotAllowed
+
+const plain = await checkOutboundUrl('http://8.8.8.8/');
+console.log(plain.ok ? '' : plain.errors[0]?.metadata?.get('reason')); // RequestNotAllowed
+
+const allowed = await checkOutboundUrl('https://10.1.2.3/', { allowedNetworks: ['10.1.0.0/16'] });
+console.log(allowed.ok); // true
+```
+
+`guardedFetch(url, init?)` runs the check, calls `fetch` with `redirect: 'manual'`, and checks every redirect target again. It follows at most `maxRedirects` (default 5) redirects, then fails with `RedirectLimitExceeded`. A 303, or a 301/302 after a POST, switches to GET without a body. A redirect to another origin drops `Authorization`, `Cookie` and `Proxy-Authorization`. It returns the final `Response` whatever its status, so pass it to `responseToResult`. A network error is an `Unexpected` failure and a caller abort rejects. `timeout` (default 30 s, `0` or `Infinity` turns it off) covers `resolve` and every hop up to the final response headers. When it runs out the result is an `Unexpected` failure with code `Http.Timeout`, the same as `fetchResult`. Use it instead of `AbortSignal.timeout(...)` in `signal`, which would reject like a caller abort. An invalid CIDR throws a `TypeError` before any request.
+
+```ts no-run
+import { lookup } from 'node:dns/promises';
+import { guardedFetch, responseToResult } from 'tsentials/http';
+import { fromAsync } from 'tsentials/result';
+
+const resolve = async (host: string) => (await lookup(host, { all: true })).map((a) => a.address);
+
+const preview = await fromAsync(guardedFetch('https://example.com/page', { resolve }))
+  .andThen((res) => responseToResult<string>(res, { responseType: 'text' }));
+console.log(preview.ok); // true
+```
+
+DNS rebinding is not prevented: `fetch` resolves the host again, and that answer can differ from the checked one. Closing that gap needs a DNS lookup hook in the HTTP client itself.
 
 ---
 

@@ -29,7 +29,7 @@ export { DomainError } from './errors/domain-error.js';
 export { ErrorMetadata } from './errors/error-metadata.js';
 export { ErrorType } from './errors/error-type.js';
 export { constant, flip, flow, identity, pipe } from './function/index.js';
-export { fetchResult } from './http/fetch-result.js';
+export { fetchResult, responseToResult } from './http/fetch-result.js';
 // HTTP utilities
 export { HttpCodes } from './http/http-codes.js';
 export { RequestBuilder } from './http/request-builder.js';
