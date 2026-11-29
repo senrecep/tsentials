@@ -1152,3 +1152,34 @@ const dictionary = toProblemDetails([Err.validation('Name.Empty', 'Name is requi
 const messages = Array.isArray(dictionary.errors) ? [] : (dictionary.errors?.['Name.Empty'] ?? []);
 assert.deepEqual(messages, ['Name is required.']);
 ```
+
+### validation: field metadata
+
+A validation error built by a rule chain now has `field` metadata with the property path. `Err.equals` and `toEqual` compare metadata, so a test that compares the whole error fails until it expects the field. Errors from `setValidator` get the qualified nested field, or the parent path when the nested error has none. An `AppError` you pass in, `satisfies` and `rules.addFailure` add no field. Codes and descriptions are unchanged, so tests that compare only `code` keep working.
+
+```ts ignore
+const r = Validator.validate({ name: '' }, (rules) => {
+  rules.for('name').notEmpty();
+});
+// 4.x: the error had no metadata
+assert.ok(!r.ok && Err.equals(r.errors[0]!, Err.validation('name.NotEmpty', "'name' must not be empty.")));
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err, ErrorMetadata } from 'tsentials/errors';
+import { Validator } from 'tsentials/validation';
+
+const r = Validator.validate({ name: '' }, (rules) => {
+  rules.for('name').notEmpty();
+});
+
+assert.equal(r.ok, false);
+if (!r.ok) {
+  const expected = Err.validation('name.NotEmpty', "'name' must not be empty.", ErrorMetadata.forField('name'));
+  assert.ok(Err.equals(r.errors[0]!, expected));
+  assert.equal(ErrorMetadata.getField(r.errors[0]!.metadata), 'name');
+}
+```
+
+A custom validator that recorded `chain.addError(Err.validation(code, description))` still works and still has no field. Use `chain.addError(code, description)` to get the field.

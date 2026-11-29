@@ -1618,6 +1618,34 @@ console.log(codes(Validator.validateWith(Result.success(user), (rules) => rules.
 
 Other rules: `must(pred)`, `must(pred, code, message)`, `notNull`, `length`, `matches`, `greaterThan`, `inclusiveBetween`, `minCount`, `isDefinedEnum`, `isOneOf`, `setValidator`, `satisfies(rule)`. `validate()` throws `TypeError` when `configure` returns a promise or leaves an async rule un-awaited. `validateAsync` rejects on a caller abort and on an exception in an async predicate (see [Cancellation](#cancellation-abortsignal)).
 
+### Field metadata
+
+A failure recorded by a rule on `rules.for(path)` carries `field` metadata: the property path. Read it with `ErrorMetadata.getField(error.metadata)`. This holds for built-in rules (with the default or a string message), `must`, `mustAsync` and `addError(code, description)`. An `AppError` you pass in (as a message or to `addError(error)`), the errors of `satisfies`, and `rules.addFailure` are recorded as they are, without a field. `setValidator` qualifies the nested field (`city` becomes `address.city`) and sets the parent path on a nested error that has none; other metadata keys are kept.
+
+```ts
+import assert from 'node:assert/strict';
+import { ErrorMetadata } from 'tsentials/errors';
+import { Validator } from 'tsentials/validation';
+
+const order = { email: 'ann', address: { city: '' } };
+
+const result = Validator.validate(order, (rules) => {
+  rules.for('email').must((e) => e.includes('@'), 'Email.Invalid', 'Invalid email.');
+  rules.for('address.city').addError('City.Unknown', 'We do not ship there.');
+  rules.addFailure('Order.Closed', 'Orders are closed.');
+});
+
+assert.equal(result.ok, false);
+if (!result.ok) {
+  assert.deepEqual(
+    result.errors.map((e) => ErrorMetadata.getField(e.metadata)),
+    ['email', 'address.city', undefined],
+  );
+}
+```
+
+`Err.equals` and `toEqual` compare metadata, so a test that compares a whole validation error must include the field: `Err.validation(code, description, ErrorMetadata.forField('email'))`.
+
 ### Standard Schema
 
 `fromStandardSchema(schema, value)` validates with any [Standard Schema](https://standardschema.dev) (zod, valibot, arktype, effect Schema) and returns a `Result`. Each issue becomes `Err.validation('<path>.Invalid', message)`. The path has the same format as `Validator` codes (`address.city`, `items[0].sku`). An issue without a path has the code `Invalid`.
