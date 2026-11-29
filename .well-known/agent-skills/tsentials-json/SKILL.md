@@ -1,6 +1,6 @@
 ---
 name: tsentials-json
-description: Use when parsing or stringifying JSON without exceptions in tsentials. safeJsonParse and safeJsonStringify return Result instead of throwing, parseAndValidate parses and checks the value with your own type guard, and the Json, JsonObject, JsonArray and JsonPrimitive types with the isJson, isJsonObject, isJsonArray and isJsonPrimitive guards check JSON structure at compile time and at runtime. parseAndValidate also accepts a Standard Schema in place of the guard.
+description: Use when parsing or stringifying JSON without exceptions in tsentials. safeJsonParse and safeJsonStringify return Result instead of throwing, parseAndValidate parses and checks the value with your own type guard or a Standard Schema, and the Json, JsonObject, JsonArray and JsonPrimitive types with the isJson, isJsonObject, isJsonArray and isJsonPrimitive guards check JSON structure at compile time and at runtime. defineDiscriminated reads and writes polymorphic JSON with a $type discriminator as a plain TypeScript discriminated union.
 ---
 
 # tsentials/json
@@ -12,12 +12,13 @@ JSON parse and stringify that return `Result` instead of throwing, plus type gua
 - You parse untrusted JSON text and want a failure, not a thrown `SyntaxError`.
 - You parse JSON into a domain type checked by a type guard.
 - You need to check at runtime that a value is plain JSON data.
+- You read or write polymorphic JSON objects that name their variant in a discriminator property such as `$type`.
 
 ## Import
 
 ```ts
-import { isJson, isJsonArray, isJsonObject, isJsonPrimitive, parseAndValidate, safeJsonParse, safeJsonStringify } from 'tsentials/json';
-import type { Json, JsonArray, JsonObject, JsonPrimitive } from 'tsentials/json';
+import { defineDiscriminated, isJson, isJsonArray, isJsonObject, isJsonPrimitive, parseAndValidate, safeJsonParse, safeJsonStringify } from 'tsentials/json';
+import type { Discriminated, Json, JsonArray, JsonObject, JsonPrimitive } from 'tsentials/json';
 ```
 
 ## Error codes
@@ -28,6 +29,9 @@ import type { Json, JsonArray, JsonObject, JsonPrimitive } from 'tsentials/json'
 | `Json.ValidationError` | Validation | `safeJsonParse` | the parsed value fails `isJson`, for example `1e999` parses to `Infinity` |
 | `Json.TypeValidationError` | Validation | `parseAndValidate` | your type guard returned `false` |
 | `Json.StringifyFailed` | Unexpected | `safeJsonStringify` | `JSON.stringify` threw, for example on a circular reference |
+| `Json.NotAnObject` | Validation | `defineDiscriminated` codec | the value is not a plain object |
+| `Json.MissingDiscriminator` | Validation | `defineDiscriminated` codec | the discriminator property is missing or not a string |
+| `Json.UnknownDiscriminator` | Validation | `defineDiscriminated` codec | no variant has that wire name or alias; the description lists the allowed values |
 
 ## safeJsonParse
 
@@ -106,6 +110,70 @@ node.self = node;
 const cyclic = safeJsonStringify(node as JsonObject);
 if (!cyclic.ok) console.log(cyclic.errors[0]?.code, cyclic.errors[0]?.type); // Json.StringifyFailed Unexpected
 ```
+
+## defineDiscriminated
+
+`defineDiscriminated<T>(spec)` returns a codec for JSON objects that name their variant in a discriminator property. `T` maps each variant name to its fields. Pass it explicitly.
+
+- `spec.name`: used in error descriptions.
+- `spec.property`: the discriminator property on the wire. Default `'$type'`.
+- `spec.variants[K]`: `decode(fields)` returns `Result<T[K]>` and gets the fields without the discriminator. Optional `wire` (default `K`), `aliases` (accepted by `decode` only) and `encode(value)` (default: the value's own fields except `type`).
+
+The codec has `name`, `property`, `wireNames` (primary wire names in order), `decode(json)`, `parse(text)` and `encode(value)`. `decode` and `parse` return `Result<Discriminated<T>>`. `Discriminated<T>` is a plain discriminated union: each member is `{ type: K } & T[K]`, with `type` set to the variant name, not the wire name. `encode` returns a `JsonObject` with the discriminator first.
+
+```ts
+import { Result } from 'tsentials/result';
+import { defineDiscriminated, type Discriminated } from 'tsentials/json';
+
+type Events = {
+  created: { id: string };
+  renamed: { id: string; name: string };
+};
+type Event = Discriminated<Events>;
+
+const EventJson = defineDiscriminated<Events>({
+  name: 'Event',
+  property: 'kind',
+  variants: {
+    created: { decode: (f) => Result.success({ id: String(f['id']) }) },
+    renamed: {
+      wire: 'event.renamed',
+      aliases: ['renamed'],
+      decode: (f) => Result.success({ id: String(f['id']), name: String(f['name']) }),
+      encode: (e) => ({ id: e.id, newName: e.name }),
+    },
+  },
+});
+
+const describe = (e: Event): string => {
+  switch (e.type) {
+    case 'created':
+      return `created ${e.id}`;
+    case 'renamed':
+      return `renamed ${e.id} to ${e.name}`;
+  }
+};
+
+const decoded = EventJson.decode({ kind: 'renamed', id: '7', name: 'Bob' });
+console.log(decoded.ok && describe(decoded.value)); // renamed 7 to Bob
+console.log(EventJson.wireNames); // [ 'created', 'event.renamed' ]
+console.log(EventJson.encode({ type: 'renamed', id: '7', name: 'Bob' })); // { kind: 'event.renamed', id: '7', newName: 'Bob' }
+
+const bad = EventJson.parse('{"kind":"Created"}');
+if (!bad.ok) console.log(bad.errors[0]?.code); // Json.UnknownDiscriminator
+const missing = EventJson.decode({ id: '7' });
+if (!missing.ok) console.log(missing.errors[0]?.code); // Json.MissingDiscriminator
+```
+
+A repeated wire name or alias, or no variants, throws `TypeError` when you call `defineDiscriminated`. Matching is case-sensitive. A variant decoder's own failures are returned as they are.
+
+Rules for variants:
+
+- Variant fields must not include `type`. Declaring it is a compile error.
+- `decode` should return a plain object. The decoded value is a copy of its own fields plus `type`, so a class instance loses its prototype, methods and getters.
+- The default `encode` copies fields as they are, so it suits JSON-shaped fields only. Give an `encode` for a variant with a `Date`, `bigint`, `undefined`, `Map` or class field.
+- A numeric variant name becomes a string: `{ 1: ... }` gives `type: '1'`.
+- `encode` throws `TypeError` for a value whose `type` is not a variant name.
 
 ## Type guards
 

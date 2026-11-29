@@ -1159,6 +1159,56 @@ console.log(!wrong.ok && wrong.errors[0]?.code); // id.Invalid
 
 `isJsonObject` accepts plain objects only and rejects `Date`, `Map`, `RegExp` and class instances.
 
+### Polymorphic JSON with `defineDiscriminated`
+
+`defineDiscriminated<T>(spec)` reads and writes JSON objects that name their variant in a discriminator property (default `'$type'`). `T` maps each variant name to its fields. The decoded value is a plain TypeScript discriminated union, `Discriminated<T>`: each member is `{ type: K } & T[K]`, so `switch (value.type)` narrows it and a missing case is a compile error.
+
+```ts
+import { Result } from 'tsentials/result';
+import { Err } from 'tsentials/errors';
+import { defineDiscriminated, type Discriminated, type JsonObject } from 'tsentials/json';
+
+type Shapes = { circle: { radius: number }; rect: { w: number; h: number } };
+type Shape = Discriminated<Shapes>;
+
+const num = (fields: JsonObject, key: string): Result<number> => {
+  const v = fields[key];
+  return typeof v === 'number' ? Result.success(v) : Result.failure(Err.validation(`Shape.${key}`, `${key} must be a number.`));
+};
+
+const ShapeJson = defineDiscriminated<Shapes>({
+  name: 'Shape',
+  variants: {
+    circle: { aliases: ['round'], decode: (f) => Result.map(num(f, 'radius'), (radius) => ({ radius })) },
+    rect: { wire: 'rectangle', decode: (f) => Result.map(Result.combine(num(f, 'w'), num(f, 'h')), ([w, h]) => ({ w, h })) },
+  },
+});
+
+const area = (s: Shape): number => {
+  switch (s.type) {
+    case 'circle':
+      return Math.round(Math.PI * s.radius ** 2);
+    case 'rect':
+      return s.w * s.h;
+  }
+};
+
+const parsed = ShapeJson.parse('{"$type":"rectangle","w":2,"h":3}');
+console.log(parsed.ok && parsed.value); // { w: 2, h: 3, type: 'rect' }
+console.log(parsed.ok && area(parsed.value)); // 6
+console.log(ShapeJson.encode({ type: 'circle', radius: 1 })); // { '$type': 'circle', radius: 1 }
+console.log(Result.firstError(ShapeJson.decode({ $type: 'hexagon' })).description);
+// Unknown Shape '$type' value 'hexagon'. Allowed: circle, rectangle.
+```
+
+| Code | Cause |
+|------|-------|
+| `Json.NotAnObject` | The value is not a plain object |
+| `Json.MissingDiscriminator` | The discriminator property is missing or not a string |
+| `Json.UnknownDiscriminator` | No variant has that wire name or alias (matching is case-sensitive); the description lists the allowed values |
+
+Each variant has `decode(fields)` returning `Result`, and optional `wire` (default: the variant name), `aliases` (also accepted by `decode`) and `encode`. `decode` gets the fields without the discriminator property. `encode` writes the discriminator first; without a variant `encode` it copies the value's own fields except `type`. A repeated wire name or alias, or an empty `variants`, throws `TypeError` at definition time. Variant types must not have their own `type` field (a compile error). Return plain objects from `decode`: the decoded value copies their own fields, so a class instance loses its prototype. The default `encode` suits JSON-shaped fields only; give an `encode` for a variant with a `Date`, `bigint`, `undefined` or class field. Variant names that are numbers become strings: `{ 1: ... }` gives `type: '1'`. `encode` throws `TypeError` for a value whose `type` is not a variant. Pass `T` explicitly: inference fails when a variant has an `encode` with an untyped parameter.
+
 ---
 
 ## pipe and flow

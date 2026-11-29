@@ -38,9 +38,19 @@ export {
   httpStatusToErrorType,
   problemDetailsToErrors,
 } from './http/status-mapper.js';
-export type { Json, JsonArray, JsonObject, JsonPrimitive } from './json/index.js';
+export type {
+  Discriminated,
+  DiscriminatedDefinition,
+  DiscriminatedSpec,
+  DiscriminatedVariant,
+  Json,
+  JsonArray,
+  JsonObject,
+  JsonPrimitive,
+} from './json/index.js';
 // JSON utilities
 export {
+  defineDiscriminated,
   isJson,
   isJsonArray,
   isJsonObject,
