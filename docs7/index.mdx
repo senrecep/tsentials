@@ -761,7 +761,64 @@ const res = toProblemResponse([Err.validation('Name.Empty', 'Name is required')]
 console.log(res.status, res.headers.get('content-type')); // 400 application/problem+json
 ```
 
-The primary error is the one with the highest status (the first on a tie). It gives `status`, `title` and `detail`. `errorCodes` lists every code once, in order, and `errors` lists the `Validation` errors as `{ code, description }`. Options: `status`, `title`, `typeUri`, `extensions` and, for responses, `headers`.
+The primary error is the one with the highest status (the first on a tie). It gives `status`, `title` and `detail`. `errorCodes` lists every code once, in order, and `errors` lists the `Validation` errors as `{ code, description }`. Options: `status`, `title`, `detail`, `typeUri`, `extensions` and, for responses, `headers`.
+
+More options and helpers:
+
+- `statusOf` gives the status of each error. The default is `errorTypeToHttpStatus(e.type)`. `statusOf: defaultErrorStatus` answers `Http.PreconditionFailed` 412, `Http.PreconditionRequired` 428, `Http.UnsupportedMediaType` 415, `Http.PayloadTooLarge` 413, `Idempotency.KeyReused` 422, `Idempotency.InFlight` 409 and the other key errors 400.
+- `request` adds `instance` (the URL path, or `PUT /items/7` with `instance: 'methodAndPath'`) and `traceId` (from a valid `traceparent` header). The query string is never written.
+- An `Idempotency.*` primary error adds a top-level `code`, and `Idempotency.InFlight` with finite, non-negative `retryAfterMs` metadata adds `retry-after`.
+- `resultToResponse(result, { success: { status, headers } })` changes the success response. `resultToCreated(result, (v) => location)` answers 201 with `Location`. `resultToNoContent(result)` answers 204.
+
+```ts
+import { defaultErrorStatus, resultToCreated, toProblemDetails } from 'tsentials/http';
+import { Result } from 'tsentials/result';
+import { Err } from 'tsentials/errors';
+
+const request = new Request('https://example.com/items/7?page=2', {
+  headers: { traceparent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01' },
+});
+const body = toProblemDetails([Err.validation('Http.PayloadTooLarge', 'Too big.')], {
+  statusOf: defaultErrorStatus,
+  request,
+});
+console.log(body.status, body.title, body.instance, body['traceId']);
+// 413 Payload Too Large /items/7 0af7651916cd43dd8448eb211c80319c
+
+const created = resultToCreated(Result.success({ id: 7 }), (item) => `/items/${item.id}`);
+console.log(created.status, created.headers.get('location')); // 201 /items/7
+```
+
+### Server handlers
+
+`withProblemDetails(handler, options?)` wraps a fetch-style handler `(request, ...rest)` so it always answers a `Response`. A returned `Response` is sent as is and a returned `Result` goes through `resultToResponse`. A throw caused by the request's own abort answers 499. Any other throw goes to `onError`, then to the first of `mappers` that returns a problem, then a `DomainError` answers its errors, and anything else answers 500 `An unexpected error occurred.` without the thrown message.
+
+`readJsonBody(request, { maxBytes?, guard?, signal? })` reads a JSON body as a `Result`. A content type that is not JSON fails with `Http.UnsupportedMediaType`. A body over `maxBytes` (default 1 MiB; `0` or `Infinity` turns it off; NaN or a negative value rejects with a `RangeError`) fails with `Http.PayloadTooLarge`, and reading stops there. An empty or malformed body, or a value the `guard` rejects, fails with code `$`. All three are `Validation`; with `statusOf: defaultErrorStatus` they answer 415, 413 and 400. The caller's abort rejects.
+
+```ts
+import { defaultErrorStatus, readJsonBody, withProblemDetails } from 'tsentials/http';
+import { Result } from 'tsentials/result';
+
+const echo = withProblemDetails(
+  async (request: Request) => {
+    const body = await readJsonBody(request, { maxBytes: 100 });
+    if (!body.ok) return body;
+    if (body.value === 'crash') throw new Error('secret detail');
+    return Result.success({ received: body.value });
+  },
+  { statusOf: defaultErrorStatus },
+);
+
+const post = (body: string, type = 'application/json') =>
+  new Request('https://example.com/echo', { method: 'POST', body, headers: { 'content-type': type } });
+
+console.log((await echo(post('{"a":1}'))).status); // 200
+console.log((await echo(post('a=1', 'application/x-www-form-urlencoded'))).status); // 415
+console.log((await echo(post(`"${'x'.repeat(200)}"`))).status); // 413
+const crashed = await echo(post('"crash"'));
+console.log(crashed.status, ((await crashed.json()) as { detail: string }).detail);
+// 500 An unexpected error occurred.
+```
 
 ### Conditional requests
 
@@ -785,7 +842,7 @@ const rejected = checkIfMatch(put, { etag }, { required: true });
 console.log(rejected?.status); // 412
 ```
 
-`checkIfMatch` answers 412 `Http.PreconditionFailed`, 428 `Http.PreconditionRequired` (with `required: true` and no header) or 400 `Http.InvalidIfMatch`, as problem+json, and returns `undefined` when the request may proceed. `computeETag(body)` makes a SHA-256 tag. `parseETagList` and `compareETags` expose the parsing and comparison. The `If-Match` check is not atomic with the write, so also pass the version as a concurrency token to the update.
+`checkIfMatch` answers 412 `Http.PreconditionFailed`, 428 `Http.PreconditionRequired` (with `required: true` and no header) or 400 `Http.InvalidIfMatch`, as problem+json with a `code` member, and returns `undefined` when the request may proceed. `ifMatches(request, current, options?)` runs the same check and returns a `VoidResult` whose failure is one of `ConditionalErrors`. `ifMatchVersion(request)` returns the value of a single strong `If-Match` tag (`"7"` gives `'7'`); for a version that `etagFromVersion` hashes it returns the hash, so compare with `ifMatches` against `etagFromVersion(version)` instead. `etagFromVersion(version)` returns a promise of `formatETag(version)`, a hash tag for a value that is not a valid opaque tag, or `undefined` for `null`, `undefined` and `''`. `withValidators(response, current)` copies a response and sets `ETag` and `Last-Modified`: `notModified(req, current) ?? withValidators(res, current)`. `computeETag(body)` makes a SHA-256 tag. `parseETagList` and `compareETags` expose the parsing and comparison. The `If-Match` check is not atomic with the write, so also pass the version as a concurrency token to the update.
 
 ### Blocked addresses (SSRF checks)
 
