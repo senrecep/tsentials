@@ -58,6 +58,24 @@ async function checkRejects(promise: () => Promise<unknown>, step: string): Prom
   check(rejected, `${step}: expected the call to reject`);
 }
 
+async function checkOneWinner(
+  store: IdempotencyStore,
+  key: IdempotencyRecordKey,
+  step: string,
+  parallelism: number,
+  lease: number,
+): Promise<void> {
+  const results = await Promise.all(
+    Array.from({ length: parallelism }, () => store.reserve(key, 'fp', lease)),
+  );
+  const winners = results.filter((r) => r.status === 'reserved').length;
+  check(winners === 1, `${step}: expected 1 winner, got ${winners}`);
+  check(
+    results.every((r) => r.status === 'reserved' || r.status === 'inFlight'),
+    `${step}: losers must see inFlight`,
+  );
+}
+
 function tokenOf(reservation: IdempotencyReservation, step: string): string {
   check(
     reservation.status === 'reserved',
@@ -73,7 +91,8 @@ function tokenOf(reservation: IdempotencyReservation, step: string): string {
 /**
  * Registers the scenarios every {@link IdempotencyStore} must pass: reserve, complete and
  * release with token fencing, lease and retention expiry, fingerprint mismatch, isolation by
- * namespace, scope and key, a single winner among parallel reserves, and argument checks.
+ * namespace, scope and key (case-sensitive), empty and non-ASCII payloads, distinct tokens, a
+ * single winner among parallel reserves of a new or an expired key, and argument checks.
  * The `extend` scenarios (lease extension with token fencing, no revival of an expired lease,
  * completed records untouched) are skipped when the store has no `extend`; a runner without a
  * `skip()` on its test context reports them as passed.
@@ -170,6 +189,29 @@ export function describeIdempotencyStoreContract(
       checkStatus(await store.reserve(key(), 'other', lease), 'mismatch', 'other fingerprint');
     });
 
+    for (const [title, payload] of [
+      ['replays an empty payload', ''],
+      // No NUL: a Postgres text column rejects it.
+      ['replays a non-ASCII payload', 'ü 😀 ç'],
+    ] as const) {
+      scenario(title, async ({ store, key }) => {
+        const token = tokenOf(await store.reserve(key(), 'fp', lease), 'reserve');
+        check(await store.complete(key(), token, 'fp', payload, retention), 'complete');
+        const replay = await store.reserve(key(), 'fp', lease);
+        checkStatus(replay, 'completed', 'reserve after complete');
+        check(
+          replay.status === 'completed' && replay.payload === payload,
+          'reserve after complete: expected the stored payload unchanged',
+        );
+      });
+    }
+
+    scenario('gives distinct keys distinct tokens', async ({ store, key }) => {
+      const first = tokenOf(await store.reserve(key('k1'), 'fp', lease), 'reserve k1');
+      const second = tokenOf(await store.reserve(key('k2'), 'fp', lease), 'reserve k2');
+      check(first !== second, 'two keys got the same token');
+    });
+
     scenario('refuses complete with another token', async ({ store, key }) => {
       await store.reserve(key(), 'fp', lease);
       check(
@@ -255,6 +297,22 @@ export function describeIdempotencyStoreContract(
       tokenOf(await store.reserve({ ...base, key: 'other-key' }, 'fp', lease), 'other key');
     });
 
+    scenario('compares scopes and keys case-sensitively', async ({ store, key }) => {
+      const base = key();
+      tokenOf(
+        await store.reserve({ ...base, scope: 'tenant:abc', key: 'key-a' }, 'fp', lease),
+        'base reserve',
+      );
+      tokenOf(
+        await store.reserve({ ...base, scope: 'tenant:abc', key: 'KEY-A' }, 'other', lease),
+        'key in another case',
+      );
+      tokenOf(
+        await store.reserve({ ...base, scope: 'tenant:ABC', key: 'key-a' }, 'other', lease),
+        'scope in another case',
+      );
+    });
+
     scenario('keeps parts that contain separators apart', async ({ store, key }) => {
       const base = key();
       await store.reserve({ ...base, scope: 'a|1:b', key: 'c' }, 'fp', lease);
@@ -278,15 +336,14 @@ export function describeIdempotencyStoreContract(
     });
 
     scenario('gives one winner among parallel reserves', async ({ store, key }) => {
-      const results = await Promise.all(
-        Array.from({ length: parallelism }, () => store.reserve(key(), 'fp', lease)),
-      );
-      const winners = results.filter((r) => r.status === 'reserved').length;
-      check(winners === 1, `parallel reserves: expected 1 winner, got ${winners}`);
-      check(
-        results.every((r) => r.status === 'reserved' || r.status === 'inFlight'),
-        'parallel reserves: losers must see inFlight',
-      );
+      await checkOneWinner(store, key(), 'parallel reserves', parallelism, lease);
+    });
+
+    scenario('gives one winner among parallel reserves of an expired key', async (ctx) => {
+      const { store, key, advance } = ctx;
+      tokenOf(await store.reserve(key(), 'fp', lease), 'first reserve');
+      await advance(lease + 1);
+      await checkOneWinner(store, key(), 'parallel reserves after expiry', parallelism, lease);
     });
 
     scenario('rejects an aborted reserve', async ({ store, key }) => {

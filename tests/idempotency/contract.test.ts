@@ -48,7 +48,7 @@ describe('describeIdempotencyStoreContract', () => {
       it: () => undefined,
     });
     expect(names).toEqual(['X (idempotency store contract)']);
-    expect(collect(() => new InMemoryIdempotencyStore()).length).toBe(26);
+    expect(collect(() => new InMemoryIdempotencyStore()).length).toBe(31);
   });
 
   it('fails a store whose keys ignore trailing spaces, like a PAD SPACE collation', async () => {
@@ -125,6 +125,51 @@ describe('describeIdempotencyStoreContract', () => {
     expect(result['replays the payload after complete']).toContain('stored payload');
     expect(result['refuses a second complete']).toContain('changed the stored payload');
     expect(result['gives one winner among parallel reserves']).toContain('expected 1 winner');
+    expect(result['gives one winner among parallel reserves of an expired key']).toContain(
+      'parallel reserves after expiry: expected 1 winner',
+    );
+  });
+
+  it('fails a store that folds the case of scopes or keys', async () => {
+    const folded = (part: 'scope' | 'key') =>
+      failures((clock) => {
+        const inner = new InMemoryIdempotencyStore({ clock });
+        // Like a case-insensitive column on just that part.
+        const fold = <K extends { scope: string; key: string }>(k: K): K => ({
+          ...k,
+          [part]: k[part].toLowerCase(),
+        });
+        return {
+          reserve: (k, ...rest) => inner.reserve(fold(k), ...rest),
+          complete: (k, ...rest) => inner.complete(fold(k), ...rest),
+          release: (k, ...rest) => inner.release(fold(k), ...rest),
+        };
+      });
+    const name = 'compares scopes and keys case-sensitively';
+    const scopeOnly = await folded('scope');
+    expect(Object.keys(scopeOnly)).toEqual([name]);
+    expect(scopeOnly[name]).toContain('scope in another case');
+    const keyOnly = await folded('key');
+    expect(Object.keys(keyOnly)).toEqual([name]);
+    expect(keyOnly[name]).toContain('key in another case');
+  });
+
+  it('fails a store that changes the payload on the way through', async () => {
+    const result = await failures((clock) => {
+      const inner = new InMemoryIdempotencyStore({ clock });
+      return {
+        reserve: (...args) => inner.reserve(...args),
+        // Like a store that writes the payload in Latin-1 or drops an empty one.
+        complete: (key, token, fp, payload, retentionMs) =>
+          inner.complete(key, token, fp, payload.replace(/[^\x20-\x7e]/g, '?') || '-', retentionMs),
+        release: (...args) => inner.release(...args),
+      };
+    });
+    expect(Object.keys(result).sort()).toEqual([
+      'replays a non-ASCII payload',
+      'replays an empty payload',
+    ]);
+    expect(result['replays an empty payload']).toContain('stored payload unchanged');
   });
 
   it('fails a store whose parallel losers see something other than inFlight', async () => {
@@ -152,6 +197,7 @@ describe('describeIdempotencyStoreContract', () => {
     expect(result['an expired lease can be taken over, fencing the old token']).toContain(
       'reused the old token',
     );
+    expect(result['gives distinct keys distinct tokens']).toContain('same token');
   });
 
   it('fails a store whose extend always returns true', async () => {
