@@ -564,6 +564,7 @@ JSON.stringify(Err.validation('Field.Required', 'Name is required'));
 
 // Revive with validation: Result<AppError>, a Validation failure (AppError.InvalidJson) on a bad shape.
 // Also reads the CSharpEssentials Error shape (any key case, type as name or ordinal).
+// A type name or ordinal this version does not know (e.g. 'Domain') reads as ErrorType.Unknown.
 Err.fromJSON(JSON.parse(raw));
 
 // Copy with overrides: stays frozen and keeps toJSON, unlike { ...err }

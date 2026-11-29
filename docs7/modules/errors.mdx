@@ -106,7 +106,7 @@ const r = Err.fromJSON(JSON.parse(raw)); // Result<AppError>
 if (!r.ok) r.errors[0].code;             // 'AppError.InvalidJson', metadata.path names the bad field
 ```
 
-It also reads the CSharpEssentials `Error` shape: keys in any case (`Code` or `code`), `type` as a name in any case or an ordinal (0 to 7), falling back to `numericType`, and `metadata` as an object, `null` or absent. Nested metadata records such as `innerException` stay plain objects, so an error from `Err.fromException` does not come back `Err.equals` to the original. Use `Result.fromJSON` from `tsentials/result` for a whole Result.
+It also reads the CSharpEssentials `Error` shape: keys in any case (`Code` or `code`), `type` as a name in any case or an ordinal (0 to 7), falling back to `numericType`, and `metadata` as an object, `null` or absent. A string or integer type that names no `ErrorType` (such as `'Domain'` from a newer version) reads as `ErrorType.Unknown`; when both `type` and `numericType` are missing or wrong-shaped (`true`, `1.5`, `''`) it is still `AppError.InvalidJson`. The mediator's `jsonResultSerializer` (cache entries, idempotency replays) revives errors the same way. Nested metadata records such as `innerException` stay plain objects, so an error from `Err.fromException` does not come back `Err.equals` to the original. Use `Result.fromJSON` from `tsentials/result` for a whole Result.
 
 ---
 

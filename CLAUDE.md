@@ -303,7 +303,7 @@ await RequestBuilder.post('/users').json({ name: 'Alice' }).send<User>();
 // Status → ErrorType: 400/411/413-417/422→Validation, 401/407→Unauthorized, 403→Forbidden,
 //   404/410→NotFound, 409/412/429→Conflict, 408/≥500→Unexpected, other (402/405/406…)→Failure
 // ProblemDetails `errors` (list or dictionary) → one AppError per entry (problemDetailsToErrors);
-//   entries without a valid `type` are Validation (an untyped `errors` list carries validation errors)
+//   `type` is a name (any case) or ordinal; entries without a known `type` are Validation (an untyped `errors` list carries validation errors)
 // JSON 2xx with an empty/null body → NotFound (code 'NotFound'), except fetchResult.delete → success(undefined)
 
 import { HttpCodes } from 'tsentials/http';
@@ -534,6 +534,8 @@ Err.fromException(e, ErrorType.Unexpected, 'Net.Failed') // explicit type + code
 Err.combine(e1, [e2, e3], e4)                            // flat array
 Err.equals(a, b)                                         // code + description + type + metadata (Object.is per key)
 JSON.stringify(err)                                      // toJSON: { code, description, type, numericType, metadata? }
+Err.fromJSON(json)                                       // Result<AppError>; a type name/ordinal it does not know → Unknown;
+                                                         // both type and numericType missing/wrong-shaped → 'AppError.InvalidJson'
 
 // Exception metadata keys: exceptionType, exceptionMessage, exceptionStackTrace (NOT exceptionStack),
 // plus nested innerException map when error.cause is an Error.

@@ -115,16 +115,30 @@ const invalidJson = (code: string, path: string, expected: string): Result<never
     ]),
   });
 
-const readType = (record: Record<string, unknown>): ErrorType | undefined => {
-  const type = readJsonKey(record, 'type');
+/**
+ * @internal Resolves a wire `type` / `numericType` pair: a known name (any case) or ordinal,
+ * `unrecognised` (default `Unknown`) for a non-empty string or integer that names no ErrorType
+ * (a payload from a newer version), `undefined` when both are missing or wrong-shaped.
+ */
+export const resolveErrorType = (
+  type: unknown,
+  numericType: unknown,
+  unrecognised: ErrorType = ErrorType.Unknown,
+): ErrorType | undefined => {
   const byName =
     typeof type === 'string'
       ? errorTypes.find((t) => t.toLowerCase() === type.toLowerCase())
       : undefined;
   if (byName !== undefined) return byName;
   // A numeric `type` (C# enum without a string converter) or the `numericType` field.
-  const ordinal = typeof type === 'number' ? type : readJsonKey(record, 'numericType');
-  return errorTypes.find((t) => numericTypes[t] === ordinal);
+  const ordinal = Number.isInteger(type) ? type : numericType;
+  const byOrdinal = errorTypes.find((t) => numericTypes[t] === ordinal);
+  if (byOrdinal !== undefined) return byOrdinal;
+  return (typeof type === 'string' && type !== '') ||
+    Number.isInteger(type) ||
+    Number.isInteger(numericType)
+    ? unrecognised
+    : undefined;
 };
 
 /** @internal Validates one AppError JSON value; `path` names it in failure descriptions. */
@@ -136,9 +150,8 @@ export const decodeAppError = (json: unknown, path: string): Result<AppError> =>
   if (typeof code !== 'string') return fail('code', 'a string');
   const description = readJsonKey(json, 'description');
   if (typeof description !== 'string') return fail('description', 'a string');
-  const type = readType(json);
-  if (type === undefined)
-    return fail('type', `an ErrorType name (${errorTypes.join(', ')}) or ordinal`);
+  const type = resolveErrorType(readJsonKey(json, 'type'), readJsonKey(json, 'numericType'));
+  if (type === undefined) return fail('type', 'a string or integer ErrorType');
   const metadata = readJsonKey(json, 'metadata');
   if (metadata === undefined || metadata === null) return decoded(make(code, description, type));
   if (!isJsonRecord(metadata)) return fail('metadata', 'an object, null or absent');
@@ -327,7 +340,8 @@ export const Err = {
   /**
    * Validates a parsed JSON value and revives it as a frozen AppError. Accepts the
    * {@link AppErrorJson} shape and the CSharpEssentials `Error` shape: keys in any case,
-   * `type` as a name (any case) or ordinal, falling back to `numericType`, and `metadata`
+   * `type` as a name (any case) or ordinal, falling back to `numericType`; a string or integer
+   * that names no ErrorType (written by a newer version) reads as `Unknown`, and `metadata`
    * as a plain object, `null` or absent. A bad shape is a Validation failure with code
    * `AppError.InvalidJson` and the offending `path` in its metadata. Nested metadata
    * records (such as `innerException`) stay plain objects, not maps.
