@@ -1,0 +1,15 @@
+{
+  "now": "Wed, 21 Oct 2015 07:28:00 GMT",
+  "cases": [
+    { "header": "120", "retryAfterMs": 120000 },
+    { "header": "0", "retryAfterMs": 0 },
+    { "header": " 5 ", "retryAfterMs": 5000 },
+    { "header": "Wed, 21 Oct 2015 07:30:00 GMT", "retryAfterMs": 120000 },
+    { "header": "Wednesday, 21-Oct-15 07:29:00 GMT", "retryAfterMs": 60000 },
+    { "header": "Wed, 21 Oct 2015 07:00:00 GMT", "retryAfterMs": 0 },
+    { "header": "-1", "retryAfterMs": null },
+    { "header": "1.5", "retryAfterMs": null },
+    { "header": "soon", "retryAfterMs": null },
+    { "header": "", "retryAfterMs": null }
+  ]
+}

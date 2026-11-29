@@ -1,0 +1,28 @@
+{
+  "namespaces": {
+    "dns": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+    "url": "6ba7b811-9dad-11d1-80b4-00c04fd430c8",
+    "oid": "6ba7b812-9dad-11d1-80b4-00c04fd430c8",
+    "x500": "6ba7b814-9dad-11d1-80b4-00c04fd430c8"
+  },
+  "cases": [
+    {
+      "namespace": "dns",
+      "name": "www.example.com",
+      "uuid": "2ed6657d-e927-568b-95e1-2665a8aea6a2",
+      "source": "RFC 9562, Appendix A.4"
+    },
+    { "namespace": "dns", "name": "python.org", "uuid": "886313e1-3b8a-5372-9b90-0c9aee199e5d" },
+    {
+      "namespace": "url",
+      "name": "https://example.com/",
+      "uuid": "dd2c1780-811a-5296-81c5-178a0ef488bc"
+    },
+    { "namespace": "oid", "name": "1.3.6.1", "uuid": "1447fa61-5277-5fef-a9b3-fbc6e44f4af3" },
+    {
+      "namespace": "x500",
+      "name": "cn=Example,o=Example",
+      "uuid": "2a01e319-8545-52cd-a64b-a411e2fd37b9"
+    }
+  ]
+}

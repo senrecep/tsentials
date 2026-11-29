@@ -1,0 +1,43 @@
+{
+  "cases": [
+    {
+      "name": "validation errors under a conflict",
+      "errors": [
+        {
+          "code": "name.NotEmpty",
+          "description": "Name must not be empty.",
+          "type": "Validation",
+          "metadata": { "field": "name" }
+        },
+        { "code": "email.Invalid", "description": "Email is not valid.", "type": "Validation" },
+        { "code": "User.Exists", "description": "The user already exists.", "type": "Conflict" }
+      ],
+      "body": {
+        "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "The user already exists.",
+        "errorCodes": ["name.NotEmpty", "email.Invalid", "User.Exists"],
+        "errors": [
+          { "code": "name.NotEmpty", "description": "Name must not be empty." },
+          { "code": "email.Invalid", "description": "Email is not valid." }
+        ]
+      }
+    },
+    {
+      "name": "a server error hides its description",
+      "errors": [
+        { "code": "name.NotEmpty", "description": "Name must not be empty.", "type": "Validation" },
+        { "code": "Db.Down", "description": "connection refused", "type": "Unexpected" }
+      ],
+      "body": {
+        "type": "https://tools.ietf.org/html/rfc9110#section-15.6.1",
+        "title": "Unexpected Error",
+        "status": 500,
+        "detail": "An unexpected error occurred.",
+        "errorCodes": ["name.NotEmpty", "Db.Down"],
+        "errors": [{ "code": "name.NotEmpty", "description": "Name must not be empty." }]
+      }
+    }
+  ]
+}
