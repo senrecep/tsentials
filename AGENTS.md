@@ -19,13 +19,15 @@ This file is the guide for coding agents working in this repository. For depth o
 |------|---------|
 | Build | `npm run build` |
 | Test | `npm test` |
-| Typecheck (src / tests) | `npm run typecheck` / `npm run typecheck:tests` |
+| Typecheck (src / tests and benchmarks) | `npm run typecheck` / `npm run typecheck:tests` |
 | Lint and format check | `npm run check` (Biome) |
 | Lint fix / format | `npm run lint:fix` / `npm run format` |
 | Doc examples | `npm run build && npm run check:docs` (pass file paths to check only those) |
 | Docs7 site | `npm run docs7` (CI runs `npm run docs7:check`) |
 | Package check | `npm run build && npm run check:package` (publint, attw, and an import of every export from the packed tarball) |
 | Bundle size | `npm run size` (min+gzip of each entry point against `scripts/size-budgets.json`) |
+| Benchmarks | `npm run bench` (builds, then runs `benchmarks/*.bench.ts`; indicative only, not a CI gate; numbers in BENCHMARKS.md) |
+| Database examples | `scripts/check-examples.sh` (needs Redis and PostgreSQL; `REDIS_URL` default `redis://localhost:6379`, `DATABASE_URL` default `postgres://postgres:postgres@localhost:5432/postgres`; CI job `examples`) |
 | Publish dry run | `npm pack --dry-run` |
 
 ## Module map
@@ -34,7 +36,7 @@ Each module has its own subpath: `import { Result } from 'tsentials/result'`.
 
 ```
 src/
-  result/       Result<T>, ResultChain (chain), ResultAsync (fromAsync), Maybe bridge, abort helpers, jsonResultSerializer
+  result/       Result<T>, ResultChain (chain), ResultAsync (fromAsync), Maybe bridge, abort helpers, jsonResultSerializer, TypedResult (one typed error)
   errors/       AppError, Err factories, ErrorType, ErrorMetadata, DomainError, errorTypeToHttpStatus
   maybe/        Maybe<T>, tryFirst/tryLast/tryFind/choose/asMaybe
   rules/        Rule<T>, TypedRule, RuleEngine (and/andAll/or/if, typed and async variants)
@@ -63,7 +65,7 @@ src/
   testing/      expectSuccess/Failure/Error, expectSome/None, expectProblem, expectValidationProblem   (subpath-only)
 ```
 
-**Subpath-only policy.** `string`, `uuid`, `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `outbox`, `outbox-sql`, `db` and `testing` are not re-exported from the root `tsentials` entry. From `http`, the root has only `fetchResult`, `responseToResult`, `RequestBuilder`, `HttpCodes` and the status mappers; the server helpers and the SSRF checks are in `tsentials/http` only. `groupErrorsByField` is in `tsentials/errors` only. `jsonResultSerializer` is in `tsentials/result` only (`tsentials/mediator` re-exports it). Everything else is also available from `tsentials`. Keep this split when adding exports; `npm run size` enforces the budgets.
+**Subpath-only policy.** `string`, `uuid`, `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `outbox`, `outbox-sql`, `db` and `testing` are not re-exported from the root `tsentials` entry. From `http`, the root has only `fetchResult`, `responseToResult`, `RequestBuilder`, `HttpCodes` and the status mappers; the server helpers and the SSRF checks are in `tsentials/http` only. `groupErrorsByField` is in `tsentials/errors` only. `jsonResultSerializer` is in `tsentials/result` only (`tsentials/mediator` re-exports it). `TypedResult` and `TypedResultUnwrapError` are in `tsentials/result` only. Everything else is also available from `tsentials`. Keep this split when adding exports; `npm run size` enforces the budgets.
 
 ## Naming rules
 
@@ -83,7 +85,7 @@ These names are deliberate. Getting them wrong compiles in some cases and breaks
 
 ## AbortSignal convention
 
-Operations that take `{ signal }` (`Result.tryAsync`, `Result.traverseAsync`, `Result.sequenceAsync`, `Maybe.fromTryAsync`, `RuleEngine.evaluateAsync`, `fetchResult`, `ResiliencePolicy.execute`, `readJsonBody`, `checkOutboundUrl`, `guardedFetch`, `tryDb`, `saveWithOutbox`, `OutboxProcessor.processBatch`, `runOutboxProcessor`) follow one rule:
+Operations that take `{ signal }` (`Result.tryAsync`, `Result.traverseAsync`, `Result.sequenceAsync`, `TypedResult.traverseAsync`, `Maybe.fromTryAsync`, `RuleEngine.evaluateAsync`, `fetchResult`, `ResiliencePolicy.execute`, `readJsonBody`, `checkOutboundUrl`, `guardedFetch`, `tryDb`, `saveWithOutbox`, `OutboxProcessor.processBatch`, `runOutboxProcessor`) follow one rule:
 
 - The caller's abort propagates: the promise rejects with `signal.reason`. It never becomes a failure.
 - Any other error, including an abort-like error while the caller's signal is not aborted, becomes a failure (or `None` for `Maybe`).
@@ -147,6 +149,35 @@ await fromAsync(promiseOfResult).andThen(fn).map(fn).tap(fn).match(onOk, onErr)
 ```
 
 `maybeToResult(m, err)` and `resultToMaybe(r)` bridge to `Maybe`. `jsonResultSerializer` (`serialize(r)` → string, `deserialize(text)` → `Result | undefined`) and the `ResultSerializer` type live in `tsentials/result` (`src/result/serializer.ts`); `tsentials/mediator` re-exports them and idempotency imports them from there.
+
+### TypedResult (`tsentials-result`, `tsentials/result` only)
+
+`type TypedResult<T, E extends { type: string }> = { ok: true; value: T } | { ok: false; error: E }`. One `error`, not `errors`. `E` is a union told apart by `type`; `AppError<K>` fits.
+
+```ts ignore
+import { TypedResult, TypedResultUnwrapError } from 'tsentials/result';
+
+TypedResult.success(v); TypedResult.failure(e); isSuccess(r); isFailure(r)
+TypedResult.is(r, 'NotFound'); TypedResult.getError(r, 'NotFound')   // narrowed error | undefined
+TypedResult.match(r, { ok: (v) => a, NotFound: (e) => b, Conflict: (e) => c })   // a missing handler is a compile error
+map / then (E | F) / ensure(r, pred, err | (v) => err) / mapError / tap / tapError
+TypedResult.recover(r, 'NotFound', (e) => TypedResult)   // TypedResult<T | U, Exclude<E, NotFound> | F>
+TypedResult.try(fn, isErr, toError?)   // catches only values that pass isErr; rethrows the rest
+unwrap(r) /* throws TypedResultUnwrapError */; unwrapOr(r, d)
+combine(...rs); sequence(rs); traverse(items, (item, index) => r)   // STOP at the first error (Result.and collects)
+partition(rs)   // { values, errors }
+await thenAsync / mapAsync; await traverseAsync(items, async (item, signal) => r, { concurrency, signal })
+toResult(r)   // E is an AppError; else toResult(r, (e) => AppError)
+toJSON(r, caseOf?)   // { case: 'Success', value } | { case: `${type}Error`, value: error (Err.toJSON for AppError) }
+TypedResult.fromJSON<T, E>(json, { Success: (v) => Result<T>, NotFoundError: (v) => Result<E> })   // Result<TypedResult<T, E>>
+equals(a, b, { value?: Eq, error?: Eq })   // default ===, Err.equals for two AppErrors
+```
+
+- `recover` drops the handled kind only when `type` is one literal; a union or wide `type` keeps every kind (`RecoveredError<E, K>`).
+- `match` needs literal error `type` values; `type: string`, or an error type named `ok`, does not compile. Use `TypedResult.is` instead.
+- `TypedResult.sequence` takes results; `Result.sequence` takes promises.
+- `fromJSON` needs explicit `<T, E>`. A bad envelope, or an error decoder that returns no object with a string `type`, is the Validation failure `TypedResult.InvalidJson`; an unknown case is `TypedResult.UnknownCase`. `success(undefined)` does not survive `JSON.stringify`.
+- `traverseAsync` is sequential by default and keeps order. After a failure it starts no new item and answers the earliest failure. A caller abort rejects with `signal.reason`.
 
 ### Errors (`tsentials-errors`)
 
@@ -252,7 +283,7 @@ notModified(req, current) ?? withValidators(res, current)   // 304, or the respo
 - Network, HTTP and parse errors become failures. A caller abort rejects. Default timeout 30 s (`timeout: 0` or `Infinity` disables) gives `Http.Timeout` (Unexpected).
 - Status to ErrorType: 400/411/413-417/422 Validation; 401/407 Unauthorized; 403 Forbidden; 404/410 NotFound; 409/412/429 Conflict; 408 and 5xx Unexpected; other 4xx Failure. ProblemDetails `errors` become one AppError each. A dictionary key that `errorCodes` does not list gets `field` metadata. No incoming status maps to Domain: a 422 reads as Validation, and only an `errors` entry with `type: 'Domain'` reads as Domain.
 - A JSON 2xx with an empty body is a NotFound failure, except `fetchResult.delete`, which succeeds with `undefined`.
-- `fetchResult` sets `retryAfterMs` metadata from `Retry-After`; `ResiliencePolicy` retries honour it.
+- `fetchResult` sets `retryAfterMs` metadata from `Retry-After`; `ResiliencePolicy` retries honour it. An HTTP-date in the asctime form (`Wed Oct 21 07:28:30 2015`) is read as GMT, in `Retry-After` and in the response `Date` header.
 - `responseToResult` applies the `fetchResult` rules (status mapping, ProblemDetails, response metadata, body reading) to a `Response` from `fetch` or another client. Pass it unread.
 - Problem options: `status`, `statusOf` (default `defaultErrorStatus`: 412/428/415/413 and the idempotency codes, else `errorTypeToHttpStatus(e.type)`), `title`, `detail`, `typeUri`, `extensions`, `request` (adds `instance`, the path or `'methodAndPath'`, and `traceId` from a valid `traceparent`; the query is never written), `errorsShape: 'list' | 'dictionary' | 'byField'` (default `'list'`; `fieldName` renames each field path segment, `'byField'` only), `errorFields: { codes, validationErrors, messages, allErrors }` (`allErrors` writes `Err.toJSON` entries), `exposeExceptionDetails` (default false). An `Idempotency.*` primary error adds a top-level `code`. In `'byField'`, `errorCodes` leaves out the codes of field-keyed Validation errors.
 - A body with status >= 500 (after `status`) has `detail` `SERVER_ERROR_DETAIL` (`An unexpected error occurred.`) and no `exception*`, `innerException(s)` or `stackTrace` extensions. Every error whose status is 500 or more (Failure included) loses its description and metadata in `messages` and `allErrors`. Map business failures to a 4xx with `statusOf`; `exposeExceptionDetails: true` keeps everything (development only). Narrow `ProblemDetails.errors` with `Array.isArray`.
@@ -440,9 +471,10 @@ await retryIfFailed(async () => Result.flatten(await tryDb(() => runner.execute(
 ### Testing (`tsentials-testing`, subpath-only)
 
 ```ts ignore
-import { expectSuccess, expectFailure, expectError, expectSome, expectNone, expectProblem, expectValidationProblem, formatErrors, ResultAssertionError } from 'tsentials/testing';
+import { expectSuccess, expectFailure, expectFailureOf, expectError, expectSome, expectNone, expectProblem, expectValidationProblem, formatErrors, ResultAssertionError } from 'tsentials/testing';
 
-expectSuccess(r)                 // the value, or throws ResultAssertionError listing the errors
+expectSuccess(r)                 // the value (Result or TypedResult), or throws ResultAssertionError listing the errors
+expectFailureOf(r, type)         // TypedResult: the error narrowed to that type, or throws ResultAssertionError
 expectFailure(r)                 // readonly AppError[], or throws on a success
 expectError(r, 'User.NotFound' | ErrorType.NotFound | (e) => boolean)   // first matching error; a string matches the code, an ErrorType name also the type
 expectSome(m); expectNone(m)
@@ -496,7 +528,9 @@ These were deprecated in 4.3 and are gone in 5.0. Do not use them or add them ba
 
 ## Testing
 
-Vitest. `npm test` runs 3783 tests in 112 files: 3776 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis or PostgreSQL).
+Vitest. `npm test` runs 3879 tests in 115 files: 3872 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis or PostgreSQL); the CI `examples` job runs them against Redis 7 and PostgreSQL 17.
+
+`tests/vectors/` holds golden wire vectors: JSON files with fixed inputs and the exact outputs other systems read (ErrorType values, `Err.toJSON`/`fromJSON`, HTTP status mapping, `Retry-After`, enum wire names, `uuidv5`, idempotency keys, problem+json bodies), checked by `tests/vectors/vectors.test.ts`. A vector change is a wire-format change and needs an entry in `docs/BEHAVIOUR-CHANGES.md`. `benchmarks/` imports `tsentials/...` through `benchmarks/tsconfig.json`; `vitest run` does not pick up `*.bench.ts` files.
 
 ## Publishing
 
