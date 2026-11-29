@@ -9,7 +9,7 @@
     "declaration": true,
     "declarationMap": false,
     "sourceMap": true,
-    "removeComments": false,
+    "removeComments": true,
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
