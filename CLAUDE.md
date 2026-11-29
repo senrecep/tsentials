@@ -622,6 +622,10 @@ const policy = ResiliencePolicy.create()
   .withCircuitBreaker()                        // defaults: minimumThroughput 10, 60 s window, 30 s break, ratio 0.5
   .withTimeout(5_000);                         // per attempt; failure code 'Resilience.Timeout'
 
+ResiliencePolicy.create().withRetry({ maxAttempts: 5, delay: 200, useJitter: true, maxDelay: 5_000 });
+// useJitter (default false): each backoff delay is scaled by a random factor in [0.75, 1.25); Retry-After waits are not jittered
+// maxDelay (0 … 1 day, default none): caps the backoff delay after jitter
+
 const user = await policy.execute((signal) => fetchResult.get<User>('/users/42', { signal }), { signal });
 // open circuit → failure 'Resilience.CircuitBroken'
 

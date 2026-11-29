@@ -1328,6 +1328,8 @@ await retryIfFailed((signal) => loadOrder(id, signal), { maxAttempts: 2, delay: 
 
 `withRetry({ shouldRetry })` replaces the retryable check (a throwing predicate stops retrying). A failure with `retryAfterMs` metadata (set by `fetchResult` from a `Retry-After` header) waits at least that long, capped at `maxRetryAfterMs` (default 30 s).
 
+`useJitter: true` multiplies each backoff delay by `0.75 + 0.5 * Math.random()`, and `maxDelay` (0 … 1 day) caps the backoff after jitter. Neither applies to the `retryAfterMs` wait. Both work with `retryIfFailed` too.
+
 ---
 
 ## Pagination
