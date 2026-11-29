@@ -1,12 +1,12 @@
 ---
-title: "Migration guide: deprecated in 4.3, removed in 5.0"
+title: "Migration guide: APIs removed in 5.0"
 ---
 
-tsentials 4.3 marked part of its API as deprecated, and 5.0 removes it. For each API, this guide says why it went and shows what to write instead. On 4.3 and later 4.x releases your editor shows a deprecated API with a strike-through, and the JSDoc names its replacement. Move off them there, then upgrade.
+tsentials 5.0 removes the APIs and modules that 4.3 deprecated. For each one, this guide says why it went and shows what to write instead. On 4.3 and later 4.x releases your editor shows these APIs with a strike-through, and the JSDoc names the replacement. Move off them there, then upgrade.
 
-Each "before" block shows the old call. Each "after" block is runnable code that uses plain TypeScript or an API that stays in 5.0. Where a third-party library is a good fit, it is named, but no example depends on it.
+Each "before" block shows the old call, which no longer compiles on 5.0. Each "after" block is runnable code that uses plain TypeScript or an API that stays in 5.0. Where a third-party library is a good fit, it is named, but no example depends on it.
 
-Deprecating an API does not change what it does. Behaviour changes are listed in [BEHAVIOUR-CHANGES.md](/guides/behaviour-changes).
+The last section, [Breaking changes in 5.0](#breaking-changes-in-50), lists the other changes that can break code. Behaviour changes are listed in [BEHAVIOUR-CHANGES.md](/guides/behaviour-changes).
 
 ## Contents
 
@@ -417,7 +417,7 @@ assert.equal(subtractFrom(3, 10), 7);
 
 ## ord helpers
 
-Deprecated: `sortBy`, `min`, `max`, `clamp`, `between`, `betweenExclusive`, as functions and on the `Ord` namespace. `Ord`, `Ordering`, the `number`, `string`, `boolean` and `date` instances, `reverse`, `contramap` and `struct` stay.
+Removed in 5.0 (deprecated in 4.3): `sortBy`, `min`, `max`, `clamp`, `between`, `betweenExclusive`, as functions and on the `Ord` namespace. `Ord`, `Ordering`, the `number`, `string`, `boolean` and `date` instances, `reverse`, `contramap` and `struct` stay.
 
 Why: each helper is one line over `ord.compare`. The NaN and Date handling comes from the instance's `compare`, so it is kept when you call `compare` yourself.
 
@@ -450,7 +450,7 @@ For `max`, use `>= 0`. For `betweenExclusive`, use `> 0` and `< 0`.
 
 ## array helpers
 
-Deprecated: `map`, `filter`, `reverse`, `sort`, `toArray`, `tail`, `init`, `prepend` and `append`, as functions and on the `NonEmptyArray` namespace. `NonEmptyArray`, `ReadonlyNonEmptyArray`, `isNonEmpty`, `head`, `last` and `asNonEmptyArray` stay.
+Removed in 5.0 (deprecated in 4.3): `map`, `filter`, `reverse`, `sort`, `toArray`, `tail`, `init`, `prepend` and `append`, as functions and on the `NonEmptyArray` namespace. `NonEmptyArray`, `ReadonlyNonEmptyArray`, `isNonEmpty`, `head`, `last` and `asNonEmptyArray` stay.
 
 Why: each one is a native array method or a spread.
 
@@ -485,7 +485,7 @@ if (isNonEmpty(xs)) {
 
 ## string: root re-export
 
-Deprecated: importing the case converters (`toCamelCase`, `toSnakeCase`, ...) from the root `tsentials` entry. The `tsentials/string` subpath stays, with the same output.
+Removed in 5.0 (deprecated in 4.3): importing the case converters (`toCamelCase`, `toSnakeCase`, ...) from the root `tsentials` entry. The `tsentials/string` subpath stays, with the same output.
 
 Why: it keeps the root entry small. In 5.0, `string` becomes a subpath-only module.
 
@@ -502,7 +502,7 @@ assert.equal(toSnakeCase('helloWorld'), 'hello_world');
 
 ## enums: naming exports
 
-Deprecated: `convertEnumName`, `toCamelCaseName`, `toSeparated` from `tsentials/enums`. `defineEnum`, its `naming` option and the `EnumNaming` type stay.
+Removed in 5.0 (deprecated in 4.3): `convertEnumName`, `toCamelCaseName`, `toSeparated` from `tsentials/enums`. `defineEnum`, its `naming` option and the `EnumNaming` type stay.
 
 Why: these are internal helpers of `defineEnum`. To get a wire name, read it from the enum definition.
 
@@ -551,7 +551,7 @@ assert.equal(asyncResult.ok, true);
 
 ## pagination: cursor request types
 
-Deprecated: `CursorPaginationRequest`, `NormalizedCursorPaginationRequest` and `normalizeCursorRequest`.
+Removed in 5.0 (deprecated in 4.3): `CursorPaginationRequest`, `NormalizedCursorPaginationRequest` and `normalizeCursorRequest`.
 
 Why: they are a second cursor model next to keyset paging. `KeysetPaginationRequest` (`limit`, `after`, `before`) with `planKeysetPage` or `keysetPaginate` replaces them, and it clamps `limit` for you (`maxLimit` option).
 
@@ -602,7 +602,7 @@ if (!result.ok) assert.equal(result.errors[0]?.code, 'email.EmailAddress');
 
 ## time: calendar helpers
 
-Deprecated: `nextDayOfWeek`, `previousDayOfWeek`, `DayOfWeek`, `getAge`, `toDateOnly`, `toTimeOnly`, `TimeOnly` and `msToDate`. `DateTimeProvider`, `SystemDateTimeProvider` and `createFakeDateTimeProvider` stay.
+Removed in 5.0 (deprecated in 4.3): `nextDayOfWeek`, `previousDayOfWeek`, `DayOfWeek`, `getAge`, `toDateOnly`, `toTimeOnly`, `TimeOnly` and `msToDate`. `DateTimeProvider`, `SystemDateTimeProvider` and `createFakeDateTimeProvider` stay.
 
 Why: these helpers only work in UTC, and `getAge` reads a `Date` in UTC but a provider in local time, so near midnight it can be a year off. A date library does this better: date-fns (`nextDay`, `previousDay`, `startOfDay`, `differenceInYears`, with `@date-fns/utc` for UTC dates and `@date-fns/tz` for other time zones) or `Temporal` (`PlainDate`, `PlainTime`) where your runtime has it. For UTC-only code, plain `Date` methods are enough:
 
@@ -655,7 +655,7 @@ For `previousDayOfWeek`, subtract `(date.getUTCDay() - day + 7) % 7 || 7` days.
 
 ## resilience: withCircuitBreaker
 
-Deprecated: `ResiliencePolicy.withCircuitBreaker`, the `circuitBreaker` option of `ResiliencePolicy.create`, and `CircuitBreakerOptions`. `withRetry`, `withTimeout`, `withFallback`, `retryIfFailed` and `isRetryable` stay.
+Removed in 5.0 (deprecated in 4.3): `ResiliencePolicy.withCircuitBreaker`, the `circuitBreaker` option of `ResiliencePolicy.create`, and `CircuitBreakerOptions`. `withRetry`, `withTimeout`, `withFallback`, `retryIfFailed` and `isRetryable` stay.
 
 Why: its state lives in one process, so each instance of your app opens and closes its own circuit, and a dedicated library covers more cases. cockatiel is a good choice; map its `BrokenCircuitError` to a `Resilience.CircuitBroken` failure so the rest of your code keeps working. If a small in-process breaker is enough, wrap the policy yourself:
 
@@ -698,7 +698,7 @@ assert.equal(Result.firstError(third).code, 'Resilience.CircuitBroken');
 
 ## mediator: caching, lock and transaction behaviors
 
-Deprecated: `cachingBehavior`, `CacheStore`, `CacheSettings`, `CachingBehaviorOptions`; `lockBehavior`, `LockBehaviorOptions`, `LockSettings`, `ResourceLock`, `LockHandle`, `InProcessResourceLock`, `LockTimeoutError`, `formatDuration`; `transactionBehavior`, `TransactionRunner`, `TransactionBehaviorOptions`. `createMediator`, `pipeline`, `exceptionHandlingBehavior`, `validationBehavior`, `loggingBehavior` and the serializer stay.
+Removed in 5.0 (deprecated in 4.3): `cachingBehavior`, `CacheStore`, `CacheSettings`, `CachingBehaviorOptions`; `lockBehavior`, `LockBehaviorOptions`, `LockSettings`, `ResourceLock`, `LockHandle`, `InProcessResourceLock`, `LockTimeoutError`, `formatDuration`; `transactionBehavior`, `TransactionRunner`, `TransactionBehaviorOptions`. `createMediator`, `pipeline`, `exceptionHandlingBehavior`, `validationBehavior`, `loggingBehavior` and the serializer stay.
 
 Why: the cache has no single-flight and no invalidation, an in-process lock does not protect anything when you run more than one instance, and `ResourceLock.acquire` throws instead of returning a failure. A behavior is a small function, so write the one you need with the tool your app already uses:
 
@@ -763,11 +763,11 @@ assert.deepEqual(log, ['begin', 'commit']);
 
 ## Removed modules: these, union, predicate, record, entity
 
-These five modules are deprecated as a whole: their subpaths (`tsentials/these`, `tsentials/union`, `tsentials/predicate`, `tsentials/record`, `tsentials/entity`) and their root re-exports are removed in 5.0.
+These five modules were deprecated as a whole in 4.3. Their subpaths (`tsentials/these`, `tsentials/union`, `tsentials/predicate`, `tsentials/record`, `tsentials/entity`) and their root re-exports are removed in 5.0.
 
 ### these
 
-Deprecated: `These` and every function in it (`left`, `right`, `both`, `map`, `mapLeft`, `flatMap`, `tap`, `tapLeft`, `match`, `getLeft`, `getRight`, `toResult`, `toResultLenient`, `fromResult`, `partition`, the guards) and the `These` type.
+Removed in 5.0 (deprecated in 4.3): `These` and every function in it (`left`, `right`, `both`, `map`, `mapLeft`, `flatMap`, `tap`, `tapLeft`, `match`, `getLeft`, `getRight`, `toResult`, `toResultLenient`, `fromResult`, `partition`, the guards) and the `These` type.
 
 Why: a `Result` whose value carries its warnings covers partial success with the API you already use. Note that `flatMap` on a `Both` drops the original errors when the next step returns a `Left`; this is not fixed before removal. If you need full `These` semantics, fp-ts has a `These` module.
 
@@ -799,7 +799,7 @@ if (parsed.ok) {
 
 ### union
 
-Deprecated: the `Union` type and `Union.of`, `match`, `is`, `get`, `partition`, `groupBy`.
+Removed in 5.0 (deprecated in 4.3): the `Union` type and `Union.of`, `match`, `is`, `get`, `partition`, `groupBy`.
 
 Why: a discriminated union with a `switch` gives the same exhaustive check, and TypeScript narrows each branch. ts-pattern's `match(...).exhaustive()` is an option if you want an expression.
 
@@ -838,7 +838,7 @@ assert.equal(circles[0]?.radius, 1);
 
 ### predicate
 
-Deprecated: `Predicate` (`from`, `refinement`, `and`, `or`, `not`, `all`, `any`, `andRefinement`, `toRule`) and the `Predicate` and `Refinement` types.
+Removed in 5.0 (deprecated in 4.3): `Predicate` (`from`, `refinement`, `and`, `or`, `not`, `all`, `any`, `andRefinement`, `toRule`) and the `Predicate` and `Refinement` types.
 
 Why: a predicate is just a function, and `&&`, `||`, `!`, `every` and `some` combine it. For a rule, `RuleEngine.fromPredicate` stays.
 
@@ -874,7 +874,7 @@ assert.equal(RuleEngine.evaluate(adultRule, { age: 12, active: true }).ok, false
 
 ### record
 
-Deprecated: `Record` and all of its functions (`keys`, `values`, `entries`, `has`, `size`, `isEmpty`, `map`, `mapWithKey`, `filter`, `filterMap`, `upsert`, `remove`, `pick`, `omit`, `reduce`, `partition`).
+Removed in 5.0 (deprecated in 4.3): `Record` and all of its functions (`keys`, `values`, `entries`, `has`, `size`, `isEmpty`, `map`, `mapWithKey`, `filter`, `filterMap`, `upsert`, `remove`, `pick`, `omit`, `reduce`, `partition`).
 
 Why: each one is a line of `Object.*` code. remeda and es-toolkit have `pick`, `omit` and `mapValues` if you prefer named functions. `Object.fromEntries` creates a `__proto__` key as a normal own property, so it is safe with untrusted keys.
 
@@ -912,7 +912,7 @@ assert.equal(parts.fail?.length, 1);
 
 ### entity
 
-Deprecated: `createEntityBase`, `createEntityBaseWithId`, `createSoftDeletable` and the types `EntityBase`, `EntityBaseWithId`, `SoftDeletable`, `DomainEvent`, `DomainEventTiming`, `CreationAudit`, `ModificationAudit`, `FullAudit`.
+Removed in 5.0 (deprecated in 4.3): `createEntityBase`, `createEntityBaseWithId`, `createSoftDeletable` and the types `EntityBase`, `EntityBaseWithId`, `SoftDeletable`, `DomainEvent`, `DomainEventTiming`, `CreationAudit`, `ModificationAudit`, `FullAudit`.
 
 Why: forwarding about ten getters per class is longer than writing the fields, ORMs cannot persist values kept in closures, and `DomainEvent.timing` is never read. `markAsDeleted` does not check that its date is valid; this is not fixed before removal. Write the fields on your class, and let the ORM fill audit and soft-delete columns (TypeORM `@CreateDateColumn` and `@DeleteDateColumn`, MikroORM filters, Prisma `@updatedAt`, Drizzle `$onUpdate`).
 
@@ -1185,3 +1185,18 @@ if (!r.ok) {
 ```
 
 A custom validator that recorded `chain.addError(Err.validation(code, description))` still works and still has no field. Use `chain.addError(code, description)` to get the field.
+
+### uuid: subpath-only
+
+The root `tsentials` entry no longer exports the uuid helpers (`uuidv7`, `monotonicUuidv7`, `uuidv5`, `createUuidv5`, `UuidNamespaces`, `sqlServerUuid`, `uuidToBase64Url`, `uuidFromBase64Url` and the `UuidBase64UrlOptions` and `UuidByteOrder` types). Import them from `tsentials/uuid`. The functions are unchanged.
+
+```ts ignore
+import { uuidv7 } from 'tsentials';
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { uuidv7 } from 'tsentials/uuid';
+
+assert.equal(uuidv7().length, 36);
+```

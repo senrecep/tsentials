@@ -11,7 +11,7 @@ This file is the guide for coding agents working in this repository. For depth o
 - Every TypeScript example in README.md, `docs/`, `examples/*/README.md` and the agent skills must type-check and run. `npm run check:docs` checks them against the built package. Use ```` ```ts no-run ```` for code that needs a network or a database (type-checked only) and ```` ```ts ignore ```` for fragments and signatures.
 - `docs7/` is generated. Never edit it by hand. Run `npm run docs7` after changing README.md, `docs/`, an example README or a skill.
 - Do not bump the version or edit CHANGELOG.md by hand. release-please does both.
-- Do not bring back an API removed in 5.0 (see [Removed in 5.0](#removed-in-50)). Use its replacement from that list or from `docs/MIGRATION-5.md`. When you deprecate something, add a `@deprecated` JSDoc tag that names the replacement, and add before and after code to the migration guide of the next major version.
+- No deprecated APIs remain. Do not bring back an API removed in 5.0 (see [Removed in 5.0](#removed-in-50)). Use its replacement from that list or from `docs/MIGRATION-5.md`. When you deprecate something, add a `@deprecated` JSDoc tag that names the replacement, and add before and after code to the migration guide of the next major version.
 
 ## Commands
 
@@ -477,7 +477,6 @@ These were deprecated in 4.3 and are gone in 5.0. Do not use them or add them ba
 - **function**: `flip` → `(b, a) => f(a, b)`.
 - **ord** (exports and `Ord.*`): `sortBy`, `min`, `max`, `clamp`, `between`, `betweenExclusive` → `ord.compare`.
 - **array** (exports and `NonEmptyArray.*`): `tail`, `init`, `prepend`, `append`, `toArray`, `map`, `filter`, `reverse`, `sort` → native array methods, then `isNonEmpty`.
-- **string**: the case converters from the root `tsentials` entry → import from `tsentials/string`.
 - **enums**: `convertEnumName`, `toCamelCaseName`, `toSeparated` → `defineEnum({ naming })`, `format`, `wireNames`.
 - **rules**: `RuleEngine.linear`, `linearAsync` → `and`, `andAsync` (identical). `linearTyped` stays.
 - **pagination**: `CursorPaginationRequest`, `NormalizedCursorPaginationRequest`, `normalizeCursorRequest` → keyset paging.
@@ -485,6 +484,8 @@ These were deprecated in 4.3 and are gone in 5.0. Do not use them or add them ba
 - **time**: `nextDayOfWeek`, `previousDayOfWeek`, `DayOfWeek`, `getAge`, `toDateOnly`, `toTimeOnly`, `TimeOnly`, `msToDate` → date-fns or `Temporal`; `msToDate(ms)` → `Maybe.map(Maybe.from(ms), (n) => new Date(n))`.
 - **resilience**: `withCircuitBreaker`, `CircuitBreakerOptions`, the `circuitBreaker` option → a circuit breaker library such as cockatiel, mapping its open-circuit error to `ResilienceErrorCode.CircuitBroken`.
 - **mediator**: `cachingBehavior`, `lockBehavior`, `transactionBehavior`, their types (`CacheSettings`, `CacheStore`, `LockSettings`, `TransactionRunner`, the `*BehaviorOptions`), and every `resource-lock.ts` export (`InProcessResourceLock`, `ResourceLock`, `LockHandle`, `LockTimeoutError`, `formatDuration`) → a small `GenericBehavior` (`docs/MEDIATOR-RECIPES.md`).
+- **Whole modules**: `these`, `union`, `predicate`, `record`, `entity` (subpaths and root re-exports).
+- **Root entry**: the `string` re-exports → `tsentials/string`. The `uuid` re-exports also left the root in 5.0 (with no 4.3 deprecation) → `tsentials/uuid`.
 
 ## TypeScript configuration
 
