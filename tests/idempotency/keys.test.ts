@@ -11,7 +11,7 @@ import {
   isValidIdempotencyKey,
   normalizeIdempotencyKey,
 } from '../../src/idempotency/index.js';
-import { uuidV5With } from '../../src/idempotency/keys.js';
+import { uuidV5With } from '../../src/uuid/v5.js';
 
 interface Vectors {
   version: number;

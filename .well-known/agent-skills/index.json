@@ -97,7 +97,7 @@
     },
     {
       "name": "tsentials-uuid",
-      "description": "Use when generating time-ordered ids: uuidv7() for RFC 9562 UUIDv7 strings and monotonicUuidv7() for ids that keep strict order within one millisecond, using Web Crypto and no dependencies.",
+      "description": "Use when generating ids: uuidv7(at?) for RFC 9562 time-ordered UUIDv7 strings, monotonicUuidv7() for ids that keep strict order within one millisecond, and uuidv5()/createUuidv5() for deterministic name-based UUIDv5, using Web Crypto and no dependencies.",
       "files": ["SKILL.md"]
     },
     {

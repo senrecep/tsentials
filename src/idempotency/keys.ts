@@ -1,5 +1,6 @@
+import { isWellFormed, sha1, utf8, uuidV5With } from '../uuid/v5.js';
 import { DEFAULT_MAX_KEY_LENGTH } from './constants.js';
-import { isWellFormed, sha1, sha256, toBase64Url, toHex, utf8 } from './encoding.js';
+import { sha256, toBase64Url } from './encoding.js';
 
 /** Namespace of the UUIDv5 keys built by `toUuidV5`. */
 export const IDEMPOTENCY_UUID_NAMESPACE = '9c8fbd17-da5f-4f32-a4bf-651721368d5e';
@@ -55,38 +56,6 @@ function canonicalParts(operation: unknown, ids: readonly unknown[]): string {
       return `${utf8(part).length}:${part}`;
     })
     .join('|');
-}
-
-function uuidV5Bytes(hash: Uint8Array): string {
-  const bytes = hash.slice(0, 16);
-  // biome-ignore lint/style/noNonNullAssertion: a SHA-1 digest is 20 bytes long
-  bytes[6] = (bytes[6]! & 0x0f) | 0x50;
-  // biome-ignore lint/style/noNonNullAssertion: a SHA-1 digest is 20 bytes long
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
-  const hex = toHex(bytes);
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-
-function uuidInput(namespace: string, name: string): Uint8Array<ArrayBuffer> {
-  const hex = namespace.replace(/-/g, '');
-  if (!/^[0-9a-fA-F]{32}$/.test(hex)) throw new TypeError(`Invalid UUID namespace: ${namespace}`);
-  const nameBytes = utf8(name);
-  const input = new Uint8Array(16 + nameBytes.length);
-  for (let i = 0; i < 16; i++) input[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-  input.set(nameBytes, 16);
-  return input;
-}
-
-/** Builds a UUIDv5 (RFC 9562) of `name` in `namespace` with an injected SHA-1. */
-export function uuidV5With<R>(
-  sha1Fn: (data: Uint8Array<ArrayBuffer>) => R,
-  namespace: string,
-  name: string,
-): R extends Promise<unknown> ? Promise<string> : string {
-  const hash = sha1Fn(uuidInput(namespace, name));
-  return (
-    hash instanceof Promise ? hash.then(uuidV5Bytes) : uuidV5Bytes(hash as Uint8Array)
-  ) as R extends Promise<unknown> ? Promise<string> : string;
 }
 
 /** Deterministic key helpers. */

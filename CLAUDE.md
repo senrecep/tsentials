@@ -39,7 +39,7 @@ src/
   union/          — Union<T> discriminated union utility
   json/           — Json types, isJson/isJsonObject guards, safeJsonParse(), safeJsonStringify(), parseAndValidate()
   string/         — String case conversion (toPascalCase, toCamelCase, toKebabCase, toSnakeCase, toMacroCase, toTrainCase, toTitleCase, toUnderscoreCamelCase)
-  uuid/           - RFC 9562 UUIDv7 generators (uuidv7, monotonicUuidv7)
+  uuid/           — RFC 9562 UUIDv7 generators (uuidv7, uuidv7(at), monotonicUuidv7) and name-based UUIDv5 (uuidv5, createUuidv5, UuidNamespaces)
   function/       — pipe, flow, identity, constant, flip — function composition
   array/          — NonEmptyArray<T>, head/tail/last/init, isNonEmpty, asNonEmptyArray
   eq/             — Eq<T> equality type class (strict/string/number/boolean/date, contramap, struct, getArrayEq)
@@ -390,6 +390,20 @@ toTitleCase('helloWorld')            // "Hello World"
 toUnderscoreCamelCase('helloWorld')  // "_helloWorld"
 ```
 
+### UUID
+
+```typescript
+import { uuidv7, monotonicUuidv7, uuidv5, createUuidv5, UuidNamespaces } from 'tsentials/uuid';
+
+uuidv7()                       // random UUIDv7, timestamp = Date.now()
+uuidv7(at)                     // at: Date | Unix ms | { utcNowMs() } (DateTimeProvider); RangeError if out of 0..2^48-1
+monotonicUuidv7()              // sorts after every earlier call in this process
+await uuidv5(UuidNamespaces.dns, 'python.org')  // Web Crypto SHA-1; bad namespace / lone surrogate → rejects TypeError
+createUuidv5((d) => createHash('sha1').update(d).digest())(UuidNamespaces.url, name)  // sync; throws TypeError
+```
+
+v5 ids are deterministic (anyone with namespace + name can compute them) and v7 ids leak their timestamp: never use either as a secret.
+
 ### Function (pipe & flow)
 
 ```typescript
@@ -705,7 +719,7 @@ Codes: `Idempotency.InFlight` (Conflict, 409 + Retry-After), `Idempotency.KeyReu
 - `"sideEffects": false` in package.json for full tree-shaking
 
 ## Testing
-Vitest. `npm test` runs all 3114 tests across 82 test files (7 skipped by design: the store contract's `extend` scenarios for a store without `extend`).
+Vitest. `npm test` runs all 3680 tests across 96 test files (7 skipped by design: the store contract's `extend` scenarios for a store without `extend`).
 Test files mirror src/ structure under `tests/`.
 
 ## Publishing
