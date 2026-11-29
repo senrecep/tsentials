@@ -28,5 +28,6 @@
   "tsentials/idempotency": 19540,
   "tsentials/outbox": 10530,
   "tsentials/outbox-sql": 2080,
-  "tsentials/testing": 3610
+  "tsentials/testing": 3610,
+  "tsentials/db": 6620
 }

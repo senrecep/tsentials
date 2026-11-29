@@ -31,6 +31,7 @@ export default defineConfig({
         'src/time/extensions.ts': FULL_COVERAGE,
         'src/uuid/**': FULL_COVERAGE,
         'src/testing/**': FULL_COVERAGE,
+        'src/db/**': FULL_COVERAGE,
       },
     },
   },

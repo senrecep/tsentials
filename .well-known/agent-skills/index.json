@@ -151,6 +151,11 @@
       "files": ["SKILL.md"]
     },
     {
+      "name": "tsentials-db",
+      "description": "Use when code writes to a SQL database through Prisma, Drizzle, Kysely or a plain driver and needs after-commit work or Result-based database errors with tsentials/db. createTransactionRunner(adapter) runs work in a transaction or savepoint and runs onCommitted callbacks after the outermost commit only; createCommitCallbacks is the queue on its own. translateSqlState maps SQLSTATE codes (unique, foreign key, check, not null, serialization failure, deadlock) to AppError without copying driver messages; tryDb returns Result<T> and rethrows unknown errors; isTransientDbError is the shouldRetry for retrying deadlocks only.",
+      "files": ["SKILL.md"]
+    },
+    {
       "name": "tsentials-meta",
       "description": "Use when deciding which tsentials module to use or what to import. Lists all 28 subpath imports by concern with their main exports and skills, marks the subpath-only modules, and gives one import block that covers every module.",
       "files": ["SKILL.md"]

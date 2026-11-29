@@ -46,6 +46,7 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. ESM only.
 | `tsentials/outbox` * | `saveWithOutbox`, `createOutboxProcessor`, `runOutboxProcessor`, `createOutboxEventRegistry`, `createOutboxEvent`, `InMemoryOutboxStore`, `describeOutboxStoreContract` | `tsentials-outbox` |
 | `tsentials/outbox-sql` * | `createSqlOutboxStore`, `outboxClaimSql`, `SqlClientLike` | `tsentials-outbox-sql` |
 | `tsentials/testing` * | `expectSuccess`, `expectFailure`, `expectError`, `expectSome`, `expectNone`, `expectProblem`, `expectValidationProblem`, `ResultAssertionError` | `tsentials-testing` |
+| `tsentials/db` * | `createTransactionRunner`, `createCommitCallbacks`, `tryDb`, `translateSqlState`, `composeDbErrorTranslators`, `isTransientDbError`, `SqlState` | `tsentials-db` |
 
 \* Subpath-only: not re-exported from the root `tsentials` entry. `import { Validator } from 'tsentials'` fails; use `tsentials/validation`. The deprecated time helpers (`nextDayOfWeek`, `getAge`, ...) are also exported from `tsentials/time` only.
 
@@ -84,6 +85,7 @@ import { createIdempotency, idempotencyKeys, idempotencyScopes, withIdempotency 
 import { createOutboxEventRegistry, createOutboxProcessor, saveWithOutbox } from 'tsentials/outbox';
 import { createSqlOutboxStore, outboxClaimSql } from 'tsentials/outbox-sql';
 import { expectError, expectFailure, expectSuccess } from 'tsentials/testing';
+import { createTransactionRunner, isTransientDbError, tryDb } from 'tsentials/db';
 ```
 
 ## Common mistakes

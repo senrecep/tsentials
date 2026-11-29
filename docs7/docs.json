@@ -32,6 +32,7 @@
           "modules/overview",
           "modules/array",
           "modules/clone",
+          "modules/db",
           "modules/entity",
           "modules/enums",
           "modules/eq",
@@ -66,6 +67,7 @@
         "group": "Guides",
         "pages": [
           "guides/behaviour-changes",
+          "guides/db",
           "guides/idempotency",
           "guides/mediator-recipes",
           "guides/migration-5",

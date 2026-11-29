@@ -53,6 +53,7 @@ Upgrading to 5.0? Read [Deprecated in 4.3, removed in 5.0](docs/MIGRATION-5.md) 
 - [Idempotency](#idempotency)
 - [Outbox](#outbox)
 - [Testing](#testing)
+- [Database](#database)
 - [Design notes](#design-notes)
 - [AI skills](#ai-skills)
 
@@ -97,8 +98,9 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. The package is ESM onl
 | `tsentials/outbox` | `saveWithOutbox`, `createOutboxProcessor`, `runOutboxProcessor`, `createOutboxEventRegistry`, `createOutboxEvent`, `InMemoryOutboxStore` |
 | `tsentials/outbox-sql` | `createSqlOutboxStore`, `outboxClaimSql` (PostgreSQL, SQL Server, SQLite) |
 | `tsentials/testing` | `expectSuccess`, `expectFailure`, `expectError`, `expectSome`, `expectNone`, `expectProblem`, `expectValidationProblem` |
+| `tsentials/db` | `createTransactionRunner`, `createCommitCallbacks`, `tryDb`, `translateSqlState`, `SqlState`, `isTransientDbError` |
 
-The root `tsentials` entry does not re-export `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `outbox`, `outbox-sql` or `testing`. Import them from their subpath, such as `tsentials/validation`. The deprecated date helpers (`nextDayOfWeek`, `getAge`, …) are exported from `tsentials/time` only.
+The root `tsentials` entry does not re-export `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `outbox`, `outbox-sql`, `testing` or `db`. Import them from their subpath, such as `tsentials/validation`. The deprecated date helpers (`nextDayOfWeek`, `getAge`, …) are exported from `tsentials/time` only.
 
 ---
 
@@ -1974,6 +1976,47 @@ await expectValidationProblem(res, 'name'); // 'name' matches the code name.NotE
 - `expectError(r, match)` returns the first matching error. `match` is a code, an `ErrorType` name (matches the code or the type) or a predicate.
 - Failure messages list errors one per line as `[i] <Type> <code>: <description>`; `formatErrors(errors)` gives the same text.
 - `expectProblem` and `expectValidationProblem` read a clone of the response and fail on a status below 400, a body that was already read, or a body that is not a JSON object. `expectValidationProblem` counts only the `Validation` errors listed in the body's `errors` or `errorCodes`.
+
+## Database
+
+`tsentials/db` runs work after a transaction commits and turns SQL errors into `AppError` values. It has no dependencies: you connect your database client (Prisma, Drizzle, Kysely, a plain driver) through a small adapter. Full guide: [docs/DB.md](docs/DB.md).
+
+```ts
+import { createTransactionRunner, isTransientDbError, SqlState, type TransactionAdapter, tryDb } from 'tsentials/db';
+import { retryIfFailed } from 'tsentials/resilience';
+
+// An in-memory adapter: a transaction works on a copy and writes it back on commit.
+const saved: string[] = [];
+const memory: TransactionAdapter<string[]> = {
+  async transaction(fn) {
+    const tx = [...saved];
+    const value = await fn(tx);
+    saved.splice(0, saved.length, ...tx);
+    return value;
+  },
+};
+
+const runner = createTransactionRunner(memory);
+await runner.execute(async (tx) => {
+  tx.push('order-1');
+  await runner.onCommitted(() => console.log('committed:', saved)); // committed: [ 'order-1' ]
+});
+
+// SQLSTATE 23505 from the driver becomes a Conflict failure.
+const r = await tryDb(async () => {
+  throw Object.assign(new Error('duplicate key'), { code: SqlState.UniqueViolation });
+});
+console.log(r.ok ? r.value : r.errors[0]?.code); // Db.UniqueViolation
+
+// Retry deadlocks and serialization failures only.
+await retryIfFailed(() => tryDb(async () => 'ok'), { shouldRetry: isTransientDbError });
+```
+
+- `onCommitted(callback)` runs the callback after the outermost commit. A rollback drops it; with no open transaction it runs now. Every callback runs; failures reject with an `AggregateError` that says the transaction is committed.
+- `execute(work, { shouldCommit, signal })` commits unless `work` throws or returns a failed `Result`. A nested `execute` uses a savepoint when the adapter has `nested`, otherwise it joins the outer transaction; a joined unit that rolls back rolls back the whole transaction, and the outermost `execute` rejects.
+- `translateSqlState` maps 23505, 23503 (Conflict), 23514, 23502 (Validation), 40001 and 40P01 (Conflict, retryable). It follows `.cause` and never copies the driver's message.
+- `tryDb` rethrows errors no translator knows. `composeDbErrorTranslators` adds translators, for example for SQLite or Prisma error codes.
+- The default retry rule of `tsentials/resilience` retries every `Conflict`, including a unique violation. Pass `shouldRetry: isTransientDbError`, and retry the outermost `execute` through `tryDb`. Never retry an `AggregateError` from `execute`: the data is already committed.
 
 ---
 
