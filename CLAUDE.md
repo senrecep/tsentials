@@ -540,6 +540,8 @@ Err.fromJSON(json)                                       // Result<AppError>; a 
 // Exception metadata keys: exceptionType, exceptionMessage, exceptionStackTrace (NOT exceptionStack),
 // plus nested innerException map when error.cause is an Error.
 ErrorMetadata.combine(base, extra)                       // first wins on key collision
+ErrorMetadata.forField('email')                          // Map { 'field' => 'email' } — key is ErrorMetadata.FIELD_KEY
+ErrorMetadata.getField(err.metadata)                     // string | undefined (missing or non-string → undefined)
 ```
 
 ### Time extensions

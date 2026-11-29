@@ -25,6 +25,20 @@ const toPlain = (value: unknown): unknown =>
     : value;
 
 export const ErrorMetadata = {
+  /** Metadata key that names the field (property path) an error belongs to. */
+  FIELD_KEY: 'field',
+
+  /** Metadata holding only `field` under {@link ErrorMetadata.FIELD_KEY}. */
+  forField(field: string): ErrorMetadata {
+    return new Map<string, unknown>([[ErrorMetadata.FIELD_KEY, field]]);
+  },
+
+  /** The {@link ErrorMetadata.FIELD_KEY} value, or `undefined` when it is missing or not a string. */
+  getField(metadata: ErrorMetadata | undefined): string | undefined {
+    const field = metadata?.get(ErrorMetadata.FIELD_KEY);
+    return typeof field === 'string' ? field : undefined;
+  },
+
   empty(): ErrorMetadata {
     return new Map<string, unknown>();
   },

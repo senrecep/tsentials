@@ -596,6 +596,10 @@ const exceptionMeta = ErrorMetadata.fromException(new TypeError('fail'));
 
 // Capture the current call stack under `stackTrace`
 const traced = ErrorMetadata.combine(meta, ErrorMetadata.withStackTrace());
+
+// The field an error belongs to, under ErrorMetadata.FIELD_KEY ('field')
+const fieldErr = Err.validation('Email.Invalid', 'Invalid format', ErrorMetadata.forField('email'));
+ErrorMetadata.getField(fieldErr.metadata); // 'email'; undefined when missing or not a string
 ```
 
 ---

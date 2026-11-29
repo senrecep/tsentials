@@ -144,6 +144,10 @@ ErrorMetadata.empty()                          // empty map
 ErrorMetadata.fromRecord({ field: 'email', value: 'bad@' })  // from plain object
 ErrorMetadata.fromException(caughtError)       // extracts exceptionType, exceptionMessage, exceptionStackTrace (+ nested innerException when `cause` is an Error)
 ErrorMetadata.withStackTrace()                 // current call stack under `stackTrace`
+ErrorMetadata.forField('email')                // { field: 'email' }; the key is ErrorMetadata.FIELD_KEY ('field')
+
+// Read the field back (string values only, otherwise undefined)
+ErrorMetadata.getField(error.metadata)         // string | undefined
 
 // Combine (additional overrides base on key conflict)
 ErrorMetadata.combine(base, additional?)

@@ -1,5 +1,27 @@
 import { ErrorMetadata } from '../../src/errors/error-metadata.js';
 
+describe('ErrorMetadata field helpers', () => {
+  it('FIELD_KEY is "field"', () => {
+    expect(ErrorMetadata.FIELD_KEY).toBe('field');
+  });
+
+  it('forField stores the field under FIELD_KEY only', () => {
+    expect([...ErrorMetadata.forField('address.city')]).toEqual([['field', 'address.city']]);
+  });
+
+  it('getField reads a string field back', () => {
+    expect(ErrorMetadata.getField(ErrorMetadata.forField('email'))).toBe('email');
+    expect(ErrorMetadata.getField(ErrorMetadata.fromRecord({ field: '' }))).toBe('');
+  });
+
+  it('getField returns undefined for missing metadata, a missing key or a non-string value', () => {
+    expect(ErrorMetadata.getField(undefined)).toBeUndefined();
+    expect(ErrorMetadata.getField(ErrorMetadata.empty())).toBeUndefined();
+    expect(ErrorMetadata.getField(ErrorMetadata.fromRecord({ field: 42 }))).toBeUndefined();
+    expect(ErrorMetadata.getField(ErrorMetadata.fromRecord({ field: null }))).toBeUndefined();
+  });
+});
+
 describe('ErrorMetadata.empty', () => {
   it('returns an empty ReadonlyMap', () => {
     const meta = ErrorMetadata.empty();
