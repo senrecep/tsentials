@@ -86,7 +86,7 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. The package is ESM onl
 | `tsentials/tree` | `Tree<T>`, `drawTree` |
 | `tsentials/record` | Deprecated, removed in 5.0: `Record` utilities |
 | `tsentials/string` | Case conversion (`toPascalCase`, `toCamelCase`, `toKebabCase`, …) |
-| `tsentials/uuid` | `uuidv7`, `monotonicUuidv7`, `uuidv5`, `createUuidv5`, `UuidNamespaces` |
+| `tsentials/uuid` | `uuidv7`, `monotonicUuidv7`, `uuidv5`, `createUuidv5`, `UuidNamespaces`, `sqlServerUuid`, `uuidToBase64Url`, `uuidFromBase64Url` |
 | `tsentials/validation` | `Validator<T>`, `RuleContext`, `RuleChain`, `CascadeMode` |
 | `tsentials/resilience` | `ResiliencePolicy`, `retryIfFailed` |
 | `tsentials/pagination` | `paginate`, `keysetOrdering`, `keysetPaginate`, cursor helpers |
@@ -1506,6 +1506,34 @@ console.log(uuidv5Sync(UuidNamespaces.dns, 'python.org')); // 886313e1-3b8a-5372
 - `uuidv7(at)` takes a `Date`, Unix milliseconds or a clock with `utcNowMs()` (such as a `DateTimeProvider`). It floors the milliseconds, throws `RangeError` when they are NaN (an Invalid Date included) or outside `0..2^48 - 1`, and does not touch the `monotonicUuidv7` state.
 - `monotonicUuidv7` always sorts after the previous `monotonicUuidv7()` in the same process. It puts an 18-bit counter in `rand_a` and the 6 bits after the variant. The counter restarts at zero on each new millisecond. When it overflows, or the clock goes back, the timestamp moves one millisecond ahead so order holds. Use `uuidv7` when ids only need to be unique and roughly ordered.
 - `uuidv5` hashes with Web Crypto SHA-1 and returns a promise. The name is a string (hashed as UTF-8) or a `Uint8Array`. An invalid namespace or a string with a lone surrogate makes `uuidv5` reject and the `createUuidv5` function throw, both with `TypeError`. `UuidNamespaces` holds the RFC `dns`, `url`, `oid` and `x500` namespaces.
+
+### SQL Server ids and short base64url ids
+
+`sqlServerUuid()` makes a version 8 id for a SQL Server `uniqueidentifier` key. SQL Server compares the last 6 bytes first, so the timestamp goes there. Each id sorts after the previous one in SQL Server order. It does not sort in string order.
+
+`uuidToBase64Url` writes the 16 bytes of a UUID as 22 base64url characters. `uuidFromBase64Url` reads them back and returns a `Result<string>`.
+
+```ts
+import { sqlServerUuid, uuidFromBase64Url, uuidToBase64Url } from 'tsentials/uuid';
+
+const id = sqlServerUuid();
+console.log(id[14]); // 8
+
+const uuid = '0198c5a1-2f3b-7c4d-8e5f-6a7b8c9d0e1f';
+console.log(uuidToBase64Url(uuid)); // ocWYATsvTXyOX2p7jJ0OHw
+console.log(uuidToBase64Url(uuid, { byteOrder: 'rfc' })); // AZjFoS87fE2OX2p7jJ0OHw
+
+const back = uuidFromBase64Url('ocWYATsvTXyOX2p7jJ0OHw');
+console.log(back.ok && back.value); // 0198c5a1-2f3b-7c4d-8e5f-6a7b8c9d0e1f
+
+const bad = uuidFromBase64Url('not-an-id');
+console.log(!bad.ok && bad.errors[0]?.code); // Uuid.InvalidBase64Url
+```
+
+- `byteOrder: 'guid'` (the default) uses the Microsoft GUID byte layout: bytes 0-3, 4-5 and 6-7 are reversed. `'rfc'` keeps the bytes in the order of the hex string. Read an id back with the order it was written in.
+- `uuidToBase64Url` takes only the hyphenated 36-character form, in any case. Anything else throws `TypeError`.
+- `uuidFromBase64Url` takes exactly 22 base64url characters, without padding, and returns a lowercase id. Anything else is a Validation failure `Uuid.InvalidBase64Url`. The 4 unused low bits of the last character are ignored.
+- `sqlServerUuid` uses an 18-bit counter like `monotonicUuidv7`, with its own state. Order holds within one process.
 
 ---
 

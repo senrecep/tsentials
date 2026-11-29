@@ -102,7 +102,7 @@
     },
     {
       "name": "tsentials-uuid",
-      "description": "Use when generating ids. uuidv7(at?) makes RFC 9562 time-ordered UUIDv7 strings, monotonicUuidv7() keeps strict order within one millisecond, and uuidv5()/createUuidv5() make deterministic name-based UUIDv5. Uses Web Crypto, no dependencies.",
+      "description": "Use when generating ids. uuidv7(at?) makes RFC 9562 time-ordered UUIDv7 strings, monotonicUuidv7() keeps strict order within one millisecond, uuidv5()/createUuidv5() make deterministic name-based UUIDv5, sqlServerUuid() makes version 8 ids ordered for SQL Server uniqueidentifier keys, and uuidToBase64Url/uuidFromBase64Url convert to and from 22-character base64url. Uses Web Crypto, no dependencies.",
       "files": ["SKILL.md"]
     },
     {

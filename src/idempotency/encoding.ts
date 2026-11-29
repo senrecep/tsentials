@@ -1,13 +1,7 @@
 import { toHex, utf8 } from '../uuid/v5.js';
 
+export { toBase64Url } from '../uuid/base64url.js';
 export { isWellFormed, sha1, toHex, utf8 } from '../uuid/v5.js';
-
-/** Base64url without padding. */
-export function toBase64Url(bytes: Uint8Array): string {
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
 
 /** Standard base64 with padding; chunked so large inputs do not overflow the call stack. */
 export function toBase64(bytes: Uint8Array): string {
