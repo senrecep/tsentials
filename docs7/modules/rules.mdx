@@ -97,7 +97,7 @@ const isEmailUnique = RuleEngine.fromPredicateAsync<User>(
 
 ## Evaluation
 
-### `evaluate` — synchronous, returns `VoidResult` directly
+### `evaluate` — synchronous, returns `VoidResult` directly (`Result<T>` for a typed rule)
 
 ```typescript
 // evaluate() is SYNC — no await needed
@@ -108,9 +108,13 @@ if (result.ok) {
 } else {
   console.log(result.errors[0]?.description);
 }
+
+// Typed rules (TypedRule) evaluate to their Result<TResult>
+const discount: TypedRule<User, number> = (u) => Result.success(u.age >= 65 ? 0.2 : 0);
+const rate = RuleEngine.evaluate(discount, user); // Result<number>
 ```
 
-### `evaluateAsync` — asynchronous, returns `Promise<VoidResult>`
+### `evaluateAsync` — asynchronous, returns `Promise<VoidResult>` (`Promise<Result<T>>` for a typed rule)
 
 ```typescript
 // evaluateAsync() takes an AsyncRule<T> (a sync Rule<T> works too)
@@ -119,6 +123,10 @@ const result = await RuleEngine.evaluateAsync(hasVerifiedEmail, user, { signal }
 if (!result.ok) {
   console.log(result.errors[0]?.description);
 }
+
+// Typed async rules (TypedAsyncRule) evaluate to their Result<TResult>
+const loyalty: TypedAsyncRule<User, number> = async (u, signal) => Result.success(await loadPoints(u.id, signal));
+const points = await RuleEngine.evaluateAsync(loyalty, user, { signal }); // Result<number>
 ```
 
 ### Throwing rules: `Rule.EvaluationFailed`
@@ -285,7 +293,7 @@ const response = await fromAsync(fetchUser(userId))
 - `RuleEngine.andAll()` collects **all** failures; `RuleEngine.and()` and `RuleEngine.linear()` stop at the **first** failure
 - Prefer `RuleEngine.linear()` for sequential guards where later checks depend on earlier ones passing
 - `RuleEngine.if()` returns a `Rule<TContext>` — evaluate it with `RuleEngine.evaluate(rule, ctx)`
-- `RuleEngine.evaluate()` is sync and returns `VoidResult` directly — no `await` needed
+- `RuleEngine.evaluate()` is sync and returns `VoidResult` directly (`Result<T>` for a typed rule) — no `await` needed
 - `RuleEngine.evaluateAsync()` is for `AsyncRule<T>` (sync rules work too); always `await` it
 - A throwing rule becomes `Rule.EvaluationFailed`; only the caller's abort rejects
 - Use `RuleEngine.fromPredicate()` with a factory error `(ctx) => AppError` for context-aware error messages

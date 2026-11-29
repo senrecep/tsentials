@@ -525,6 +525,7 @@ RuleEngine.ifTypedAsync(hasCoupon, couponPrice, listPrice);
 // Evaluation — evaluate is synchronous and never throws
 const result = RuleEngine.evaluate(isAdult, user);                  // VoidResult
 const asyncResult = await RuleEngine.evaluateAsync(asyncRule, user, { signal }); // Promise<VoidResult>
+const priced = RuleEngine.evaluate(couponPrice, order);             // typed rule → Result<number>
 ```
 
 A rule that throws becomes a failure with code `Rule.EvaluationFailed` (`Unexpected`). Every combinator node is guarded the same way, so `or` can still succeed on a later child and `if` takes the else branch. With a `signal`, the caller's abort rejects the promise instead (see [Cancellation](#cancellation-abortsignal)). `AsyncRule<T>` is `(ctx, signal?) => Promise<VoidResult>`.
