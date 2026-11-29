@@ -67,8 +67,10 @@ describe('isEmptyIterable', () => {
 
 describe('prefixError', () => {
   it('keeps the Domain type', () => {
-    const error = prefixError(Err.domain('city.Rule', "'city' x"), 'address.');
-    expect(error).toEqual(Err.domain('address.city.Rule', "'address.city' x"));
+    const error = prefixError(Err.domain('city.Rule', "'city' x"), 'address.', 'address');
+    expect(error).toEqual(
+      Err.domain('address.city.Rule', "'address.city' x", ErrorMetadata.forField('address')),
+    );
   });
 
   it('qualifies the quoted property name, keeps the type and other metadata', () => {

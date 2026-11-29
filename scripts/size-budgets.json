@@ -1,5 +1,5 @@
 {
-  "tsentials": 18260,
+  "tsentials": 18300,
   "tsentials/errors": 2650,
   "tsentials/result": 7070,
   "tsentials/maybe": 6980,
@@ -25,7 +25,7 @@
   "tsentials/pagination": 8750,
   "tsentials/enums": 7600,
   "tsentials/mediator": 9170,
-  "tsentials/idempotency": 19540,
+  "tsentials/idempotency": 19700,
   "tsentials/outbox": 10530,
   "tsentials/outbox-sql": 2080,
   "tsentials/testing": 3610,
