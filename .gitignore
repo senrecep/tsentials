@@ -34,3 +34,5 @@ npm-debug.log*
 .omc/
 plans/
 test-report.junit.xml
+# Doc example checker output
+.doc-examples/
