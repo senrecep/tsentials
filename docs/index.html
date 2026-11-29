@@ -290,7 +290,7 @@
     </div>
     <div class="module-card">
       <div class="module-import">tsentials/entity</div>
-      <div class="module-desc">createEntityBase(), createSoftDeletable(), DomainEvent — DDD building blocks</div>
+      <div class="module-desc">createEntityBase(), createSoftDeletable(), DomainEvent — DDD building blocks. Deprecated, removed in 5.0.</div>
     </div>
     <div class="module-card">
       <div class="module-import">tsentials/http</div>
@@ -306,7 +306,7 @@
     </div>
     <div class="module-card">
       <div class="module-import">tsentials/union</div>
-      <div class="module-desc">Union&lt;T&gt; — discriminated union utility with exhaustive match</div>
+      <div class="module-desc">Union&lt;T&gt; — discriminated union utility with exhaustive match. Deprecated, removed in 5.0.</div>
     </div>
     <div class="module-card">
       <div class="module-import">tsentials/json</div>
@@ -330,11 +330,11 @@
     </div>
     <div class="module-card">
       <div class="module-import">tsentials/predicate</div>
-      <div class="module-desc">Predicate&lt;T&gt;, Refinement&lt;A,B&gt; — composable boolean conditions with and/or/not/all/any</div>
+      <div class="module-desc">Predicate&lt;T&gt;, Refinement&lt;A,B&gt; — composable boolean conditions with and/or/not/all/any. Deprecated, removed in 5.0.</div>
     </div>
     <div class="module-card">
       <div class="module-import">tsentials/these</div>
-      <div class="module-desc">These&lt;E,A&gt; — partial success, a value together with errors/warnings</div>
+      <div class="module-desc">These&lt;E,A&gt; — partial success, a value together with errors/warnings. Deprecated, removed in 5.0.</div>
     </div>
     <div class="module-card">
       <div class="module-import">tsentials/tree</div>
@@ -342,7 +342,7 @@
     </div>
     <div class="module-card">
       <div class="module-import">tsentials/record</div>
-      <div class="module-desc">Functional object utilities — map, filter, pick, omit, reduce, partition</div>
+      <div class="module-desc">Functional object utilities — map, filter, pick, omit, reduce, partition. Deprecated, removed in 5.0.</div>
     </div>
     <div class="module-card">
       <div class="module-import">tsentials/string</div>
@@ -523,21 +523,20 @@ doubleAndStringify(<span class="num">5</span>); <span class="cmt">// "10"</span>
     <div class="example">
       <div class="example-header">
         <span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span>
-        <span>These&lt;E,A&gt; — partial success</span>
+        <span>Partial success — a value with warnings</span>
       </div>
-      <pre><code><span class="kw">import</span> { <span class="type">These</span> } <span class="kw">from</span> <span class="str">'tsentials/these'</span>;
+      <pre><code><span class="kw">import</span> { <span class="type">Result</span> } <span class="kw">from</span> <span class="str">'tsentials/result'</span>;
 <span class="kw">import</span> { <span class="type">Err</span>, <span class="kw">type</span> <span class="type">AppError</span> } <span class="kw">from</span> <span class="str">'tsentials/errors'</span>;
 
-<span class="cmt">// A value together with warnings/errors — These&lt;AppError[], A&gt; bridges to Result</span>
-<span class="kw">const</span> parseAge = (raw: <span class="type">string</span>): <span class="type">These</span>&lt;<span class="type">AppError</span>[], <span class="type">number</span>&gt; => {
+<span class="cmt">// Replaces the deprecated These: return the value together with its warnings</span>
+<span class="kw">const</span> parseAge = (raw: <span class="type">string</span>): <span class="type">Result</span>&lt;{ value: <span class="type">number</span>; warnings: <span class="type">AppError</span>[] }&gt; => {
   <span class="kw">const</span> age = <span class="type">Number</span>(raw);
-  <span class="kw">if</span> (<span class="type">Number</span>.<span class="fn">isNaN</span>(age)) <span class="kw">return</span> <span class="type">These</span>.<span class="fn">left</span>([<span class="type">Err</span>.<span class="fn">validation</span>(<span class="str">'Age.NaN'</span>, <span class="str">'Not a number'</span>)]);
-  <span class="kw">if</span> (age &lt; <span class="num">0</span>) <span class="kw">return</span> <span class="type">These</span>.<span class="fn">both</span>([<span class="type">Err</span>.<span class="fn">validation</span>(<span class="str">'Age.Negative'</span>, <span class="str">'Clamped to 0'</span>)], <span class="num">0</span>);
-  <span class="kw">return</span> <span class="type">These</span>.<span class="fn">right</span>(age);
+  <span class="kw">if</span> (<span class="type">Number</span>.<span class="fn">isNaN</span>(age)) <span class="kw">return</span> <span class="type">Result</span>.<span class="fn">failure</span>(<span class="type">Err</span>.<span class="fn">validation</span>(<span class="str">'Age.NaN'</span>, <span class="str">'Not a number'</span>));
+  <span class="kw">if</span> (age &lt; <span class="num">0</span>) <span class="kw">return</span> <span class="type">Result</span>.<span class="fn">success</span>({ value: <span class="num">0</span>, warnings: [<span class="type">Err</span>.<span class="fn">validation</span>(<span class="str">'Age.Negative'</span>, <span class="str">'Clamped to 0'</span>)] });
+  <span class="kw">return</span> <span class="type">Result</span>.<span class="fn">success</span>({ value: age, warnings: [] });
 };
 
-<span class="type">These</span>.<span class="fn">toResult</span>(parseAge(<span class="str">'-5'</span>));        <span class="cmt">// failure (Both → failure, errors win)</span>
-<span class="type">These</span>.<span class="fn">toResultLenient</span>(parseAge(<span class="str">'-5'</span>)); <span class="cmt">// success(0) — errors discarded</span></code></pre>
+parseAge(<span class="str">'-5'</span>); <span class="cmt">// success({ value: 0, warnings: [Age.Negative] })</span></code></pre>
     </div>
 
     <div class="example">

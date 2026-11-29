@@ -27,7 +27,7 @@
     },
     {
       "name": "tsentials-entity",
-      "description": "Use when building DDD aggregate roots in TypeScript. createEntityBase() and createEntityBaseWithId() give audit fields and a domain event list, createSoftDeletable() gives soft and hard delete state, and DomainEvent is the event marker type. You compose them as private fields; there is no base class.",
+      "description": "Deprecated (removed in 5.0): declare the fields on your class, keep domain events in a readonly array drained with splice(0), and use your ORM for audit and soft delete. createEntityBase() and createEntityBaseWithId() give audit fields and a domain event list, createSoftDeletable() gives soft and hard delete state, and DomainEvent is the event marker type.",
       "files": ["SKILL.md"]
     },
     {
@@ -47,7 +47,7 @@
     },
     {
       "name": "tsentials-union",
-      "description": "Use when a value is one of several tagged cases that each carry different data. Union<T> builds a { tag, value } discriminated union type; Union.match() is an exhaustive switch checked at compile time, Union.is() narrows, Union.get() extracts or throws, and Union.partition()/groupBy() split arrays by tag.",
+      "description": "Deprecated (removed in 5.0): use a native discriminated union with a switch on tag and a never check (or ts-pattern match().exhaustive()), Object.groupBy instead of groupBy and filter on tag instead of partition, then map each item to its value. Union<T> builds a { tag, value } union; Union.match() is an exhaustive switch, Union.is() narrows, Union.get() extracts or throws, and Union.partition()/groupBy() split arrays by tag.",
       "files": ["SKILL.md"]
     },
     {
@@ -77,12 +77,12 @@
     },
     {
       "name": "tsentials-predicate",
-      "description": "Use when composing reusable boolean conditions. Predicate<T> is { test(value) } with and/or/not/all/any combinators, refinement/andRefinement for type guards, and toRule() to turn a predicate into a tsentials/rules Rule<T>.",
+      "description": "Deprecated (removed in 5.0): use plain (value) => boolean functions and type guards combined with &&, ||, !, every and some, and RuleEngine.fromPredicate instead of toRule. Predicate<T> is { test(value) } with and/or/not/all/any combinators, refinement/andRefinement for type guards, and toRule() to turn a predicate into a Rule<T>.",
       "files": ["SKILL.md"]
     },
     {
       "name": "tsentials-these",
-      "description": "Use when an operation can return a value and errors at the same time (partial success, warnings). These<E, A> is Left, Right or Both, with map/mapLeft/flatMap, match, toResult/toResultLenient/fromResult for the Result bridge, and partition for batches.",
+      "description": "Deprecated (removed in 5.0): return Result<{ value: T; warnings: AppError[] }> for partial success, or use fp-ts These for lawful These semantics. These<E, A> is Left, Right or Both, with map/mapLeft/flatMap, match, toResult/toResultLenient/fromResult for the Result bridge, and partition for batches.",
       "files": ["SKILL.md"]
     },
     {
@@ -92,7 +92,7 @@
     },
     {
       "name": "tsentials-record",
-      "description": "Use when transforming plain objects used as dictionaries without mutating them. Record has typed keys/values/entries, map/mapWithKey/filter/filterMap, upsert/remove/pick/omit, reduce and partition.",
+      "description": "Deprecated (removed in 5.0): use Object.keys/values/entries/fromEntries/hasOwn/groupBy and spread syntax, or pick/omit/mapValues from remeda or es-toolkit. Record has typed keys/values/entries, map/mapWithKey/filter/filterMap, upsert/remove/pick/omit, reduce and partition.",
       "files": ["SKILL.md"]
     },
     {

@@ -1,6 +1,6 @@
 ---
 title: "tsentials"
-description: "Railway-oriented programming for TypeScript. Functions return `Result<T>` or `Maybe<T>` instead of throwing, and you chain steps that run only while everything succeeds. The package also has a rule engine, DDD entity helpers, an HTTP client that returns results, validation, resilience policies, pagination, enums, a mediator, idempotency and test assertions."
+description: "Railway-oriented programming for TypeScript. Functions return `Result<T>` or `Maybe<T>` instead of throwing, and you chain steps that run only while everything succeeds. The package also has a rule engine, an HTTP client that returns results, validation, resilience policies, pagination, enums, a mediator, idempotency and test assertions."
 ---
 
 [![npm version](https://img.shields.io/npm/v/tsentials?style=flat-square&color=blue)](https://www.npmjs.com/package/tsentials)
@@ -12,7 +12,7 @@ description: "Railway-oriented programming for TypeScript. Functions return `Res
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0%2B-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22-339933?style=flat-square&logo=node.js)](https://nodejs.org)
 
-Railway-oriented programming for TypeScript. Functions return `Result<T>` or `Maybe<T>` instead of throwing, and you chain steps that run only while everything succeeds. The package also has a rule engine, DDD entity helpers, an HTTP client that returns results, validation, resilience policies, pagination, enums, a mediator, idempotency and test assertions.
+Railway-oriented programming for TypeScript. Functions return `Result<T>` or `Maybe<T>` instead of throwing, and you chain steps that run only while everything succeeds. The package also has a rule engine, an HTTP client that returns results, validation, resilience policies, pagination, enums, a mediator, idempotency and test assertions.
 
 > **[Your Function Signature Is Lying →](https://www.senrecep.com/en/blog/your-function-signature-is-lying)**
 > Why `try/catch` falls short in TypeScript, and the design decisions behind `tsentials`.
@@ -65,23 +65,23 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. The package is ESM onl
 | Import | Contents |
 |--------|----------|
 | `tsentials/result` | `Result<T>`, `ResultAsync<T>`, `ResultChain<T>`, `fromAsync`, `maybeToResult`, `resultToMaybe`, abort helpers |
-| `tsentials/maybe` | `Maybe<T>`, `MaybeAsync<T>` (deprecated), `tryFirst`, `tryLast`, `tryFind`, `choose`, `asMaybe` |
+| `tsentials/maybe` | `Maybe<T>`, `MaybeAsync<T>`, `tryFirst`, `tryLast`, `tryFind`, `choose`, `asMaybe` |
 | `tsentials/errors` | `AppError`, `ErrorType`, `Err`, `ErrorMetadata`, `DomainError` |
 | `tsentials/rules` | `Rule<T>`, `RuleEngine` |
-| `tsentials/entity` | `createEntityBase`, `createEntityBaseWithId`, `createSoftDeletable`, `DomainEvent` |
+| `tsentials/entity` | Deprecated, removed in 5.0: `createEntityBase`, `createEntityBaseWithId`, `createSoftDeletable`, `DomainEvent` |
 | `tsentials/http` | `fetchResult`, `RequestBuilder`, `responseToResult`, `HttpCodes`, problem responses, conditional requests, SSRF checks (`isBlockedAddress`, `checkOutboundUrl`, `guardedFetch`) |
 | `tsentials/time` | `DateTimeProvider`, `SystemDateTimeProvider`, `createFakeDateTimeProvider`, date helpers |
 | `tsentials/clone` | `Cloneable<T>`, `deepClone`, `cloneArray` |
-| `tsentials/union` | `Union<T>` |
+| `tsentials/union` | Deprecated, removed in 5.0: `Union<T>` |
 | `tsentials/json` | `Json`, `JsonObject`, `JsonArray`, `JsonPrimitive`, `safeJsonParse`, `safeJsonStringify`, `parseAndValidate`, type guards |
-| `tsentials/function` | `pipe`, `flow`, `identity`, `constant` |
-| `tsentials/array` | `NonEmptyArray<T>`, `head`, `last`, `isNonEmpty`, `asNonEmptyArray` |
+| `tsentials/function` | `pipe`, `flow`, `identity`, `constant`, `flip` |
+| `tsentials/array` | `NonEmptyArray<T>`, `head`, `tail`, `last`, `init`, `asNonEmptyArray` |
 | `tsentials/eq` | `Eq<T>` |
-| `tsentials/ord` | `Ord<T>`, `reverse`, `contramap`, `struct` |
-| `tsentials/predicate` | `Predicate<T>`, `Refinement<A, B>` |
-| `tsentials/these` | `These<E, A>` |
+| `tsentials/ord` | `Ord<T>`, `sortBy`, `min`, `max`, `clamp`, `between`, `betweenExclusive` |
+| `tsentials/predicate` | Deprecated, removed in 5.0: `Predicate<T>`, `Refinement<A, B>` |
+| `tsentials/these` | Deprecated, removed in 5.0: `These<E, A>` |
 | `tsentials/tree` | `Tree<T>`, `drawTree` |
-| `tsentials/record` | `Record` utilities |
+| `tsentials/record` | Deprecated, removed in 5.0: `Record` utilities |
 | `tsentials/string` | Case conversion (`toPascalCase`, `toCamelCase`, `toKebabCase`, …) |
 | `tsentials/uuid` | `uuidv7`, `monotonicUuidv7`, `uuidv5`, `createUuidv5`, `UuidNamespaces` |
 | `tsentials/validation` | `Validator<T>`, `RuleContext`, `RuleChain`, `CascadeMode` |
@@ -136,7 +136,7 @@ console.log(parsed.ok); // false
 console.log(Result.ok()); // { ok: true, value: undefined }
 ```
 
-`Result.failureFrom(errors)` builds a failure from an array of at least one error.
+`Result.failIf(cond, value, err)` is the reverse of `successIf`. `Result.failureFrom(errors)` builds a failure from an array of at least one error.
 
 ### Sync pipeline
 
@@ -170,7 +170,7 @@ Result.tapError(small, (errs) => console.log('failed', errs[0]?.code)); // faile
 console.log(Result.match(doubled, (v) => `ok ${v}`, (errs) => `${errs.length} errors`)); // ok 8
 ```
 
-The sync `tap`, `tapError` and `tapErrorFirst` methods (and the deprecated `tapIf`, `tapErrorIf` and `switch*`) do not await their callback. A promise returned to them is dropped, and if it rejects, the unhandled rejection is a `TypeError` that names the method and carries the original error as `cause`. For async work use `Result.tapAsync`, `Result.tapErrorAsync` or a `ResultAsync` chain. The typescript-eslint rule [`no-misused-promises`](https://typescript-eslint.io/rules/no-misused-promises/) catches this at lint time.
+The sync `tap`, `tapError`, `tapErrorFirst`, `tapIf`, `tapErrorIf` and `switch*` methods do not await their callback. A promise returned to them is dropped, and if it rejects, the unhandled rejection is a `TypeError` that names the method and carries the original error as `cause`. For async work use `Result.tapAsync`, `Result.tapErrorAsync` or a `ResultAsync` chain. The typescript-eslint rule [`no-misused-promises`](https://typescript-eslint.io/rules/no-misused-promises/) catches this at lint time.
 
 ### Conditional steps
 
@@ -182,14 +182,13 @@ import { Err } from 'tsentials/errors';
 console.log(Result.bindIf(Result.success(5), true, (n) => Result.success(n * 2))); // { ok: true, value: 10 }
 console.log(Result.bindIf(Result.success(2), (n) => n > 3, (n) => Result.success(n * 2))); // { ok: true, value: 2 }
 
-// For a conditional side effect, put the condition inside tap or tapError.
-Result.tap(Result.success(42), (v) => {
-  if (v > 10) console.log('big', v); // big 42
-});
+Result.tapIf(Result.success(42), (v) => v > 10, (v) => console.log('big', v)); // big 42
 
-Result.tapError(Result.failure(Err.unexpected('Db.Down', 'Database is down')), (errs) => {
-  if (errs.length > 0) console.log('track', errs[0]?.code); // track Db.Down
-});
+Result.tapErrorIf(
+  Result.failure(Err.unexpected('Db.Down', 'Database is down')),
+  (errs) => errs.length > 0,
+  (errs) => console.log('track', errs[0]?.code), // track Db.Down
+);
 ```
 
 ### Error recovery and extraction
@@ -201,15 +200,18 @@ import { Err, ErrorType } from 'tsentials/errors';
 const invalid = Err.validation('Name.Empty', 'Name is empty');
 const missing = Err.notFound('User.NotFound', 'No user');
 
-// compensate recovers from any failure and receives all errors.
+// compensate recovers from any failure; compensateFirst receives the first error.
 console.log(Result.compensate(Result.failure<number>(invalid), () => Result.success(-1))); // { ok: true, value: -1 }
-const both = Result.failureFrom<string>([invalid, missing]);
-console.log(Result.compensate(both, () => Result.success(Result.firstError(both).code)));
+console.log(Result.compensateFirst(Result.failureFrom<string>([invalid, missing]), (first) => Result.success(first.code)));
 // { ok: true, value: 'Name.Empty' }
 
 // recover scans ALL errors; the first error matching the ErrorType or predicate goes to fn.
 const guest = Result.recover(Result.failureFrom<string>([invalid, missing]), ErrorType.NotFound, () => Result.success('guest'));
 console.log(guest); // { ok: true, value: 'guest' }
+
+// recoverFirst recovers only when the FIRST error matches.
+const notRecovered = Result.recoverFirst(Result.failureFrom<string>([invalid, missing]), ErrorType.NotFound, () => Result.success('guest'));
+console.log(notRecovered.ok); // false
 
 // mapEachError maps every error in order; mapError maps the whole array.
 const wrapped = Result.mapEachError(Result.failure(missing), (e) => Err.with(e, { code: `Api.${e.code}` }));
@@ -234,22 +236,6 @@ try {
 ```
 
 `Result.unwrap(r)` throws a `ResultUnwrapError` carrying the errors when `r` is a failure. `unwrapOrThrow` takes your own message or your own `Error` instance, which it throws as is.
-
-### Deprecated Result methods
-
-These methods still work but are deprecated and will be removed in 5.0. The same names on `ResultChain` and `ResultAsync` are deprecated too.
-
-| Deprecated | Use instead |
-|---|---|
-| `failIf(cond, value, err)` | `successIf(!cond, value, err)` |
-| `failWhen(r, pred, err)` | `ensure(r, (v) => !pred(v), err)` |
-| `tapIf(r, cond, fn)`, `tapErrorIf(r, cond, fn)` | `tap` / `tapError` with the condition inside the callback |
-| `switch`, `switchFirst`, `switchLast` | `match` (`await` it when a callback is async) |
-| `matchFirst`, `matchLast` | `match` with `Result.firstError(r)` / `Result.lastError(r)` in the error branch |
-| `compensateFirst`, `compensateFirstAsync` | `compensate` / `compensateAsync` with `Result.firstError(r)` |
-| `recoverFirst`, `recoverFirstAsync` | `recover` / `recoverAsync` (scan every error), or `compensate` with a check of the first error |
-| `elseWith(r, fn)` | `unwrapOrElse(r, fn)` |
-| `tryGet(r)` | `deconstruct(r)` (missing parts are `null`, not `undefined`) |
 
 ### Async pipeline: ResultAsync\<T\>
 
@@ -364,7 +350,7 @@ import { Maybe } from 'tsentials/maybe';
 type User = { name: string; nickname?: string | null };
 const user: User = { name: 'Alice', nickname: '  ali  ' };
 
-console.log(Maybe.getOrUndefined(Maybe.some(42))); // 42
+console.log(Maybe.format(Maybe.some(42))); // Some(42)
 console.log(Maybe.isNone(Maybe.some(null))); // true
 console.log(Maybe.isNone(Maybe.from(undefined))); // true
 console.log(Maybe.isNone(Maybe.fromTry(() => JSON.parse('{bad')))); // true
@@ -379,64 +365,37 @@ const display = Maybe.getOrElse(
 console.log(display); // ali
 
 // map returns None when the mapper returns null/undefined.
-console.log(Maybe.isNone(Maybe.map(Maybe.some<User>({ name: 'Bob' }), (u) => u.nickname))); // true
+console.log(Maybe.format(Maybe.map(Maybe.some<User>({ name: 'Bob' }), (u) => u.nickname))); // None
 
 const m = Maybe.some(5);
 console.log(Maybe.getOrUndefined(m)); // 5
 console.log(Maybe.deconstruct(Maybe.none<number>())); // [ false, undefined ]
 console.log(Maybe.match(m, (n) => `got ${n}`, () => 'nothing')); // got 5
 
-// Conditional step: put the condition inside map
-console.log(Maybe.getOrUndefined(Maybe.map(m, (n) => (n > 3 ? n * 2 : n)))); // 10
+// Conditional steps
+console.log(Maybe.format(Maybe.mapIf(m, (n) => n > 3, (n) => n * 2))); // Some(10)
+console.log(Maybe.format(Maybe.bindIf(m, false, (n) => Maybe.some(n * 2)))); // Some(5)
 
 // Fallbacks
-console.log(Maybe.getOrUndefined(Maybe.or(Maybe.none<number>(), Maybe.some(99)))); // 99
-console.log(Maybe.getOrUndefined(Maybe.orElse(Maybe.none<number>(), () => Maybe.some(7)))); // 7
+console.log(Maybe.format(Maybe.or(Maybe.none<number>(), Maybe.some(99)))); // Some(99)
+console.log(Maybe.format(Maybe.orElse(Maybe.none<number>(), () => Maybe.some(7)))); // Some(7)
+Maybe.tapNone(Maybe.none<number>(), () => console.log('missing')); // missing
 
 try {
   Maybe.getOrThrow(Maybe.none<number>(), 'Missing!');
 } catch (e) {
   console.log((e as Error).message); // Missing!
 }
-
-// getOrThrow also takes an error factory
-try {
-  Maybe.getOrThrow(Maybe.none<number>(), () => new RangeError('No number'));
-} catch (e) {
-  console.log((e as Error).name); // RangeError
-}
 ```
 
-### Maybe or T | undefined?
-
-Use `T | undefined` with `?.` and `??` for a local optional value that you read once. Use `Maybe<T>` when you chain steps (`map`, `bind`, `filter`), turn absence into an error with `Maybe.toResult`, or work with lists of optional values (`choose`, `tryFirst`). `Maybe.from(value)` and `Maybe.getOrUndefined(m)` convert between the two.
-
-### Deprecated Maybe functions
-
-These still work and are removed in 5.0:
-
-| Deprecated | Use instead |
-|------------|-------------|
-| `Maybe.switch(m, onSome, onNone)` | `Maybe.match(m, onSome, onNone)` |
-| `Maybe.tryGet(m)` | `Maybe.deconstruct(m)` |
-| `Maybe.getOrThrowFactory(m, () => err)` | `Maybe.getOrThrow(m, () => err)` |
-| `Maybe.fromNullable(maybeOrNull)` | `maybeOrNull ?? Maybe.none()` |
-| `Maybe.mapIf(m, cond, fn)` | `Maybe.map(m, (v) => (pred(v) ? fn(v) : v))`, or `cond ? Maybe.map(m, fn) : m` for a boolean |
-| `Maybe.bindIf(m, cond, fn)` | `Maybe.bind(m, (v) => (pred(v) ? fn(v) : Maybe.some(v)))`, or `cond ? Maybe.bind(m, fn) : m` for a boolean |
-| `Maybe.tapNone(m, fn)` | `if (Maybe.isNone(m)) fn()` |
-| `Maybe.format(m)` | `Maybe.match(m, onSome, onNone)` or `Maybe.getOrUndefined(m)` |
-| `Maybe.equalsValue(m, value, eq?)` | `Maybe.equals(m, Maybe.from(value), eq)` |
-| `Maybe.flatten(mm)` | `Maybe.bind(mm, (inner) => inner)` |
-| `MaybeAsync` | `Maybe.fromTryAsync` and the `Maybe.*Async` functions |
-
-The `Maybe.*Async` functions take no `signal`. Pass your signal into your own callbacks, or call `signal.throwIfAborted()` between steps.
+Use `Maybe.format`, not `toString`, to print a value.
 
 ### Async Maybe
 
-`Maybe.mapAsync`, `bindAsync`, `filterAsync`, `tapAsync`, `matchAsync` and `orAsync` take async callbacks. Await each step.
+`Maybe.mapAsync`, `bindAsync`, `filterAsync`, `tapAsync`, `matchAsync` and `orAsync` take async callbacks. `MaybeAsync` is the fluent form: every step returns a `MaybeAsync`, callbacks can be sync or async, each step takes an optional `{ signal }`, and you await once.
 
 ```ts
-import { Maybe } from 'tsentials/maybe';
+import { Maybe, MaybeAsync } from 'tsentials/maybe';
 import { Err } from 'tsentials/errors';
 
 type User = { id: number; name: string; isActive: boolean };
@@ -444,15 +403,17 @@ const users = new Map<number, User>([[1, { id: 1, name: 'Alice', isActive: true 
 const find = async (id: number): Promise<Maybe<User>> => Maybe.from(users.get(id));
 
 const upper = await Maybe.mapAsync(Maybe.some('alice'), async (s) => s.toUpperCase());
-console.log(Maybe.getOrUndefined(upper)); // ALICE
+console.log(Maybe.format(upper)); // Some(ALICE)
 const user = await Maybe.bindAsync(Maybe.some(1), find);
 console.log(Maybe.isSome(user)); // true
 
-const active = Maybe.filter(await find(1), (u) => u.isActive);
-const name = await Maybe.mapAsync(active, async (u) => u.name);
-console.log(Maybe.getOrElse(name, () => 'anonymous')); // Alice
+const name = await MaybeAsync.from(find(1))
+  .filter((u) => u.isActive)
+  .map(async (u) => u.name)
+  .getOrElse(() => 'anonymous');
+console.log(name); // Alice
 
-const r = Maybe.toResult(await find(2), Err.notFound('User.NotFound', 'No user'));
+const r = await MaybeAsync.from(find(2)).toResult(Err.notFound('User.NotFound', 'No user'));
 console.log(r.ok ? r.value : r.errors[0]?.code); // User.NotFound
 
 // A throw becomes None, but an abort error is rethrown.
@@ -477,15 +438,15 @@ const users: User[] = [
 console.log(Maybe.getOrUndefined(tryFirst(users, (u) => u.isAdmin))?.id); // 2
 console.log(Maybe.getOrUndefined(tryLast(users, (u) => u.isAdmin))?.id); // 3
 console.log(Maybe.isNone(tryFind(users, (u) => u.id === 9))); // true
-console.log(Maybe.getOrUndefined(tryFind(new Map([['theme', 'dark']]), 'theme'))); // dark
-console.log(Maybe.getOrUndefined(tryFind({ theme: 'dark' }, 'theme'))); // dark
+console.log(Maybe.format(tryFind(new Map([['theme', 'dark']]), 'theme'))); // Some(dark)
+console.log(Maybe.format(tryFind({ theme: 'dark' }, 'theme'))); // Some(dark)
 
 console.log(choose([Maybe.some(1), Maybe.none<number>(), Maybe.some(3)])); // [ 1, 3 ]
 console.log(choose(users, (u) => Maybe.from(u.email))); // [ 'a@x.io', 'c@x.io' ]
 
 // A found null/undefined element is None.
 console.log(Maybe.isNone(tryFirst([null, 1]))); // true
-console.log(Maybe.getOrUndefined(asMaybe('x'))); // x
+console.log(Maybe.format(asMaybe('x'))); // Some(x)
 ```
 
 `tryFind(record, key)` reads own keys only.
@@ -506,9 +467,9 @@ console.log(maybeToResult(Maybe.some('Alice'), missing)); // { ok: true, value: 
 console.log(maybeToResult(Maybe.none<string>(), missing).ok); // false
 
 // Result → Maybe: errors are dropped
-console.log(Maybe.getOrUndefined(resultToMaybe(Result.success(42)))); // 42
-console.log(Maybe.isNone(resultToMaybe(Result.failure(missing)))); // true
-console.log(Maybe.isNone(resultToMaybe(Result.ok()))); // true
+console.log(Maybe.format(resultToMaybe(Result.success(42)))); // Some(42)
+console.log(Maybe.format(resultToMaybe(Result.failure(missing)))); // None
+console.log(Maybe.format(resultToMaybe(Result.ok()))); // None
 ```
 
 `resultToMaybe(Result.ok())` is `None`, because `undefined` is never a `Some` value.
@@ -558,11 +519,11 @@ const asyncResult = await RuleEngine.evaluateAsync(RuleEngine.andAsync(notBanned
 console.log(codes(asyncResult)); // User.Inactive
 ```
 
-- `and` stops at the first failure. `andAll` collects all errors. `or` needs one pass. `linear` and `linearAsync` are deprecated: use `and` and `andAsync`, which behave the same.
+- `and` and `linear` stop at the first failure. `andAll` collects all errors. `or` needs one pass.
 - An empty rule list fails with the `Validation` code `EMPTY_RULE_ARRAY`, in every combinator, sync and async.
 - Every combinator node is guarded: a throwing rule becomes `Rule.EvaluationFailed` (`Unexpected`), so `or` can still pass on a later child and `if` takes the else branch.
-- Async: `andAsync`, `andAllAsync`, `orAsync`, `ifAsync`. `AsyncRule<T>` is `(ctx, signal?) => Promise<VoidResult>`. With `{ signal }`, a caller abort rejects `evaluateAsync` (see [Cancellation](#cancellation-abortsignal)).
-- Typed rules return a value. `andTyped` runs every rule, collects all errors and keeps the first rule's value. `linearTyped` stops at the first failure and keeps the last rule's value. `ifTyped(cond, then, else?)` and `ifTypedAsync` return the condition's failure when there is no else. `evaluate` on a typed rule returns its `Result<T>`.
+- Async: `andAsync`, `andAllAsync`, `linearAsync`, `orAsync`, `ifAsync`. `AsyncRule<T>` is `(ctx, signal?) => Promise<VoidResult>`. With `{ signal }`, a caller abort rejects `evaluateAsync` (see [Cancellation](#cancellation-abortsignal)).
+- Typed rules return a value. `andTyped` collects all errors and keeps the first rule's value. `ifTyped(cond, then, else?)` and `ifTypedAsync` return the condition's failure when there is no else. `evaluate` on a typed rule returns its `Result<T>`.
 
 ---
 
@@ -643,56 +604,39 @@ console.log(ErrorMetadata.getField(fieldErr.metadata)); // email
 
 ## Entity base (DDD)
 
-Entities compose small factory objects instead of inheriting from a base class.
+> **Deprecated, removed in 5.0.** `tsentials/entity` (`createEntityBase`, `createEntityBaseWithId`, `createSoftDeletable`, `DomainEvent` and the audit types) is deprecated. Declare the fields on your class instead. That is shorter than the forwarding getters the factories need, and ORMs can persist plain fields but not closure-backed getters. For audit and soft delete, use your ORM: TypeORM `@CreateDateColumn` and `@DeleteDateColumn`, MikroORM filters, Prisma `@updatedAt`, Drizzle `$onUpdate`.
 
 ```ts
-import { createEntityBase, createSoftDeletable, type DomainEvent, type EntityBase, type SoftDeletable } from 'tsentials/entity';
+interface DomainEvent {
+  readonly occurredOn: Date;
+}
 
 interface OrderPlaced extends DomainEvent {
   readonly orderId: string;
 }
 
-class Order implements EntityBase, SoftDeletable {
-  private readonly base = createEntityBase();
-  private readonly soft = createSoftDeletable();
+class Order {
+  readonly events: DomainEvent[] = [];
 
   constructor(readonly id: string) {}
 
-  get domainEvents() { return this.base.domainEvents; }
-  get createdAt() { return this.base.createdAt; }
-  get createdBy() { return this.base.createdBy; }
-  get updatedAt() { return this.base.updatedAt; }
-  get updatedBy() { return this.base.updatedBy; }
-  get isDeleted() { return this.soft.isDeleted; }
-  get isHardDeleted() { return this.soft.isHardDeleted; }
-  get deletedAt() { return this.soft.deletedAt; }
-  get deletedBy() { return this.soft.deletedBy; }
+  place(at: Date) {
+    const placed: OrderPlaced = { orderId: this.id, occurredOn: at };
+    this.events.push(placed);
+  }
 
-  raise(event: DomainEvent) { this.base.raise(event); }
-  clearDomainEvents() { return this.base.clearDomainEvents(); }
-  setCreatedInfo(at: Date, by: string) { this.base.setCreatedInfo(at, by); }
-  setUpdatedInfo(at: Date, by: string) { this.base.setUpdatedInfo(at, by); }
-  markAsDeleted(at: Date, by: string) { this.soft.markAsDeleted(at, by); }
-  markAsHardDeleted() { this.soft.markAsHardDeleted(); }
-  restore() { this.soft.restore(); } // also resets isHardDeleted
+  pullEvents() {
+    return this.events.splice(0);
+  }
 }
 
 const order = new Order('o-1');
-const placed: OrderPlaced = { orderId: order.id, occurredOn: new Date('2024-06-01T00:00:00Z') };
-order.raise(placed);
-order.setCreatedInfo(new Date('2024-06-01T00:00:00Z'), 'alice');
-console.log(order.domainEvents.length, order.createdBy); // 1 alice
-
-const events = order.clearDomainEvents();
-console.log(events.length, order.domainEvents.length); // 1 0
-
-order.markAsDeleted(new Date('2024-06-02T00:00:00Z'), 'bob');
-console.log(order.isDeleted, order.deletedBy); // true bob
-order.restore();
-console.log(order.isDeleted); // false
+order.place(new Date('2024-06-01T00:00:00Z'));
+const events = order.pullEvents();
+console.log(events.length, order.events.length); // 1 0
 ```
 
-A `DomainEvent` has `occurredOn` and an optional `timing`. `{ timing: 'pre-save' }` asks the dispatcher to publish before the save; without it the event is `'post-save'`. `createEntityBaseWithId()` adds `id` and `setId(id)`. The audit setters throw `RangeError` for an invalid `Date`.
+Known issues that are not fixed before removal: `markAsDeleted` does not check that its date is valid (the audit setters throw `RangeError`), and nothing in tsentials reads `DomainEvent.timing`.
 
 ---
 
@@ -973,41 +917,34 @@ DNS rebinding is not prevented: `fetch` resolves the host again, and that answer
 
 ## Union\<T\>
 
-A tagged union with exhaustive matching. Each member is `{ tag, value }`.
+> **Deprecated, removed in 5.0.** `tsentials/union` (`Union<T>` and `Union.of`, `match`, `is`, `get`, `partition`, `groupBy`) is deprecated. Use a native discriminated union and a `switch` on `tag` with a `never` check, or ts-pattern `match(...).exhaustive()`. Replace `Union.groupBy` with `Object.groupBy(items, (i) => i.tag)` and `Union.partition` with `items.filter((i) => i.tag === tag)`, then `.map((i) => i.value)` to unwrap the values, because the old helpers returned values, not items.
 
 ```ts
-import { Union } from 'tsentials/union';
+type Shape =
+  | { tag: 'circle'; value: { radius: number } }
+  | { tag: 'rect'; value: { w: number; h: number } };
 
-type Payment = Union<{
-  success: { transactionId: string };
-  pending: { estimatedMs: number };
-  failed: { reason: string };
-}>;
+function area(shape: Shape): number {
+  switch (shape.tag) {
+    case 'circle':
+      return Math.PI * shape.value.radius ** 2;
+    case 'rect':
+      return shape.value.w * shape.value.h;
+    default: {
+      const unhandled: never = shape; // a compile error when a tag is not handled
+      throw new Error(`Unhandled tag: ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
 
-// Use `as Payment`, not `: Payment`, for a fresh literal. Assignment narrowing would
-// otherwise pin the value to one member and break the exhaustive match.
-const payment = { tag: 'success', value: { transactionId: 'txn_123' } } as Payment;
-
-const message = Union.match(payment, {
-  success: ({ transactionId }) => `Paid: ${transactionId}`,
-  pending: ({ estimatedMs }) => `Pending for ${estimatedMs}ms`,
-  failed: ({ reason }) => `Failed: ${reason}`,
-});
-console.log(message); // Paid: txn_123
-
-if (Union.is(payment, 'success')) console.log(payment.value.transactionId); // txn_123
-console.log(Union.get(payment, 'success').transactionId); // txn_123 (throws on another tag)
-
-type Shape = Union<{ circle: { radius: number }; rect: { w: number; h: number } }>;
 const shapes: Shape[] = [
   { tag: 'circle', value: { radius: 1 } },
   { tag: 'rect', value: { w: 2, h: 3 } },
-  { tag: 'circle', value: { radius: 4 } },
 ];
+console.log(area(shapes[1]!)); // 6
 
-const { lefts, rights } = Union.partition(shapes, 'circle', 'rect');
-console.log(lefts.length, rights.length); // 2 1
-console.log(Union.groupBy(shapes)); // { circle: [ { radius: 1 }, { radius: 4 } ], rect: [ { w: 2, h: 3 } ] }
+const groups = Object.groupBy(shapes, (s) => s.tag);
+console.log(groups.circle?.length, groups.rect?.length); // 1 1
 ```
 
 ---
@@ -1040,7 +977,7 @@ console.log(nextDayOfWeek(new Date('2024-06-15T10:00:00Z'), DayOfWeek.Monday).to
 console.log(getAge(new Date('2000-06-15'), new Date('2024-06-14'))); // 23
 console.log(toDateOnly(new Date('2024-06-15T10:30:00Z')).toISOString()); // 2024-06-15T00:00:00.000Z
 console.log(toTimeOnly(new Date('2024-06-15T10:30:15.250Z'))); // { hour: 10, minute: 30, second: 15, millisecond: 250 }
-console.log(Maybe.getOrUndefined(Maybe.map(msToDate(1609459200000), (d) => d.toISOString()))); // 2021-01-01T00:00:00.000Z
+console.log(Maybe.format(Maybe.map(msToDate(1609459200000), (d) => d.toISOString()))); // Some(2021-01-01T00:00:00.000Z)
 console.log(Maybe.isNone(msToDate(null))); // true
 ```
 
@@ -1171,7 +1108,7 @@ console.log(isJson(cyclic)); // false (a cycle returns false instead of throwing
 | Code | Cause |
 |------|-------|
 | `Json.SyntaxError` | `JSON.parse` failed on malformed input |
-| `Json.ValidationError` | `safeJsonParse`: a number is too large to represent, such as `1e400` (it parses to `Infinity`) |
+| `Json.ValidationError` | The parsed value is not valid JSON data |
 | `Json.TypeValidationError` | `parseAndValidate`: the type guard returned `false` |
 | `<path>.Invalid` | `parseAndValidate` with a Standard Schema: one error per issue |
 | `Json.StringifyFailed` | `JSON.stringify` failed, for example on a cycle |
@@ -1255,20 +1192,19 @@ Each variant has `decode(fields)` returning `Result`, and optional `wire` (defau
 ## pipe and flow
 
 ```ts
-import { pipe, flow, identity, constant } from 'tsentials/function';
+import { pipe, flow, identity, constant, flip } from 'tsentials/function';
 
 // pipe threads a value through unary functions (up to 15 steps, fully typed).
 console.log(pipe(5, (n) => n * 2, (n) => n + 1, (n) => String(n))); // 11
 
-// flow composes functions into a reusable one (up to 9 steps, fully typed).
+// flow composes functions into a reusable one.
 const doubleAndStringify = flow((n: number) => n * 2, (n) => String(n));
 console.log(doubleAndStringify(5)); // 10
 
 console.log(identity(42)); // 42
 console.log(constant(true)()); // true
+console.log(flip((a: number, b: number) => a - b)(3, 10)); // 7
 ```
-
-`pipe` is typed for up to 15 functions and `flow` for up to 9. Split a longer `pipe` into two calls, or nest one `flow` in another. `flip` is deprecated: write the swap inline, such as `(b, a) => f(a, b)`.
 
 ---
 
@@ -1277,12 +1213,12 @@ console.log(constant(true)()); // true
 An array type with at least one element, so `head` and `last` need no null check.
 
 ```ts
-import { type NonEmptyArray, asNonEmptyArray, isNonEmpty, head, last } from 'tsentials/array';
+import { NonEmptyArray, asNonEmptyArray, isNonEmpty, prepend, append, head, tail, last, init } from 'tsentials/array';
 import { Maybe } from 'tsentials/maybe';
 
 const items: NonEmptyArray<string> = ['a', 'b', 'c'];
 console.log(head(items), last(items)); // a c
-console.log(items.slice(1), items.slice(0, -1)); // [ 'b', 'c' ] [ 'a', 'b' ]
+console.log(tail(items), init(items)); // [ 'b', 'c' ] [ 'a', 'b' ]
 
 console.log(Maybe.isNone(asNonEmptyArray([]))); // true
 console.log(Maybe.getOrUndefined(asNonEmptyArray([1, 2]))); // [ 1, 2 ]
@@ -1290,17 +1226,12 @@ console.log(Maybe.getOrUndefined(asNonEmptyArray([1, 2]))); // [ 1, 2 ]
 const values: number[] = [1, 2, 3];
 if (isNonEmpty(values)) console.log(head(values)); // 1
 
-// A readonly array narrows to ReadonlyNonEmptyArray and stays readonly.
-const frozen: readonly number[] = [4, 5];
-if (isNonEmpty(frozen)) console.log(last(frozen)); // 5
+console.log(prepend(0, [1, 2]), append([1, 2], 3)); // [ 0, 1, 2 ] [ 1, 2, 3 ]
 
-// Build one with an annotated literal; narrow the result of map with isNonEmpty.
-const withZero: NonEmptyArray<number> = [0, ...values];
-const upper = items.map((s) => s.toUpperCase());
-if (isNonEmpty(upper)) console.log(head(upper), withZero); // A [ 0, 1, 2, 3 ]
+// map, reverse and sort keep the guarantee; filter returns a plain array.
+console.log(NonEmptyArray.map(items, (s) => s.toUpperCase())); // [ 'A', 'B', 'C' ]
+console.log(NonEmptyArray.filter(items, (s) => s !== 'a')); // [ 'b', 'c' ]
 ```
-
-`tail`, `init`, `prepend`, `append`, `toArray` and `NonEmptyArray.map`, `filter`, `reverse` and `sort` are deprecated. Use the array methods (`slice(1)`, `slice(0, -1)`, `map`, `filter`, `[...xs].reverse()`, `[...xs].sort(compare)`) and narrow with `isNonEmpty` when you need a `NonEmptyArray` again.
 
 ---
 
@@ -1310,7 +1241,7 @@ if (isNonEmpty(upper)) console.log(head(upper), withZero); // A [ 0, 1, 2, 3 ]
 
 ```ts
 import { Eq } from 'tsentials/eq';
-import { Ord, reverse } from 'tsentials/ord';
+import { Ord, sortBy, min, max, clamp, between, betweenExclusive, reverse } from 'tsentials/ord';
 
 interface User {
   readonly id: number;
@@ -1330,85 +1261,72 @@ const carol: User = { id: 1, name: 'Carol', age: 35 };
 const alice: User = { id: 2, name: 'Alice', age: 30 };
 const byAge = Ord.contramap(Ord.number, (u: User) => u.age);
 
-console.log([carol, alice].sort(byAge.compare).map((u) => u.name)); // [ 'Alice', 'Carol' ]
-console.log([alice, carol].sort(reverse(byAge).compare).map((u) => u.name)); // [ 'Carol', 'Alice' ]
-console.log(byAge.compare(carol, alice) <= 0 ? carol.name : alice.name); // Alice (the younger)
+console.log(sortBy([carol, alice], byAge).map((u) => u.name)); // [ 'Alice', 'Carol' ]
+console.log(sortBy([alice, carol], reverse(byAge)).map((u) => u.name)); // [ 'Carol', 'Alice' ]
+console.log(min(byAge, carol, alice).name, max(byAge, carol, alice).name); // Alice Carol
+console.log(clamp(Ord.number, 0, 100, 150)); // 100
+console.log(between(Ord.number, 0, 100, 42), betweenExclusive(Ord.number, 0, 100, 100)); // true false
 
 // Field by field, stops at the first difference.
 const byNameThenAge = Ord.struct({ name: Ord.string, age: Ord.number });
 console.log(byNameThenAge.compare(alice, carol)); // -1
 ```
 
-Pass `ord.compare` to `Array.prototype.sort`; copy the array first (`[...xs]`) to keep the original. `sortBy`, `min`, `max`, `clamp`, `between` and `betweenExclusive` are deprecated: write the comparison with `ord.compare` instead.
+`sortBy` returns a sorted copy. `clamp` throws when the lower bound is greater than the upper bound.
 
 ---
 
 ## Predicate\<T\>
 
-`Predicate<A>` is `{ test(value): boolean }`, combined with `and`, `or`, `not`, `all` and `any`.
+> **Deprecated, removed in 5.0.** `tsentials/predicate` (`Predicate<T>`, `Refinement<A, B>` and `Predicate.from`, `refinement`, `and`, `or`, `not`, `all`, `any`, `andRefinement`, `toRule`) is deprecated. Use plain functions: `p(x)` replaces `p.test(x)`, and `&&`, `||`, `!`, `every` and `some` replace the combinators. Replace `toRule(p, err)` with `RuleEngine.fromPredicate(p, err)`.
 
 ```ts
-import { Predicate } from 'tsentials/predicate';
+import { Err } from 'tsentials/errors';
+import { RuleEngine } from 'tsentials/rules';
 
 interface User {
   readonly age: number;
   readonly isActive: boolean;
-  readonly role: string;
 }
 
-const isAdult = Predicate.from((u: User) => u.age >= 18);
-const isActive = Predicate.from((u: User) => u.isActive);
-const isAdmin = Predicate.from((u: User) => u.role === 'admin');
-const user: User = { age: 20, isActive: true, role: 'user' };
+const isAdult = (u: User) => u.age >= 18;
+const isActive = (u: User) => u.isActive;
+const user: User = { age: 20, isActive: true };
 
-console.log(Predicate.and(isAdult, isActive).test(user)); // true
-console.log(Predicate.or(isAdmin, isActive).test(user)); // true
-console.log(Predicate.not(isAdult).test(user)); // false
-console.log(Predicate.all(isAdult, isActive, isAdmin).test(user)); // false
-console.log(Predicate.any(isAdult, isActive, isAdmin).test(user)); // true
+console.log(isAdult(user) && isActive(user)); // true
+console.log([isAdult, isActive].every((p) => p(user))); // true
 
-// A refinement narrows the type when test passes.
-const isString = Predicate.refinement((v: unknown): v is string => typeof v === 'string');
+// A refinement is a plain type guard.
+const isString = (v: unknown): v is string => typeof v === 'string';
 const input: unknown = 'hello';
-if (isString.test(input)) console.log(input.toUpperCase()); // HELLO
+if (isString(input)) console.log(input.toUpperCase()); // HELLO
+
+const adultRule = RuleEngine.fromPredicate(isAdult, Err.validation('User.Minor', 'Must be 18 or older'));
+console.log(RuleEngine.evaluate(adultRule, user).ok); // true
 ```
 
 ---
 
 ## These\<E, A\>
 
-Partial success: `Left` (errors only), `Right` (value only) or `Both` (a value and errors). Use `These<AppError[], A>` for the `Result` bridge, because `toResult` expects an array on the error side.
+> **Deprecated, removed in 5.0.** `tsentials/these` is deprecated. For a value with warnings, return `Result<{ value: T; warnings: AppError[] }>`. If you need lawful These semantics, use `These` from fp-ts. Known issue, not fixed before removal: `These.flatMap` on a `Both` drops a left side, the original one when the function returns a `Left` and the new one when it returns a `Both`.
 
 ```ts
-import { These } from 'tsentials/these';
 import { Err, type AppError } from 'tsentials/errors';
+import { Result } from 'tsentials/result';
 
-const parseAge = (raw: string): These<AppError[], number> => {
+type WithWarnings<T> = { value: T; warnings: AppError[] };
+
+const parseAge = (raw: string): Result<WithWarnings<number>> => {
   const age = Number(raw);
-  if (Number.isNaN(age)) return These.left([Err.validation('Age.NaN', 'Not a number')]);
-  if (age < 0) return These.both([Err.validation('Age.Negative', 'Clamped to 0')], 0);
-  return These.right(age);
+  if (Number.isNaN(age)) return Result.failure(Err.validation('Age.NaN', 'Not a number'));
+  if (age < 0) return Result.success({ value: 0, warnings: [Err.validation('Age.Negative', 'Clamped to 0')] });
+  return Result.success({ value: age, warnings: [] });
 };
 
-const label = These.match(
-  parseAge('-5'),
-  (errors) => `failed: ${errors[0]?.code}`,
-  (age) => `ok: ${age}`,
-  (errors, age) => `partial: ${age} with ${errors.length} warning(s)`,
-);
-console.log(label); // partial: 0 with 1 warning(s)
-
-const t = parseAge('30');
-if (These.isRight(t)) console.log(t.right); // 30
-
-console.log(These.toResult(parseAge('-5')).ok); // false (Both: errors win)
-console.log(These.toResultLenient(parseAge('-5'))); // { ok: true, value: 0 } (Both: errors dropped)
-
-const { lefts, rights, boths } = These.partition([parseAge('30'), parseAge('abc'), parseAge('-5')]);
-console.log(rights, lefts.length, boths[0]?.value); // [ 30 ] 1 0
+const parsed = parseAge('-5');
+if (parsed.ok) console.log(parsed.value.value, parsed.value.warnings[0]?.code); // 0 Age.Negative
 ```
-
-`map`, `mapLeft`, `flatMap`, `tap`, `tapLeft`, `getRight`, `getLeft` and `fromResult` are also available. `flatMap` on a `Both` returns the function's `Left` as is; a `Right` or `Both` from it becomes `Both` with the original left side.
 
 ---
 
@@ -1449,26 +1367,21 @@ console.log(drawTree(tree));
 
 ## Record
 
-Functional operations on plain objects. No function mutates its input.
+> **Deprecated, removed in 5.0.** `tsentials/record` is deprecated. Use the native `Object` functions and spread syntax: `Object.keys`, `Object.values` and `Object.entries`; `Object.hasOwn` for `has`; `Object.fromEntries` over mapped or filtered entries for `map`, `filter` and `filterMap`; `{ ...r, [k]: v }` for `upsert`; rest destructuring for `remove` and `omit`; `Object.groupBy` for `partition`. `pick`, `omit`, `mapValues` and `pickBy` from remeda or es-toolkit also work. `Object.fromEntries` creates a `__proto__` key as an own property, so it is as safe as the old helpers.
 
 ```ts
-import { Record as R } from 'tsentials/record';
-
 const users = { a: { name: 'Alice' }, b: { name: 'Bob' } };
-console.log(R.map(users, (u) => u.name)); // { a: 'Alice', b: 'Bob' }
-console.log(R.filter(users, (u) => u.name !== 'Bob')); // { a: { name: 'Alice' } }
-console.log(R.pick(users, 'a'), R.omit(users, 'a')); // { a: { name: 'Alice' } } { b: { name: 'Bob' } }
-console.log(R.keys(users), R.size(users), R.has(users, 'a')); // [ 'a', 'b' ] 2 true
+console.log(Object.fromEntries(Object.entries(users).map(([k, u]) => [k, u.name]))); // { a: 'Alice', b: 'Bob' }
+console.log(Object.fromEntries(Object.entries(users).filter(([, u]) => u.name !== 'Bob'))); // { a: { name: 'Alice' } }
 
 const scores = { math: 90, art: 40, science: 75 };
-console.log(R.reduce(scores, 0, (acc, v) => acc + v)); // 205
-console.log(R.partition(scores, (v) => v >= 60)); // { pass: { math: 90, science: 75 }, fail: { art: 40 } }
-console.log(R.filterMap(scores, (v) => (v >= 60 ? v + 10 : null))); // { math: 100, science: 85 }
-console.log(R.mapWithKey(scores, (k, v) => [k.toUpperCase(), v])); // { MATH: 90, ART: 40, SCIENCE: 75 }
+console.log({ ...scores, art: 55 }); // { math: 90, art: 55, science: 75 }
+const { art: _art, ...withoutArt } = scores;
+console.log(withoutArt); // { math: 90, science: 75 }
+console.log(Object.hasOwn(scores, 'math'), Object.keys(scores).length); // true 3
 
-// The key of upsert must belong to the record's key union.
-console.log(R.upsert(scores, 'art', 55)); // { math: 90, art: 55, science: 75 }
-console.log(R.remove(scores, 'art')); // { math: 90, science: 75 }
+const { pass = [], fail = [] } = Object.groupBy(Object.entries(scores), ([, v]) => (v >= 60 ? 'pass' : 'fail'));
+console.log(Object.fromEntries(pass), Object.fromEntries(fail)); // { math: 90, science: 75 } { art: 40 }
 ```
 
 ---
@@ -1490,8 +1403,6 @@ console.log(toSnakeCase('Hello123World')); // hello_123_world
 ```
 
 The functions split camelCase, PascalCase and mixed input in any script. Any character that is not a letter, combining mark or digit separates words, and a run of digits is its own word.
-
-Import them from `tsentials/string`. The copies exported from the root `tsentials` entry are deprecated and will be removed in 5.0.
 
 ---
 
@@ -1531,7 +1442,6 @@ Eager, `Result`-based model validation (`tsentials/validation`).
 - The default cascade is `Stop`: the first failure on a chain skips the rest of that chain. `cascade(CascadeMode.Continue)` collects every failure.
 - Every built-in rule skips `null` and `undefined` except `notNull`, `notEmpty` and `equal`. Put `notEmpty()` first to require a value.
 - The error code is `<path>.<Rule>`, such as `address.city.NotEmpty`.
-- `emailAddress` is deprecated. Check the shape with `matches(pattern)` or `must(predicate, code, message)`, and confirm the address by sending mail to it.
 
 ```ts
 import { Validator, CascadeMode, type RuleContext } from 'tsentials/validation';
@@ -1544,13 +1454,13 @@ const codes = (r: Result<unknown>) => (r.ok ? 'ok' : r.errors.map((e) => e.code)
 
 const r = Validator.validate(user, (rules) => {
   rules.for('name').notEmpty().maxLength(50);
-  rules.for('email').notEmpty().matches(/^[^@\s]+@[^@\s]+\.[^@\s]+$/);
+  rules.for('email').notEmpty().emailAddress();
   rules.for('address.city').notEmpty();
   rules.forEach('items', (item) => {
     item.for('sku').notEmpty();
   });
 });
-console.log(codes(r)); // name.NotEmpty, email.Matches, address.city.NotEmpty, items[0].sku.NotEmpty
+console.log(codes(r)); // name.NotEmpty, email.EmailAddress, address.city.NotEmpty, items[0].sku.NotEmpty
 
 class UserValidator extends Validator<User> {
   protected configure(rules: RuleContext<User>) {
@@ -1885,7 +1795,6 @@ await expectValidationProblem(res, 'name'); // 'name' matches the code name.NotE
 - `ResultChain<T>` is a fluent sync wrapper. Its bind is `bind`, for the same reason.
 - `Maybe<T>` is a namespace of static functions.
 - `Rule<T>` is a function `(ctx: T) => VoidResult`, with no interface hierarchy.
-- Entities use mixin factories (`createEntityBase()`) instead of abstract base classes.
 - The subpath-only modules stay out of the root entry to keep the root bundle small. With `"sideEffects": false`, every subpath import is tree-shakeable.
 
 ## AI skills

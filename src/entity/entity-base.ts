@@ -7,6 +7,8 @@ import type { DomainEvent } from './domain-event.js';
  * Design decision: Uses composition (mixin factory) instead of class inheritance.
  * This keeps the entity model ORM-agnostic and more flexible for TypeScript's
  * structural type system.
+ *
+ * @deprecated Declare the fields on your class and keep the events in `readonly events: DomainEvent[] = []` with `pullEvents() { return this.events.splice(0); }`. Removed in 5.0.
  */
 export interface EntityBase extends FullAudit {
   readonly domainEvents: readonly DomainEvent[];
@@ -18,6 +20,8 @@ export interface EntityBase extends FullAudit {
 
 /**
  * EntityBase with a strongly-typed identifier.
+ *
+ * @deprecated Declare the fields on your class and keep the events in `readonly events: DomainEvent[] = []` with `pullEvents() { return this.events.splice(0); }`. Removed in 5.0.
  */
 export interface EntityBaseWithId<TId> extends EntityBase {
   readonly id: TId;
@@ -41,6 +45,8 @@ function assertValidDate(value: Date, name: string): void {
  *   raise(event: DomainEvent) { this._base.raise(event); }
  *   // ...delegate other EntityBase methods
  * }
+ *
+ * @deprecated Declare the fields on your class and keep the events in `readonly events: DomainEvent[] = []` with `pullEvents() { return this.events.splice(0); }`. Removed in 5.0.
  */
 export function createEntityBase(): EntityBase {
   const _domainEvents: DomainEvent[] = [];
@@ -101,6 +107,8 @@ export function createEntityBase(): EntityBase {
  *   get id() { return this._base.id; }
  *   // ...delegate other methods
  * }
+ *
+ * @deprecated Declare the fields on your class and keep the events in `readonly events: DomainEvent[] = []` with `pullEvents() { return this.events.splice(0); }`. Removed in 5.0.
  */
 export function createEntityBaseWithId<TId>(id?: TId): EntityBaseWithId<TId> {
   let _id: TId | undefined = id;

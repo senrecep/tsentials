@@ -1,9 +1,21 @@
 ---
 name: tsentials-record
-description: Use when transforming plain objects used as dictionaries without mutating them. Record has typed keys/values/entries, map/mapWithKey/filter/filterMap, upsert/remove/pick/omit, reduce and partition.
+description: "Deprecated (removed in 5.0): use Object.keys/values/entries/fromEntries/hasOwn/groupBy and spread syntax, or pick/omit/mapValues from remeda or es-toolkit. Record has typed keys/values/entries, map/mapWithKey/filter/filterMap, upsert/remove/pick/omit, reduce and partition."
 ---
 
 # tsentials/record
+
+> **Deprecated, removed in 5.0.** Do not use `tsentials/record` in new code. Use the native `Object` functions and spread syntax: `Object.hasOwn` for `has`, `Object.fromEntries` over mapped or filtered `Object.entries` for `map`/`filter`/`filterMap`, `{ ...r, [k]: v }` for `upsert`, rest destructuring for `remove`/`omit`, `Object.groupBy` for `partition`. `pick`, `omit`, `mapValues` and `pickBy` from remeda or es-toolkit also work. `Object.fromEntries` creates a `__proto__` key as an own property, so it is as safe as these helpers.
+
+```ts
+const scores = { math: 90, art: 40 };
+console.log(Object.fromEntries(Object.entries(scores).map(([k, v]) => [k, v + 5]))); // { math: 95, art: 45 }
+console.log({ ...scores, art: 55 }); // { math: 90, art: 55 }
+const { art: _art, ...rest } = scores;
+console.log(rest); // { math: 90 }
+```
+
+The rest of this page documents the deprecated API for existing code.
 
 Immutable, typed helpers for plain objects used as dictionaries. Every function returns a new object and leaves the input unchanged.
 

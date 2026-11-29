@@ -13,7 +13,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0%2B-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22-339933?style=flat-square&logo=node.js)](https://nodejs.org)
 
-Railway-oriented programming for TypeScript. Functions return `Result<T>` or `Maybe<T>` instead of throwing, and you chain steps that run only while everything succeeds. The package also has a rule engine, DDD entity helpers, an HTTP client that returns results, validation, resilience policies, pagination, enums, a mediator, idempotency and test assertions.
+Railway-oriented programming for TypeScript. Functions return `Result<T>` or `Maybe<T>` instead of throwing, and you chain steps that run only while everything succeeds. The package also has a rule engine, an HTTP client that returns results, validation, resilience policies, pagination, enums, a mediator, idempotency and test assertions.
 
 > **[Your Function Signature Is Lying →](https://www.senrecep.com/en/blog/your-function-signature-is-lying)**
 > Why `try/catch` falls short in TypeScript, and the design decisions behind `tsentials`.
@@ -69,20 +69,20 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. The package is ESM onl
 | `tsentials/maybe` | `Maybe<T>`, `MaybeAsync<T>` (deprecated), `tryFirst`, `tryLast`, `tryFind`, `choose`, `asMaybe` |
 | `tsentials/errors` | `AppError`, `ErrorType`, `Err`, `ErrorMetadata`, `DomainError` |
 | `tsentials/rules` | `Rule<T>`, `RuleEngine` |
-| `tsentials/entity` | `createEntityBase`, `createEntityBaseWithId`, `createSoftDeletable`, `DomainEvent` |
+| `tsentials/entity` | Deprecated, removed in 5.0: `createEntityBase`, `createEntityBaseWithId`, `createSoftDeletable`, `DomainEvent` |
 | `tsentials/http` | `fetchResult`, `RequestBuilder`, `responseToResult`, `HttpCodes`, problem responses, conditional requests, SSRF checks (`isBlockedAddress`, `checkOutboundUrl`, `guardedFetch`) |
 | `tsentials/time` | `DateTimeProvider`, `SystemDateTimeProvider`, `createFakeDateTimeProvider`, date helpers |
 | `tsentials/clone` | `Cloneable<T>`, `deepClone`, `cloneArray` |
-| `tsentials/union` | `Union<T>` |
+| `tsentials/union` | Deprecated, removed in 5.0: `Union<T>` |
 | `tsentials/json` | `Json`, `JsonObject`, `JsonArray`, `JsonPrimitive`, `safeJsonParse`, `safeJsonStringify`, `parseAndValidate`, type guards |
 | `tsentials/function` | `pipe`, `flow`, `identity`, `constant` |
 | `tsentials/array` | `NonEmptyArray<T>`, `head`, `last`, `isNonEmpty`, `asNonEmptyArray` |
 | `tsentials/eq` | `Eq<T>` |
 | `tsentials/ord` | `Ord<T>`, `reverse`, `contramap`, `struct` |
-| `tsentials/predicate` | `Predicate<T>`, `Refinement<A, B>` |
-| `tsentials/these` | `These<E, A>` |
+| `tsentials/predicate` | Deprecated, removed in 5.0: `Predicate<T>`, `Refinement<A, B>` |
+| `tsentials/these` | Deprecated, removed in 5.0: `These<E, A>` |
 | `tsentials/tree` | `Tree<T>`, `drawTree` |
-| `tsentials/record` | `Record` utilities |
+| `tsentials/record` | Deprecated, removed in 5.0: `Record` utilities |
 | `tsentials/string` | Case conversion (`toPascalCase`, `toCamelCase`, `toKebabCase`, …) |
 | `tsentials/uuid` | `uuidv7`, `monotonicUuidv7`, `uuidv5`, `createUuidv5`, `UuidNamespaces` |
 | `tsentials/validation` | `Validator<T>`, `RuleContext`, `RuleChain`, `CascadeMode` |
@@ -644,56 +644,39 @@ console.log(ErrorMetadata.getField(fieldErr.metadata)); // email
 
 ## Entity base (DDD)
 
-Entities compose small factory objects instead of inheriting from a base class.
+> **Deprecated, removed in 5.0.** `tsentials/entity` (`createEntityBase`, `createEntityBaseWithId`, `createSoftDeletable`, `DomainEvent` and the audit types) is deprecated. Declare the fields on your class instead. That is shorter than the forwarding getters the factories need, and ORMs can persist plain fields but not closure-backed getters. For audit and soft delete, use your ORM: TypeORM `@CreateDateColumn` and `@DeleteDateColumn`, MikroORM filters, Prisma `@updatedAt`, Drizzle `$onUpdate`.
 
 ```ts
-import { createEntityBase, createSoftDeletable, type DomainEvent, type EntityBase, type SoftDeletable } from 'tsentials/entity';
+interface DomainEvent {
+  readonly occurredOn: Date;
+}
 
 interface OrderPlaced extends DomainEvent {
   readonly orderId: string;
 }
 
-class Order implements EntityBase, SoftDeletable {
-  private readonly base = createEntityBase();
-  private readonly soft = createSoftDeletable();
+class Order {
+  readonly events: DomainEvent[] = [];
 
   constructor(readonly id: string) {}
 
-  get domainEvents() { return this.base.domainEvents; }
-  get createdAt() { return this.base.createdAt; }
-  get createdBy() { return this.base.createdBy; }
-  get updatedAt() { return this.base.updatedAt; }
-  get updatedBy() { return this.base.updatedBy; }
-  get isDeleted() { return this.soft.isDeleted; }
-  get isHardDeleted() { return this.soft.isHardDeleted; }
-  get deletedAt() { return this.soft.deletedAt; }
-  get deletedBy() { return this.soft.deletedBy; }
+  place(at: Date) {
+    const placed: OrderPlaced = { orderId: this.id, occurredOn: at };
+    this.events.push(placed);
+  }
 
-  raise(event: DomainEvent) { this.base.raise(event); }
-  clearDomainEvents() { return this.base.clearDomainEvents(); }
-  setCreatedInfo(at: Date, by: string) { this.base.setCreatedInfo(at, by); }
-  setUpdatedInfo(at: Date, by: string) { this.base.setUpdatedInfo(at, by); }
-  markAsDeleted(at: Date, by: string) { this.soft.markAsDeleted(at, by); }
-  markAsHardDeleted() { this.soft.markAsHardDeleted(); }
-  restore() { this.soft.restore(); } // also resets isHardDeleted
+  pullEvents() {
+    return this.events.splice(0);
+  }
 }
 
 const order = new Order('o-1');
-const placed: OrderPlaced = { orderId: order.id, occurredOn: new Date('2024-06-01T00:00:00Z') };
-order.raise(placed);
-order.setCreatedInfo(new Date('2024-06-01T00:00:00Z'), 'alice');
-console.log(order.domainEvents.length, order.createdBy); // 1 alice
-
-const events = order.clearDomainEvents();
-console.log(events.length, order.domainEvents.length); // 1 0
-
-order.markAsDeleted(new Date('2024-06-02T00:00:00Z'), 'bob');
-console.log(order.isDeleted, order.deletedBy); // true bob
-order.restore();
-console.log(order.isDeleted); // false
+order.place(new Date('2024-06-01T00:00:00Z'));
+const events = order.pullEvents();
+console.log(events.length, order.events.length); // 1 0
 ```
 
-A `DomainEvent` has `occurredOn` and an optional `timing`. `{ timing: 'pre-save' }` asks the dispatcher to publish before the save; without it the event is `'post-save'`. `createEntityBaseWithId()` adds `id` and `setId(id)`. The audit setters throw `RangeError` for an invalid `Date`.
+Known issues that are not fixed before removal: `markAsDeleted` does not check that its date is valid (the audit setters throw `RangeError`), and nothing in tsentials reads `DomainEvent.timing`.
 
 ---
 
@@ -974,41 +957,34 @@ DNS rebinding is not prevented: `fetch` resolves the host again, and that answer
 
 ## Union\<T\>
 
-A tagged union with exhaustive matching. Each member is `{ tag, value }`.
+> **Deprecated, removed in 5.0.** `tsentials/union` (`Union<T>` and `Union.of`, `match`, `is`, `get`, `partition`, `groupBy`) is deprecated. Use a native discriminated union and a `switch` on `tag` with a `never` check, or ts-pattern `match(...).exhaustive()`. Replace `Union.groupBy` with `Object.groupBy(items, (i) => i.tag)` and `Union.partition` with `items.filter((i) => i.tag === tag)`, then `.map((i) => i.value)` to unwrap the values, because the old helpers returned values, not items.
 
 ```ts
-import { Union } from 'tsentials/union';
+type Shape =
+  | { tag: 'circle'; value: { radius: number } }
+  | { tag: 'rect'; value: { w: number; h: number } };
 
-type Payment = Union<{
-  success: { transactionId: string };
-  pending: { estimatedMs: number };
-  failed: { reason: string };
-}>;
+function area(shape: Shape): number {
+  switch (shape.tag) {
+    case 'circle':
+      return Math.PI * shape.value.radius ** 2;
+    case 'rect':
+      return shape.value.w * shape.value.h;
+    default: {
+      const unhandled: never = shape; // a compile error when a tag is not handled
+      throw new Error(`Unhandled tag: ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
 
-// Use `as Payment`, not `: Payment`, for a fresh literal. Assignment narrowing would
-// otherwise pin the value to one member and break the exhaustive match.
-const payment = { tag: 'success', value: { transactionId: 'txn_123' } } as Payment;
-
-const message = Union.match(payment, {
-  success: ({ transactionId }) => `Paid: ${transactionId}`,
-  pending: ({ estimatedMs }) => `Pending for ${estimatedMs}ms`,
-  failed: ({ reason }) => `Failed: ${reason}`,
-});
-console.log(message); // Paid: txn_123
-
-if (Union.is(payment, 'success')) console.log(payment.value.transactionId); // txn_123
-console.log(Union.get(payment, 'success').transactionId); // txn_123 (throws on another tag)
-
-type Shape = Union<{ circle: { radius: number }; rect: { w: number; h: number } }>;
 const shapes: Shape[] = [
   { tag: 'circle', value: { radius: 1 } },
   { tag: 'rect', value: { w: 2, h: 3 } },
-  { tag: 'circle', value: { radius: 4 } },
 ];
+console.log(area(shapes[1]!)); // 6
 
-const { lefts, rights } = Union.partition(shapes, 'circle', 'rect');
-console.log(lefts.length, rights.length); // 2 1
-console.log(Union.groupBy(shapes)); // { circle: [ { radius: 1 }, { radius: 4 } ], rect: [ { w: 2, h: 3 } ] }
+const groups = Object.groupBy(shapes, (s) => s.tag);
+console.log(groups.circle?.length, groups.rect?.length); // 1 1
 ```
 
 ---
@@ -1346,70 +1322,55 @@ Pass `ord.compare` to `Array.prototype.sort`; copy the array first (`[...xs]`) t
 
 ## Predicate\<T\>
 
-`Predicate<A>` is `{ test(value): boolean }`, combined with `and`, `or`, `not`, `all` and `any`.
+> **Deprecated, removed in 5.0.** `tsentials/predicate` (`Predicate<T>`, `Refinement<A, B>` and `Predicate.from`, `refinement`, `and`, `or`, `not`, `all`, `any`, `andRefinement`, `toRule`) is deprecated. Use plain functions: `p(x)` replaces `p.test(x)`, and `&&`, `||`, `!`, `every` and `some` replace the combinators. Replace `toRule(p, err)` with `RuleEngine.fromPredicate(p, err)`.
 
 ```ts
-import { Predicate } from 'tsentials/predicate';
+import { Err } from 'tsentials/errors';
+import { RuleEngine } from 'tsentials/rules';
 
 interface User {
   readonly age: number;
   readonly isActive: boolean;
-  readonly role: string;
 }
 
-const isAdult = Predicate.from((u: User) => u.age >= 18);
-const isActive = Predicate.from((u: User) => u.isActive);
-const isAdmin = Predicate.from((u: User) => u.role === 'admin');
-const user: User = { age: 20, isActive: true, role: 'user' };
+const isAdult = (u: User) => u.age >= 18;
+const isActive = (u: User) => u.isActive;
+const user: User = { age: 20, isActive: true };
 
-console.log(Predicate.and(isAdult, isActive).test(user)); // true
-console.log(Predicate.or(isAdmin, isActive).test(user)); // true
-console.log(Predicate.not(isAdult).test(user)); // false
-console.log(Predicate.all(isAdult, isActive, isAdmin).test(user)); // false
-console.log(Predicate.any(isAdult, isActive, isAdmin).test(user)); // true
+console.log(isAdult(user) && isActive(user)); // true
+console.log([isAdult, isActive].every((p) => p(user))); // true
 
-// A refinement narrows the type when test passes.
-const isString = Predicate.refinement((v: unknown): v is string => typeof v === 'string');
+// A refinement is a plain type guard.
+const isString = (v: unknown): v is string => typeof v === 'string';
 const input: unknown = 'hello';
-if (isString.test(input)) console.log(input.toUpperCase()); // HELLO
+if (isString(input)) console.log(input.toUpperCase()); // HELLO
+
+const adultRule = RuleEngine.fromPredicate(isAdult, Err.validation('User.Minor', 'Must be 18 or older'));
+console.log(RuleEngine.evaluate(adultRule, user).ok); // true
 ```
 
 ---
 
 ## These\<E, A\>
 
-Partial success: `Left` (errors only), `Right` (value only) or `Both` (a value and errors). Use `These<AppError[], A>` for the `Result` bridge, because `toResult` expects an array on the error side.
+> **Deprecated, removed in 5.0.** `tsentials/these` is deprecated. For a value with warnings, return `Result<{ value: T; warnings: AppError[] }>`. If you need lawful These semantics, use `These` from fp-ts. Known issue, not fixed before removal: `These.flatMap` on a `Both` drops a left side, the original one when the function returns a `Left` and the new one when it returns a `Both`.
 
 ```ts
-import { These } from 'tsentials/these';
 import { Err, type AppError } from 'tsentials/errors';
+import { Result } from 'tsentials/result';
 
-const parseAge = (raw: string): These<AppError[], number> => {
+type WithWarnings<T> = { value: T; warnings: AppError[] };
+
+const parseAge = (raw: string): Result<WithWarnings<number>> => {
   const age = Number(raw);
-  if (Number.isNaN(age)) return These.left([Err.validation('Age.NaN', 'Not a number')]);
-  if (age < 0) return These.both([Err.validation('Age.Negative', 'Clamped to 0')], 0);
-  return These.right(age);
+  if (Number.isNaN(age)) return Result.failure(Err.validation('Age.NaN', 'Not a number'));
+  if (age < 0) return Result.success({ value: 0, warnings: [Err.validation('Age.Negative', 'Clamped to 0')] });
+  return Result.success({ value: age, warnings: [] });
 };
 
-const label = These.match(
-  parseAge('-5'),
-  (errors) => `failed: ${errors[0]?.code}`,
-  (age) => `ok: ${age}`,
-  (errors, age) => `partial: ${age} with ${errors.length} warning(s)`,
-);
-console.log(label); // partial: 0 with 1 warning(s)
-
-const t = parseAge('30');
-if (These.isRight(t)) console.log(t.right); // 30
-
-console.log(These.toResult(parseAge('-5')).ok); // false (Both: errors win)
-console.log(These.toResultLenient(parseAge('-5'))); // { ok: true, value: 0 } (Both: errors dropped)
-
-const { lefts, rights, boths } = These.partition([parseAge('30'), parseAge('abc'), parseAge('-5')]);
-console.log(rights, lefts.length, boths[0]?.value); // [ 30 ] 1 0
+const parsed = parseAge('-5');
+if (parsed.ok) console.log(parsed.value.value, parsed.value.warnings[0]?.code); // 0 Age.Negative
 ```
-
-`map`, `mapLeft`, `flatMap`, `tap`, `tapLeft`, `getRight`, `getLeft` and `fromResult` are also available. `flatMap` on a `Both` returns the function's `Left` as is; a `Right` or `Both` from it becomes `Both` with the original left side.
 
 ---
 
@@ -1450,26 +1411,21 @@ console.log(drawTree(tree));
 
 ## Record
 
-Functional operations on plain objects. No function mutates its input.
+> **Deprecated, removed in 5.0.** `tsentials/record` is deprecated. Use the native `Object` functions and spread syntax: `Object.keys`, `Object.values` and `Object.entries`; `Object.hasOwn` for `has`; `Object.fromEntries` over mapped or filtered entries for `map`, `filter` and `filterMap`; `{ ...r, [k]: v }` for `upsert`; rest destructuring for `remove` and `omit`; `Object.groupBy` for `partition`. `pick`, `omit`, `mapValues` and `pickBy` from remeda or es-toolkit also work. `Object.fromEntries` creates a `__proto__` key as an own property, so it is as safe as the old helpers.
 
 ```ts
-import { Record as R } from 'tsentials/record';
-
 const users = { a: { name: 'Alice' }, b: { name: 'Bob' } };
-console.log(R.map(users, (u) => u.name)); // { a: 'Alice', b: 'Bob' }
-console.log(R.filter(users, (u) => u.name !== 'Bob')); // { a: { name: 'Alice' } }
-console.log(R.pick(users, 'a'), R.omit(users, 'a')); // { a: { name: 'Alice' } } { b: { name: 'Bob' } }
-console.log(R.keys(users), R.size(users), R.has(users, 'a')); // [ 'a', 'b' ] 2 true
+console.log(Object.fromEntries(Object.entries(users).map(([k, u]) => [k, u.name]))); // { a: 'Alice', b: 'Bob' }
+console.log(Object.fromEntries(Object.entries(users).filter(([, u]) => u.name !== 'Bob'))); // { a: { name: 'Alice' } }
 
 const scores = { math: 90, art: 40, science: 75 };
-console.log(R.reduce(scores, 0, (acc, v) => acc + v)); // 205
-console.log(R.partition(scores, (v) => v >= 60)); // { pass: { math: 90, science: 75 }, fail: { art: 40 } }
-console.log(R.filterMap(scores, (v) => (v >= 60 ? v + 10 : null))); // { math: 100, science: 85 }
-console.log(R.mapWithKey(scores, (k, v) => [k.toUpperCase(), v])); // { MATH: 90, ART: 40, SCIENCE: 75 }
+console.log({ ...scores, art: 55 }); // { math: 90, art: 55, science: 75 }
+const { art: _art, ...withoutArt } = scores;
+console.log(withoutArt); // { math: 90, science: 75 }
+console.log(Object.hasOwn(scores, 'math'), Object.keys(scores).length); // true 3
 
-// The key of upsert must belong to the record's key union.
-console.log(R.upsert(scores, 'art', 55)); // { math: 90, art: 55, science: 75 }
-console.log(R.remove(scores, 'art')); // { math: 90, science: 75 }
+const { pass = [], fail = [] } = Object.groupBy(Object.entries(scores), ([, v]) => (v >= 60 ? 'pass' : 'fail'));
+console.log(Object.fromEntries(pass), Object.fromEntries(fail)); // { math: 90, science: 75 } { art: 40 }
 ```
 
 ---
@@ -1886,7 +1842,6 @@ await expectValidationProblem(res, 'name'); // 'name' matches the code name.NotE
 - `ResultChain<T>` is a fluent sync wrapper. Its bind is `bind`, for the same reason.
 - `Maybe<T>` is a namespace of static functions.
 - `Rule<T>` is a function `(ctx: T) => VoidResult`, with no interface hierarchy.
-- Entities use mixin factories (`createEntityBase()`) instead of abstract base classes.
 - The subpath-only modules stay out of the root entry to keep the root bundle small. With `"sideEffects": false`, every subpath import is tree-shakeable.
 
 ## AI skills

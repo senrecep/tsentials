@@ -1,6 +1,7 @@
 /**
  * Audit information for entity creation.
- * Adapted from EntityBase.CreatedAt / EntityBase.CreatedBy fields.
+ *
+ * @deprecated Declare the audit fields on your class, or use your ORM's audit columns (TypeORM `@CreateDateColumn`/`@UpdateDateColumn`, Prisma `@updatedAt`, Drizzle `$onUpdate`). Removed in 5.0.
  */
 export interface CreationAudit {
   readonly createdAt: Date;
@@ -9,7 +10,8 @@ export interface CreationAudit {
 
 /**
  * Audit information for entity modifications.
- * Adapted from EntityBase.UpdatedAt / EntityBase.UpdatedBy fields.
+ *
+ * @deprecated Declare the audit fields on your class, or use your ORM's audit columns (TypeORM `@CreateDateColumn`/`@UpdateDateColumn`, Prisma `@updatedAt`, Drizzle `$onUpdate`). Removed in 5.0.
  */
 export interface ModificationAudit {
   readonly updatedAt?: Date | undefined;
@@ -18,5 +20,7 @@ export interface ModificationAudit {
 
 /**
  * Combined audit interface for entities that track both creation and modification.
+ *
+ * @deprecated Declare the audit fields on your class, or use your ORM's audit columns (TypeORM `@CreateDateColumn`/`@UpdateDateColumn`, Prisma `@updatedAt`, Drizzle `$onUpdate`). Removed in 5.0.
  */
 export interface FullAudit extends CreationAudit, ModificationAudit {}

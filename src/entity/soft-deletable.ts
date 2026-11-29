@@ -1,11 +1,14 @@
 /**
  * Interface for entities that support soft deletion.
+ *
+ * @deprecated Declare `deletedAt` and `deletedBy` fields on your class, or use your ORM's soft delete (TypeORM `@DeleteDateColumn`, MikroORM filters). Removed in 5.0.
  */
 export interface SoftDeletable {
   readonly deletedAt?: Date | undefined;
   readonly deletedBy?: string | undefined;
   readonly isDeleted: boolean;
   readonly isHardDeleted: boolean;
+  /** Does not check that `deletedAt` is a valid `Date` (the audit setters do). Not fixed before removal. */
   markAsDeleted(deletedAt: Date, deletedBy: string): void;
   markAsHardDeleted(): void;
   restore(): void;
@@ -21,6 +24,8 @@ export interface SoftDeletable {
  *   markAsDeleted(at: Date, by: string) { this._softDelete.markAsDeleted(at, by); }
  *   // ...
  * }
+ *
+ * @deprecated Declare `deletedAt` and `deletedBy` fields on your class, or use your ORM's soft delete (TypeORM `@DeleteDateColumn`, MikroORM filters). Removed in 5.0.
  */
 export function createSoftDeletable(): SoftDeletable {
   let _deletedAt: Date | undefined;

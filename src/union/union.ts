@@ -23,6 +23,8 @@
  *     failed: ({ error }) => `Failed: ${error.description}`,
  *   });
  * }
+ *
+ * @deprecated Use a native discriminated union such as `{ tag: 'a'; value: A } | { tag: 'b'; value: B }` with a `switch` on `tag`. Removed in 5.0.
  */
 export type Union<T extends Record<string, unknown>> = {
   [K in keyof T]: { readonly tag: K; readonly value: T[K] };
@@ -37,10 +39,14 @@ type Tagged = { readonly tag: PropertyKey; readonly value: unknown };
 
 /**
  * Utilities for working with Union<T> values.
+ *
+ * @deprecated Use a native discriminated union such as `{ tag: 'a'; value: A } | { tag: 'b'; value: B }` with a `switch` on `tag`. Removed in 5.0.
  */
 export const Union = {
   /**
    * Creates a tagged union value.
+   *
+   * @deprecated Write the `{ tag, value }` object literal directly. Removed in 5.0.
    */
   of<T extends Record<string, unknown>, K extends keyof T>(tag: K, value: T[K]): Union<T> {
     return Object.freeze({ tag, value }) as Union<T>;
@@ -50,6 +56,7 @@ export const Union = {
    * Exhaustive pattern match over a Union<T>.
    * TypeScript ensures all cases are handled at compile time.
    *
+   * @deprecated Use a `switch` on `tag` with a `never` check in the `default` branch, or ts-pattern `match(value).with(...).exhaustive()`. Removed in 5.0.
    */
   match<U extends Tagged, R>(
     union: U,
@@ -66,6 +73,8 @@ export const Union = {
 
   /**
    * Type guard: checks if the union has a specific tag.
+   *
+   * @deprecated Compare `value.tag === tag`, which narrows the union the same way. Removed in 5.0.
    */
   is<U extends Tagged, K extends U['tag']>(
     union: U,
@@ -76,6 +85,8 @@ export const Union = {
 
   /**
    * Extracts the value for a specific tag, throws otherwise.
+   *
+   * @deprecated Narrow with `value.tag === tag` and read `value.value`. Removed in 5.0.
    */
   get<U extends Tagged, K extends U['tag']>(
     union: U,
@@ -100,6 +111,8 @@ export const Union = {
    * const { lefts, rights } = Union.partition(shapes, 'circle', 'rect');
    * // lefts: Array<{ r: number }>
    * // rights: Array<{ w: number; h: number }>
+   *
+   * @deprecated Use `items.filter((i) => i.tag === tag).map((i) => i.value)` once per tag, since `partition` returns the unwrapped values. Removed in 5.0.
    */
   partition<U extends Tagged, K1 extends U['tag'], K2 extends U['tag']>(
     items: ReadonlyArray<U>,
@@ -127,6 +140,8 @@ export const Union = {
    * const groups = Union.groupBy(shapes);
    * groups.circle // Array<{ r: number }>
    * groups.rect   // Array<{ w: number; h: number }>
+   *
+   * @deprecated Use `Object.groupBy(items, (i) => i.tag)` and map each group with `.map((i) => i.value)`, since `groupBy` returns the unwrapped values. Removed in 5.0.
    */
   groupBy<U extends Tagged>(
     items: ReadonlyArray<U>,

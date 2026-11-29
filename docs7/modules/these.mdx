@@ -2,6 +2,25 @@
 title: "tsentials/these"
 ---
 
+> **Deprecated, removed in 5.0.** Do not use `tsentials/these` in new code. Return `Result<{ value: T; warnings: AppError[] }>` for a value with warnings, or use `These` from fp-ts when you need lawful These semantics. Known issue, not fixed before removal: `flatMap` on a `Both` drops a left side (the original one when the function returns a `Left`, the new one when it returns a `Both`).
+
+```ts
+import { Err, type AppError } from 'tsentials/errors';
+import { Result } from 'tsentials/result';
+
+const parseAge = (raw: string): Result<{ value: number; warnings: AppError[] }> => {
+  const age = Number(raw);
+  if (Number.isNaN(age)) return Result.failure(Err.validation('Age.NaN', 'Not a number'));
+  if (age < 0) return Result.success({ value: 0, warnings: [Err.validation('Age.Negative', 'Clamped to 0')] });
+  return Result.success({ value: age, warnings: [] });
+};
+
+const parsed = parseAge('-5');
+if (parsed.ok) console.log(parsed.value.value, parsed.value.warnings.length); // 0 1
+```
+
+The rest of this page documents the deprecated API for existing code.
+
 `These<E, A>` is a partial-success type with three cases: `Left` (errors only), `Right` (value only) and `Both` (a value plus errors, such as warnings).
 
 ## When to use

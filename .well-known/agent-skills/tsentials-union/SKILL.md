@@ -1,9 +1,32 @@
 ---
 name: tsentials-union
-description: Use when a value is one of several tagged cases that each carry different data. Union<T> builds a { tag, value } discriminated union type; Union.match() is an exhaustive switch checked at compile time, Union.is() narrows, Union.get() extracts or throws, and Union.partition()/groupBy() split arrays by tag.
+description: "Deprecated (removed in 5.0): use a native discriminated union with a switch on tag and a never check (or ts-pattern match().exhaustive()), Object.groupBy instead of groupBy and filter on tag instead of partition, then map each item to its value. Union<T> builds a { tag, value } union; Union.match() is an exhaustive switch, Union.is() narrows, Union.get() extracts or throws, and Union.partition()/groupBy() split arrays by tag."
 ---
 
 # tsentials/union
+
+> **Deprecated, removed in 5.0.** Do not use `tsentials/union` in new code. Write a native discriminated union and `switch` on `tag` with a `never` check (or ts-pattern `match(...).exhaustive()`). Use `Object.groupBy(items, (i) => i.tag)` for `groupBy` and `items.filter((i) => i.tag === tag)` for `partition`, then `.map((i) => i.value)` to unwrap the values, because the old helpers returned values, not items.
+
+```ts
+type Shape = { tag: 'circle'; value: { r: number } } | { tag: 'square'; value: { side: number } };
+
+function area(shape: Shape): number {
+  switch (shape.tag) {
+    case 'circle':
+      return Math.PI * shape.value.r ** 2;
+    case 'square':
+      return shape.value.side ** 2;
+    default: {
+      const unhandled: never = shape;
+      throw new Error(`Unhandled tag: ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
+console.log(area({ tag: 'square', value: { side: 3 } })); // 9
+```
+
+The rest of this page documents the deprecated API for existing code.
 
 `Union<T>` turns a record of cases into a discriminated union of `{ tag, value }` objects. `Union.match` forces you to handle every tag.
 
