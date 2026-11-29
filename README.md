@@ -717,10 +717,11 @@ Supports `application/problem+json` (RFC 9457). An `errors` extension (list or d
 import { HttpCodes } from 'tsentials/http';
 import type { HttpCode } from 'tsentials/http';
 
-// Type-safe HTTP status constants (no magic numbers)
+// Type-safe HTTP status constants (no magic numbers): the 40 CSharpEssentials HttpCodes, 2xx to 5xx
 const status: HttpCode = HttpCodes.Ok;           // 200
 const notFound = HttpCodes.NotFound;             // 404
 const serverErr = HttpCodes.InternalServerError; // 500
+const tooEarly = HttpCodes.TooEarly;             // 425
 ```
 
 ### Conditional requests

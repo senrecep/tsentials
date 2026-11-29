@@ -318,7 +318,7 @@ HttpCodes.Unauthorized // 401
 HttpCodes.Forbidden    // 403
 HttpCodes.NotFound     // 404
 HttpCodes.Conflict     // 409
-// ... 21 total constants
+// ... 40 total constants (all CSharpEssentials HttpCodes)
 ```
 
 ### Union\<T\>
