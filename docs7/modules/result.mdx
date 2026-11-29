@@ -147,6 +147,7 @@ The sync `tap`, `tapError`, `tapErrorFirst`, `tapIf`, `tapErrorIf` and `switch*`
 | `Result.or(results)` | First success wins, else all errors |
 | `Result.combine(r1, r2, ...)` | Heterogeneous -> `Result<[T1, T2, ...]>`, collects ALL errors |
 | `Result.flatten(r)` | `Result<Result<T>>` -> `Result<T>` |
+| `Result.equals(a, b, eq?)` | Successes compare values with `eq` (default `===`); failures compare errors in order with `Err.equals` (same length); success vs failure -> `false` |
 | `Result.ap(fab, fa)` | Applicative apply |
 | `Result.partition(results)` | Split into `{ ok: T[], err: AppError[] }` |
 | `Result.sequence(promises)` | `Promise<Result<T>>[]` -> `Promise<Result<T[]>>` |

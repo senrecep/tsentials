@@ -108,6 +108,7 @@ Result.and([r1, r2])                         // all succeed → Result<T[]>, col
 Result.or([r1, r2])                          // first success, else all errors
 Result.combine(r1, r2, r3)                   // heterogeneous → Result<[T1, T2, T3]>
 Result.flatten(Result.success(r))            // Result<Result<T>> → Result<T>
+Result.equals(a, b, eq?)                     // values with eq (default ===), errors in order with Err.equals
 Result.always(r, fn)                         // unconditional — returns fn result
 Result.traverse(items, fn)                   // A[] → (A → Result<B>) → Result<B[]>, collects ALL errors
 await Result.traverseAsync(items, async (item, signal) => ..., { concurrency: 4, signal })

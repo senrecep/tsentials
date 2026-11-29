@@ -103,6 +103,7 @@ Result.and([r1, r2])              // all must succeed — collects ALL errors
 Result.or([r1, r2])               // first success wins — collects all errors if all fail
 Result.combine(r1, r2, r3)        // heterogeneous tuple Result<[T1, T2, T3]>
 Result.flatten(r)                 // Result<Result<T>> → Result<T>
+Result.equals(a, b, eq?)          // values with eq (default ===), errors in order with Err.equals
 Result.always(r, fn)              // unconditional cleanup — returns fn result
 Result.ap(fab, fa)                // applicative apply
 Result.partition(results)         // split into { ok: T[], err: AppError[] }

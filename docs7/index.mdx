@@ -325,6 +325,12 @@ Result.combine(Result.success(1), Result.success('hello'), Result.success(true))
 // Flatten nested Result
 Result.flatten(Result.success(Result.success(42))); // Result<number>
 
+import { Eq } from 'tsentials/eq';
+
+// Structural equality: values with === (or an Eq), errors in order with Err.equals
+Result.equals(Result.success(1), Result.success(1)); // true
+Result.equals(Result.success(user), Result.success(copy), Eq.contramap(Eq.number, (u: User) => u.id));
+
 // Always run cleanup regardless of outcome
 Result.always(result, r => {
   console.log(r.ok ? 'success' : 'failure');
