@@ -44,6 +44,7 @@
           "modules/mediator",
           "modules/meta",
           "modules/ord",
+          "modules/outbox",
           "modules/pagination",
           "modules/predicate",
           "modules/record",
@@ -66,7 +67,8 @@
           "guides/behaviour-changes",
           "guides/idempotency",
           "guides/mediator-recipes",
-          "guides/migration-5"
+          "guides/migration-5",
+          "guides/outbox"
         ]
       },
       {

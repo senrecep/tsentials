@@ -26,6 +26,7 @@ export default defineConfig({
         'src/enums/**': FULL_COVERAGE,
         'src/mediator/**': FULL_COVERAGE,
         'src/idempotency/**': FULL_COVERAGE,
+        'src/outbox/**': FULL_COVERAGE,
         'src/time/extensions.ts': FULL_COVERAGE,
         'src/uuid/**': FULL_COVERAGE,
         'src/testing/**': FULL_COVERAGE,

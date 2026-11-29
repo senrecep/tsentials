@@ -26,5 +26,6 @@
   "tsentials/enums": 7600,
   "tsentials/mediator": 9170,
   "tsentials/idempotency": 19540,
+  "tsentials/outbox": 10530,
   "tsentials/testing": 3610
 }

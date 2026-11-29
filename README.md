@@ -51,6 +51,7 @@ Upgrading to 5.0? Read [Deprecated in 4.3, removed in 5.0](docs/MIGRATION-5.md) 
 - [Enums](#enums)
 - [Mediator](#mediator)
 - [Idempotency](#idempotency)
+- [Outbox](#outbox)
 - [Testing](#testing)
 - [Design notes](#design-notes)
 - [AI skills](#ai-skills)
@@ -93,9 +94,10 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. The package is ESM onl
 | `tsentials/enums` | `defineEnum` |
 | `tsentials/mediator` | `createMediator`, `pipeline`, behaviors |
 | `tsentials/idempotency` | `createIdempotency`, `idempotent`, `idempotencyBehavior`, `withIdempotency`, stores, keys, scopes |
+| `tsentials/outbox` | `saveWithOutbox`, `createOutboxProcessor`, `runOutboxProcessor`, `createOutboxEventRegistry`, `createOutboxEvent`, `InMemoryOutboxStore` |
 | `tsentials/testing` | `expectSuccess`, `expectFailure`, `expectError`, `expectSome`, `expectNone`, `expectProblem`, `expectValidationProblem` |
 
-The root `tsentials` entry does not re-export `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency` or `testing`. Import them from their subpath, such as `tsentials/validation`. The deprecated date helpers (`nextDayOfWeek`, `getAge`, …) are exported from `tsentials/time` only.
+The root `tsentials` entry does not re-export `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `outbox` or `testing`. Import them from their subpath, such as `tsentials/validation`. The deprecated date helpers (`nextDayOfWeek`, `getAge`, …) are exported from `tsentials/time` only.
 
 ---
 
@@ -1861,6 +1863,63 @@ What `idempotent()` and the mediator behavior keep after the operation returns (
 Stores: `InMemoryIdempotencyStore`, `RedisIdempotencyStore` (bring your own client through `RedisLike`, which needs only `eval`) and any store that passes `describeIdempotencyStoreContract`. Use a store with atomic compare-and-set. An eventually consistent key-value store such as Cloudflare KV is not safe as a lock. On the client side, `tsentials/http` has `withIdempotencyKey`, `RequestBuilder.idempotencyKey()` and `idempotentRetryClassifier`.
 
 The [idempotency guide](./docs/IDEMPOTENCY.md) covers settings, the HTTP response table, lease and retry budgets, a transactional PostgreSQL store, webhooks and rollout.
+
+---
+
+## Outbox
+
+Saves events in the same transaction as a business change and publishes them later (`tsentials/outbox`). Either the change and its events are both saved, or neither is. Your database plugs in through the `OutboxStore` interface; there are no runtime dependencies.
+
+```ts
+import {
+  createOutboxEvent, createOutboxEventRegistry, createOutboxProcessor,
+  InMemoryOutboxStore, type OutboxEvent, saveWithOutbox,
+} from 'tsentials/outbox';
+import { Result } from 'tsentials/result';
+
+type OrderPlaced = OutboxEvent<'OrderPlaced'> & { orderId: string };
+
+class Order {
+  private readonly events: OrderPlaced[] = [];
+  constructor(readonly id: string) {}
+  place() {
+    this.events.push(createOutboxEvent('OrderPlaced', { orderId: this.id })); // UUIDv7 eventId
+  }
+  pullEvents() {
+    return this.events.splice(0);
+  }
+}
+
+const store = new InMemoryOutboxStore(); // use a store in your database
+const registry = createOutboxEventRegistry<OrderPlaced>().add('OrderPlaced');
+
+const order = new Order('o-1');
+order.place();
+await saveWithOutbox([order], {
+  store,
+  registry,
+  transaction: (work) => work(undefined), // open a transaction, pass it as tx, commit or roll back
+  save: async () => Result.success(order.id), // the business write, in tx
+});
+
+const processor = createOutboxProcessor({
+  store,
+  registry,
+  handler: async (event) => {
+    console.log('publish', event.type, event.orderId); // publish OrderPlaced o-1
+    return Result.ok();
+  },
+});
+console.log(await processor.processBatch()); // 1
+```
+
+- The store's `add` must write with the `tx` it receives. That is what makes the save atomic.
+- A failed `save` rolls the transaction back and is returned. A throw rolls back and is rethrown. Pulled events go back to sources that have `restoreEvents`.
+- The processor claims due messages with a lease, in `occurredAt` then `id` order. A failure retries with exponential backoff and jitter; attempt `maxAttempts` (default 10) dead-letters the message. Delivery is at least once.
+- `runOutboxProcessor(processor, { signal })` polls until the signal aborts. A caller abort rejects with `signal.reason` and records nothing.
+- A custom store must pass `describeOutboxStoreContract`.
+
+The [outbox guide](./docs/OUTBOX.md) covers the registry, retries, dead letters, the polling loop and writing a SQL store.
 
 ---
 

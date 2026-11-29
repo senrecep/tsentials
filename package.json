@@ -114,6 +114,10 @@
       "types": "./dist/idempotency/index.d.ts",
       "import": "./dist/idempotency/index.js"
     },
+    "./outbox": {
+      "types": "./dist/outbox/index.d.ts",
+      "import": "./dist/outbox/index.js"
+    },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "import": "./dist/testing/index.js"
@@ -145,6 +149,7 @@
     "docs/BEHAVIOUR-CHANGES.md",
     "docs/IDEMPOTENCY.md",
     "docs/MEDIATOR-RECIPES.md",
+    "docs/OUTBOX.md",
     ".well-known/agent-skills",
     "LICENSE"
   ],
