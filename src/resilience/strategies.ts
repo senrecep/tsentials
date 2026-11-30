@@ -65,6 +65,12 @@ export interface RetryOptions {
    * `true` → each backoff delay is multiplied by a random factor in [0.75, 1.25) to spread
    * concurrent retries. Default `false`. The `retryAfterMs` wait is not jittered.
    */
+  readonly jitter?: boolean | undefined;
+  /**
+   * Same as `jitter`. Setting both throws a `TypeError`.
+   *
+   * @deprecated Use `jitter`. Removed in 6.0; see docs/MIGRATION-6.md.
+   */
   readonly useJitter?: boolean | undefined;
   /** Upper bound for the backoff delay (after jitter) in ms, 0 … 86 400 000 (1 day). Default none. */
   readonly maxDelay?: number | undefined;
@@ -98,6 +104,9 @@ export function resolveRetry(options: RetryOptions | undefined): RetryConfig {
   if (options?.maxRetries !== undefined && options.maxAttempts !== undefined) {
     throw new TypeError('Set maxRetries or maxAttempts, not both; maxAttempts is deprecated.');
   }
+  if (options?.jitter !== undefined && options.useJitter !== undefined) {
+    throw new TypeError('Set jitter or useJitter, not both; useJitter is deprecated.');
+  }
   const name = options?.maxAttempts !== undefined ? 'maxAttempts' : 'maxRetries';
   const maxAttempts = options?.maxRetries ?? options?.maxAttempts ?? 3;
   const delay = options?.delay ?? 1000;
@@ -118,7 +127,7 @@ export function resolveRetry(options: RetryOptions | undefined): RetryConfig {
     delay,
     backoff,
     maxRetryAfterMs,
-    useJitter: options?.useJitter ?? false,
+    useJitter: options?.jitter ?? options?.useJitter ?? false,
     maxDelay: options?.maxDelay ?? MAX_DELAY_MS,
   };
 }

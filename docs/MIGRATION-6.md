@@ -19,6 +19,8 @@ Each "before" block shows the old call, which will not compile on 6.0. Each "aft
 - [result: observe](#result-observe)
 - [resilience: exponentialBackoff](#resilience-exponentialbackoff)
 - [root: EqType, OrdType, TreeType and NonEmptyArrayType](#root-eqtype-ordtype-treetype-and-nonemptyarraytype)
+- [result: ok and err of partition](#result-ok-and-err-of-partition)
+- [resilience: useJitter](#resilience-usejitter)
 
 ## result: ResultChain and chain
 
@@ -554,4 +556,56 @@ assert.equal(byLength.equals('ab', 'cd'), true);
 assert.equal(numbers.compare(1, 2), -1);
 assert.equal(tree.value, 1);
 assert.equal(Eq.strict.equals(items[0], 1), true);
+```
+
+## result: ok and err of partition
+
+Why: `TypedResult.partition` and `Maybe.partition` name the success values `values`. `Result.partition` and `ResultAsync.partition` now return `values` and `errors` too. `ok` and `err` are the same arrays under the old names.
+
+```ts ignore
+const { ok, err } = Result.partition(results);
+const { ok: loaded, err: failed } = await ResultAsync.partition(pending);
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err } from 'tsentials/errors';
+import { Result, ResultAsync } from 'tsentials/result';
+
+const notFound = Err.notFound('Item.NotFound', 'No item');
+const results = [Result.success(1), Result.failure<number>(notFound)];
+const pending = [Promise.resolve(Result.success(2))];
+
+const { values, errors } = Result.partition(results);
+const { values: loaded, errors: failed } = await ResultAsync.partition(pending);
+
+assert.deepEqual(values, [1]);
+assert.deepEqual(errors, [notFound]);
+assert.deepEqual(loaded, [2]);
+assert.deepEqual(failed, []);
+```
+
+## resilience: useJitter
+
+Why: the option is now `jitter`, a plain boolean like the other options. Setting both `jitter` and `useJitter` throws a `TypeError`.
+
+```ts ignore
+const policy = ResiliencePolicy.create<number>().withRetry({ maxRetries: 2, delay: 10, useJitter: true });
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err } from 'tsentials/errors';
+import { ResiliencePolicy } from 'tsentials/resilience';
+import { Result } from 'tsentials/result';
+
+let runs = 0;
+const policy = ResiliencePolicy.create<number>().withRetry({ maxRetries: 2, delay: 10, jitter: true });
+const r = await policy.execute(async () => {
+  runs++;
+  return Result.failure<number>(Err.unexpected('Load.Failed', 'Load failed'));
+});
+
+assert.equal(r.ok, false);
+assert.equal(runs, 3);
 ```

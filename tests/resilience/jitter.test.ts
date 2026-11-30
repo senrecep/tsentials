@@ -69,3 +69,22 @@ describe('retry useJitter and maxDelay', () => {
     await expect(retryIfFailed(failing, { maxDelay: -1 })).rejects.toThrow(RangeError);
   });
 });
+
+describe('retry jitter', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('jitter: true scales each backoff like useJitter', async () => {
+    vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.5).mockReturnValueOnce(1);
+    const { delays, time } = recordingTime();
+    await ResiliencePolicy.create({ time })
+      .withRetry({ maxRetries: 3, delay: 100, jitter: true })
+      .execute(failing);
+    expect(delays).toEqual([75, 200, 500]);
+  });
+
+  it('throws a TypeError when jitter and useJitter are both set', () => {
+    expect(() => ResiliencePolicy.create().withRetry({ jitter: true, useJitter: false })).toThrow(
+      new TypeError('Set jitter or useJitter, not both; useJitter is deprecated.'),
+    );
+  });
+});

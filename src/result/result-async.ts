@@ -1,7 +1,7 @@
 import type { AppError } from '../errors/app-error.js';
 import type { ErrorType } from '../errors/error-type.js';
 import type { AbortOptions } from './abort.js';
-import { Result, settleInOrder } from './result.js';
+import { Result, type ResultPartition, settleInOrder } from './result.js';
 
 type ResultLike<T> = Result<T> | ResultAsync<T> | PromiseLike<Result<T>>;
 
@@ -379,7 +379,7 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
   static async partition<T>(
     results: ReadonlyArray<ResultAsync<T> | PromiseLike<Result<T>>>,
     options?: AbortOptions,
-  ): Promise<{ ok: Array<T>; err: Array<AppError> }> {
+  ): Promise<ResultPartition<T>> {
     return Result.partition(await settleInOrder(results, options?.signal));
   }
 

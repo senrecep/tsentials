@@ -45,7 +45,7 @@ console.log(result.ok && result.value, calls); // data 3
 
 | Method | Options |
 |--------|---------|
-| `withRetry(options?)` | `maxRetries` (retries, default 3; `maxAttempts` is its deprecated name, setting both throws `TypeError`), `delay` (default 1000 ms), `backoff`: `'constant' \| 'linear' \| 'exponential'` (default exponential: 1 s, 2 s, 4 s), `exponentialBackoff` (deprecated boolean; use `backoff`), `useJitter` (×0.75 to ×1.25, default off), `maxDelay` (caps the backoff after jitter, not the `retryAfterMs` wait), `shouldRetry(error)` (replaces the retryable check; a throw stops retrying), `maxRetryAfterMs` (default 30 s) |
+| `withRetry(options?)` | `maxRetries` (retries, default 3; `maxAttempts` is its deprecated name, setting both throws `TypeError`), `delay` (default 1000 ms), `backoff`: `'constant' \| 'linear' \| 'exponential'` (default exponential: 1 s, 2 s, 4 s), `exponentialBackoff` (deprecated boolean; use `backoff`), `jitter` (×0.75 to ×1.25, default off; `useJitter` is its deprecated name, setting both throws `TypeError`), `maxDelay` (caps the backoff after jitter, not the `retryAfterMs` wait), `shouldRetry(error)` (replaces the retryable check; a throw stops retrying), `maxRetryAfterMs` (default 30 s) |
 | `withTimeout(ms \| { timeout })` | per attempt when added after `withRetry`; 10 ms to 1 day; `{}` means 30 000 ms |
 | `withFallback(signal => value)` / `withFallbackResult(action)` | value or `Result` used when the call fails or throws |
 

@@ -77,7 +77,7 @@ export {
   withAbort,
 } from './result/abort.js';
 export { maybeToResult, resultToMaybe } from './result/maybe-bridge.js';
-export type { ResultJson, VoidResult } from './result/result.js';
+export type { ResultJson, ResultPartition, VoidResult } from './result/result.js';
 // Result pattern (railway-oriented programming)
 export { Result, ResultUnwrapError } from './result/result.js';
 export { fromAsync, ResultAsync } from './result/result-async.js';

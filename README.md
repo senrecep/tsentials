@@ -1594,7 +1594,7 @@ console.log(validationCalls); // 1
 - `executeValue(fn)` wraps a plain return value as a success.
 - `withRetry({ shouldRetry })` replaces the retryable check; a predicate that throws stops retrying.
 - A failure with `retryAfterMs` metadata (set by `fetchResult` from a `Retry-After` header) waits at least that long, capped at `maxRetryAfterMs` (default 30 s).
-- `useJitter: true` multiplies each backoff delay by `0.75 + 0.5 * Math.random()`. `maxDelay` (0 to 1 day) caps the backoff after jitter. Neither applies to the `retryAfterMs` wait, and both work with `retryIfFailed`.
+- `jitter: true` multiplies each backoff delay by `0.75 + 0.5 * Math.random()`. `maxDelay` (0 to 1 day) caps the backoff after jitter. Neither applies to the `retryAfterMs` wait, and both work with `retryIfFailed`.
 
 ### Circuit breaker
 

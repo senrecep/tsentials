@@ -108,7 +108,7 @@ const checks = [
 const codes = (r: Result<number[]>) => Result.match(r, String, (errors) => errors.map((e) => e.code).join(','));
 console.log(codes(Result.and(checks))); // A,B
 console.log(codes(Result.firstFailureOrSuccesses(checks))); // A
-console.log(Result.partition(checks).ok); // [ 1 ]
+console.log(Result.partition(checks).values); // [ 1 ]
 console.log(Result.unwrap(Result.traverse([1, 2, 3], (n) => Result.success(n * 2)))); // [ 2, 4, 6 ]
 ```
 
@@ -380,7 +380,7 @@ console.log(Result.firstError(TypedResult.fromJSON({ case: 'Nope', value: 1 }, {
 | `or(results)` | First success, else all errors. `or([])` is Validation failure `Result.Or.Empty` |
 | `combine(r1, r2, ...)` | Different types → `Result<[T1, T2, ...]>`; collects ALL errors |
 | `traverse(items, fn)` | `fn` returns a `Result`; collects ALL errors |
-| `partition(results)` | `{ ok: T[], err: AppError[] }`, never fails |
+| `partition(results)` | `{ values: T[], errors: AppError[] }`, never fails. `ok` and `err` are deprecated names for the same arrays |
 | `flatten(r)`, `ap(fab, fa)` | Nested result; applicative apply |
 | `traverseAsync(items, fn, { concurrency?, signal? })` | Sequential by default; results keep item order. If `fn` throws, no new items start and the call rejects. `concurrency` must be an integer ≥ 1 or `Infinity`, else `RangeError` |
 | `sequenceAsync(promises, { signal? })`, `sequence` | Awaits every promise in order; collects ALL errors; rethrows the first rejection after all settle |
@@ -400,7 +400,7 @@ console.log(Result.firstError(TypedResult.fromJSON({ case: 'Nope', value: 1 }, {
 | Factories | `fromAsync(promise)`, `ResultAsync.from(resultOrPromise)`, `success`, `ok`, `failure`, `try(fn, onError?, { signal }?)`, `fromThrowable(fn, onError?)` (reusable wrapper) |
 | Steps, return `ResultAsync` | `andThen`, `map`, `ensure`, `thenEnsure`, `ensureNotNull`, `tap`, `tapError`, `mapError`, `mapEachError`, `compensate`, `recover` (all errors), `else`, `bindIf` |
 | Exit, return a `Promise` | `match`, `always`, `unwrap(messageOrError?)`, `unwrapOr`, `unwrapOrElse`, `toResult()` (`Promise<Result<T>>`), or `await` it |
-| Static | `sequence(items, { signal }?)` → `ResultAsync<T[]>`, `partition(items, { signal }?)` → `Promise<{ ok, err }>`, `combine(...items)` → tuple |
+| Static | `sequence(items, { signal }?)` → `ResultAsync<T[]>`, `partition(items, { signal }?)` → `Promise<{ values, errors }>`, `combine(...items)` → tuple |
 
 ### Serializer
 

@@ -846,24 +846,21 @@ export const Result = {
    * Unlike `and` or `or`, this does NOT short-circuit, it processes all items.
    *
    * @example
-   * const { ok, err } = Result.partition([
+   * const { values, errors } = Result.partition([
    *   Result.success(1),
    *   Result.failure(Err.validation('X', 'bad')),
    *   Result.success(3),
    * ]);
-   * // ok = [1, 3], err = [AppError]
+   * // values = [1, 3], errors = [AppError]
    */
-  partition<T>(results: ReadonlyArray<Result<T>>): {
-    ok: Array<T>;
-    err: Array<AppError>;
-  } {
-    const ok: Array<T> = [];
-    const err: Array<AppError> = [];
+  partition<T>(results: ReadonlyArray<Result<T>>): ResultPartition<T> {
+    const values: Array<T> = [];
+    const errors: Array<AppError> = [];
     for (const r of results) {
-      if (r.ok) ok.push(r.value);
-      else err.push(...r.errors);
+      if (r.ok) values.push(r.value);
+      else errors.push(...r.errors);
     }
-    return { ok, err };
+    return { values, errors, ok: values, err: errors };
   },
 
   // ─── TRAVERSE ──────────────────────────────────────────────────────────────
@@ -969,6 +966,18 @@ export const Result = {
     return Result.sequenceAsync(promises, options);
   },
 } as const;
+
+/** What {@link Result.partition} returns. `ok` and `err` are the same arrays as `values` and `errors`. */
+export interface ResultPartition<T> {
+  /** The success values, in input order. */
+  values: Array<T>;
+  /** The errors of every failure, in input order. */
+  errors: Array<AppError>;
+  /** @deprecated Use `values` (the same array). Removed in 6.0; see docs/MIGRATION-6.md. */
+  ok: Array<T>;
+  /** @deprecated Use `errors` (the same array). Removed in 6.0; see docs/MIGRATION-6.md. */
+  err: Array<AppError>;
+}
 
 /** Options for {@link Result.traverseAsync}. */
 export interface TraverseOptions extends AbortOptions {
