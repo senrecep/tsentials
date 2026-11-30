@@ -4,6 +4,21 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.2.0](https://github.com/senrecep/tsentials/compare/v5.1.0...v5.2.0) (2026-11-30)
+
+
+### Added
+
+* deprecate redundant aliases (Result.fromValue, fromError, failureFrom, tapErrorFirst, tryCatch, tryCatchAsync, sequence, ResultAsync.fromResult, maybeToResult, observe, EqType, OrdType, TreeType, NonEmptyArrayType) ([a9acc58](https://github.com/senrecep/tsentials/commit/a9acc584f95f0ed484aa391b5b0c0615f95fc791))
+* **resilience:** add the maxRetries and jitter retry options; deprecate maxAttempts, exponentialBackoff and useJitter ([a9acc58](https://github.com/senrecep/tsentials/commit/a9acc584f95f0ed484aa391b5b0c0615f95fc791))
+* **result:** accept an array in Result.failure, an AppError in Result.try, and a Result in ResultAsync.from ([a9acc58](https://github.com/senrecep/tsentials/commit/a9acc584f95f0ed484aa391b5b0c0615f95fc791))
+* **result:** accept PromiseLike inputs and thenable callbacks in the async Result, ResultAsync and Maybe functions ([a9acc58](https://github.com/senrecep/tsentials/commit/a9acc584f95f0ed484aa391b5b0c0615f95fc791))
+* **result:** add TypedResult.tryAsync and Result.toJSON ([a9acc58](https://github.com/senrecep/tsentials/commit/a9acc584f95f0ed484aa391b5b0c0615f95fc791))
+* **result:** add values and errors to Result.partition and ResultAsync.partition; deprecate ok and err ([a9acc58](https://github.com/senrecep/tsentials/commit/a9acc584f95f0ed484aa391b5b0c0615f95fc791))
+* **result:** deprecate ResultChain and chain() in favour of Result and ResultAsync ([a9acc58](https://github.com/senrecep/tsentials/commit/a9acc584f95f0ed484aa391b5b0c0615f95fc791))
+* **rules:** add RuleEngine.andAllTyped and andAllTypedAsync; deprecate andTyped(Async) ([a9acc58](https://github.com/senrecep/tsentials/commit/a9acc584f95f0ed484aa391b5b0c0615f95fc791))
+* **testing:** expectFailure accepts a TypedResult ([a9acc58](https://github.com/senrecep/tsentials/commit/a9acc584f95f0ed484aa391b5b0c0615f95fc791))
+
 ## [5.1.0](https://github.com/senrecep/tsentials/compare/v5.0.0...v5.1.0) (2026-11-30)
 
 
