@@ -26,7 +26,7 @@ Getting these wrong breaks `await` or fails at runtime.
 | Fluent pipeline | `chain(r)` (deprecated, removed in 6.0) | `Result.*` calls or `pipe`; `ResultAsync.from(r)` for a fluent form | See `docs/MIGRATION-6.md` |
 | `ResultAsync` fallback | `.getOrElse(v)` | `.unwrapOr(v)` / `.unwrapOrElse(fn)` | |
 | Sync try | `Result.trySync(fn)` | `Result.try(fn, onError?)` | There is no `trySync` |
-| `fromAsync` input | `fromAsync(Result.success(x))` | `fromAsync(Promise.resolve(Result.success(x)))` | It takes `Promise<Result<T>>` |
+| `fromAsync` input | `fromAsync(Result.success(x))` | `fromAsync(Promise.resolve(Result.success(x)))` | It takes `PromiseLike<Result<T>>` |
 | `Maybe` check | `m.kind === 'some'` | `m.hasValue` or `Maybe.isSome(m)` | The discriminant is `hasValue: boolean` |
 | Entity base | `createEntityBase()` (removed in 5.0) | Plain fields on the class and `readonly events: DomainEvent[] = []` drained with `splice(0)` | `tsentials/entity` was removed |
 | System clock | `new SystemDateTimeProvider()` | `SystemDateTimeProvider.utcNow()` | A const object, not a class |

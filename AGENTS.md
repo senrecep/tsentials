@@ -79,13 +79,13 @@ These names are deliberate. Getting them wrong compiles in some cases and breaks
 | `Maybe` | `Maybe.bind(m, fn)` | |
 
 - `AppError` has `description`, not `message`.
-- `fromAsync` takes `Promise<Result<T>>`, not `Promise<T>`.
+- `fromAsync` takes `PromiseLike<Result<T>>`, not `Promise<T>`. Callbacks of `ResultAsync`, the `Result.*Async` and `Maybe.*Async` functions may return any `PromiseLike` (a thenable), not only a `Promise`.
 - `ResultAsync.from(r)` lifts a plain `Result` (or a promise of one) into a fluent pipeline; `await` gives a plain `Result<T>`.
 - Error codes are dotted strings: `'User.NotFound'`, `'name.NotEmpty'`.
 
 ## AbortSignal convention
 
-Operations that take `{ signal }` (`Result.tryAsync`, `Result.traverseAsync`, `Result.sequenceAsync`, `TypedResult.traverseAsync`, `Maybe.fromTryAsync`, `RuleEngine.evaluateAsync`, `fetchResult`, `ResiliencePolicy.execute`, `readJsonBody`, `checkOutboundUrl`, `guardedFetch`, `tryDb`, `saveWithOutbox`, `OutboxProcessor.processBatch`, `runOutboxProcessor`) follow one rule:
+Operations that take `{ signal }` (`Result.tryAsync`, `Result.traverseAsync`, `Result.sequenceAsync`, `TypedResult.tryAsync`, `TypedResult.traverseAsync`, `Maybe.fromTryAsync`, `RuleEngine.evaluateAsync`, `fetchResult`, `ResiliencePolicy.execute`, `readJsonBody`, `checkOutboundUrl`, `guardedFetch`, `tryDb`, `saveWithOutbox`, `OutboxProcessor.processBatch`, `runOutboxProcessor`) follow one rule:
 
 - The caller's abort propagates: the promise rejects with `signal.reason`. It never becomes a failure.
 - Any other error, including an abort-like error while the caller's signal is not aborted, becomes a failure (or `None` for `Maybe`).
@@ -113,6 +113,7 @@ Result.successIf(cond, value, err)
 Result.try(() => JSON.parse(raw), Err.validation('Json.Invalid', 'Bad JSON'))   // an AppError or (thrown) => AppError
 await Result.tryAsync((signal) => load(signal), { signal })
 Result.fromJSON<T>(json)   // { ok, value } | { ok, errors } or { isSuccess/isFailure, value, errors }; bad shape → 'Result.InvalidJson'
+Result.toJSON(r)           // ResultJson<T>: { ok: true, value } | { ok: false, errors: Err.toJSON(e)[] }; same text as jsonResultSerializer
 
 // Inspect
 Result.isSuccess(r); Result.isFailure(r)
@@ -166,6 +167,7 @@ TypedResult.match(r, { ok: (v) => a, NotFound: (e) => b, Conflict: (e) => c })  
 map / then (E | F) / ensure(r, pred, err | (v) => err) / mapError / tap / tapError
 TypedResult.recover(r, 'NotFound', (e) => TypedResult)   // TypedResult<T | U, Exclude<E, NotFound> | F>
 TypedResult.try(fn, isErr, toError?)   // catches only values that pass isErr; rethrows the rest
+await TypedResult.tryAsync((signal) => p, isErr, toError?, { signal }?)   // same; the caller's abort rejects
 unwrap(r) /* throws TypedResultUnwrapError */; unwrapOr(r, d)
 combine(...rs); sequence(rs); traverse(items, (item, index) => r)   // STOP at the first error (Result.and collects)
 partition(rs)   // { values, errors }
@@ -479,7 +481,7 @@ import { expectSuccess, expectFailure, expectFailureOf, expectError, expectSome,
 
 expectSuccess(r)                 // the value (Result or TypedResult), or throws ResultAssertionError listing the errors
 expectFailureOf(r, type)         // TypedResult: the error narrowed to that type, or throws ResultAssertionError
-expectFailure(r)                 // readonly AppError[], or throws on a success
+expectFailure(r)                 // Result: readonly AppError[]; TypedResult: its one error; throws on a success
 expectError(r, 'User.NotFound' | ErrorType.NotFound | (e) => boolean)   // first matching error; a string matches the code, an ErrorType name also the type
 expectSome(m); expectNone(m)
 await expectProblem(res, { status?, code? })          // status >= 400 and a JSON object body; reads res.clone()
@@ -532,7 +534,7 @@ These were deprecated in 4.3 and are gone in 5.0. Do not use them or add them ba
 
 ## Testing
 
-Vitest. `npm test` runs 3890 tests in 115 files: 3883 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis, PostgreSQL, and SQL Server for `outbox-sql`); the CI `examples` job runs them against Redis 7, PostgreSQL 17 and SQL Server 2022.
+Vitest. `npm test` runs 3905 tests in 116 files: 3898 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis, PostgreSQL, and SQL Server for `outbox-sql`); the CI `examples` job runs them against Redis 7, PostgreSQL 17 and SQL Server 2022.
 
 `tests/vectors/` holds golden wire vectors: JSON files with fixed inputs and the exact outputs other systems read (ErrorType values, `Err.toJSON`/`fromJSON`, HTTP status mapping, `Retry-After`, enum wire names, `uuidv5`, idempotency keys, problem+json bodies), checked by `tests/vectors/vectors.test.ts`. A vector change is a wire-format change and needs an entry in `docs/BEHAVIOUR-CHANGES.md`. `benchmarks/` imports `tsentials/...` through `benchmarks/tsconfig.json`; `vitest run` does not pick up `*.bench.ts` files.
 

@@ -207,14 +207,17 @@ export const Maybe = {
   /**
    * Async version of Maybe.map. A `null`/`undefined` result is None.
    */
-  async mapAsync<T, U>(maybe: Maybe<T>, fn: (value: T) => Promise<U>): Promise<Maybe<U>> {
+  async mapAsync<T, U>(maybe: Maybe<T>, fn: (value: T) => PromiseLike<U>): Promise<Maybe<U>> {
     return maybe.hasValue ? Maybe.some(await fn(maybe.value)) : Maybe.none<U>();
   },
 
   /**
    * Async version of Maybe.bind.
    */
-  async bindAsync<T, U>(maybe: Maybe<T>, fn: (value: T) => Promise<Maybe<U>>): Promise<Maybe<U>> {
+  async bindAsync<T, U>(
+    maybe: Maybe<T>,
+    fn: (value: T) => PromiseLike<Maybe<U>>,
+  ): Promise<Maybe<U>> {
     return maybe.hasValue ? normalize(await fn(maybe.value)) : Maybe.none<U>();
   },
 
@@ -222,7 +225,7 @@ export const Maybe = {
    * Async version of Maybe.tap.
    * Runs an async side effect without altering the Maybe.
    */
-  async tapAsync<T>(maybe: Maybe<T>, fn: (value: T) => Promise<void>): Promise<Maybe<T>> {
+  async tapAsync<T>(maybe: Maybe<T>, fn: (value: T) => PromiseLike<void>): Promise<Maybe<T>> {
     if (maybe.hasValue) await fn(maybe.value);
     return maybe;
   },
@@ -230,7 +233,7 @@ export const Maybe = {
   /**
    * Runs an async side effect when the Maybe is None, without altering it.
    */
-  async tapNoneAsync<T>(maybe: Maybe<T>, fn: () => Promise<void>): Promise<Maybe<T>> {
+  async tapNoneAsync<T>(maybe: Maybe<T>, fn: () => PromiseLike<void>): Promise<Maybe<T>> {
     if (!maybe.hasValue) await fn();
     return maybe;
   },
@@ -240,8 +243,8 @@ export const Maybe = {
    */
   async matchAsync<T, U>(
     maybe: Maybe<T>,
-    onSome: (value: T) => Promise<U>,
-    onNone: () => Promise<U>,
+    onSome: (value: T) => PromiseLike<U>,
+    onNone: () => PromiseLike<U>,
   ): Promise<U> {
     return maybe.hasValue ? onSome(maybe.value) : onNone();
   },
@@ -252,7 +255,7 @@ export const Maybe = {
    */
   async filterAsync<T>(
     maybe: Maybe<T>,
-    predicate: (value: T) => Promise<boolean>,
+    predicate: (value: T) => PromiseLike<boolean>,
   ): Promise<Maybe<T>> {
     if (!maybe.hasValue) return maybe;
     return (await predicate(maybe.value)) ? maybe : Maybe.none<T>();
@@ -279,7 +282,7 @@ export const Maybe = {
    * Async version of Maybe.orElse.
    * Factory is only invoked when the Maybe is None.
    */
-  async orAsync<T>(maybe: Maybe<T>, fn: () => Promise<Maybe<T>>): Promise<Maybe<T>> {
+  async orAsync<T>(maybe: Maybe<T>, fn: () => PromiseLike<Maybe<T>>): Promise<Maybe<T>> {
     return maybe.hasValue ? maybe : fn();
   },
 

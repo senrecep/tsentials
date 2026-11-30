@@ -1,7 +1,7 @@
 import type { Eq } from '../eq/index.js';
 import type { AppError } from '../errors/app-error.js';
 import { Err } from '../errors/app-error.js';
-import { throwIfAborted } from './abort.js';
+import { type AbortOptions, rethrowIfAborted, throwIfAborted, withAbort } from './abort.js';
 import { Result, type TraverseOptions } from './result.js';
 
 /** The constraint on a TypedResult error: an object with a string `type` that tells the kinds apart. */
@@ -256,6 +256,20 @@ export const TypedResult = {
    */
   try: tryTyped,
 
+  /**
+   * Async {@link TypedResult.try}. `fn` gets the signal. A rejection that passes `isError` becomes
+   * the failure (through `toError` when given); any other rejection rejects the call.
+   *
+   * With `{ signal }`, the caller's abort rejects with `signal.reason`, even when `isError`
+   * would accept it. An abort-like error while the signal is not aborted goes through `isError`.
+   *
+   * @example
+   * await TypedResult.tryAsync((signal) => reserve(sku, signal),
+   *   (e): e is OutOfStock => e instanceof OutOfStock, (e) => ({ type: 'OutOfStock', sku: e.sku }),
+   *   { signal });
+   */
+  tryAsync: tryTypedAsync,
+
   // ─── EXTRACT ──────────────────────────────────────────────────────────────
 
   /** Returns the value of a success, else `fallback`. */
@@ -492,6 +506,34 @@ function tryTyped<T>(
   try {
     return TypedResult.success(fn());
   } catch (e) {
+    if (!isError(e)) throw e;
+    return TypedResult.failure(toError ? toError(e) : (e as TypedError));
+  }
+}
+
+function tryTypedAsync<T, E extends TypedError>(
+  fn: (signal?: AbortSignal) => PromiseLike<T>,
+  isError: (error: unknown) => error is E,
+  options?: AbortOptions,
+): Promise<TypedResult<T, E>>;
+function tryTypedAsync<T, X, E extends TypedError>(
+  fn: (signal?: AbortSignal) => PromiseLike<T>,
+  isError: (error: unknown) => error is X,
+  toError: (error: X) => E,
+  options?: AbortOptions,
+): Promise<TypedResult<T, E>>;
+async function tryTypedAsync<T>(
+  fn: (signal?: AbortSignal) => PromiseLike<T>,
+  isError: (error: unknown) => boolean,
+  toErrorOrOptions?: ((error: unknown) => TypedError) | AbortOptions,
+  options?: AbortOptions,
+): Promise<TypedResult<T, TypedError>> {
+  const toError = typeof toErrorOrOptions === 'function' ? toErrorOrOptions : undefined;
+  const signal = (typeof toErrorOrOptions === 'object' ? toErrorOrOptions : options)?.signal;
+  try {
+    return TypedResult.success(await withAbort(fn(signal), signal));
+  } catch (e) {
+    rethrowIfAborted(e, signal);
     if (!isError(e)) throw e;
     return TypedResult.failure(toError ? toError(e) : (e as TypedError));
   }

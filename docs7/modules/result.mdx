@@ -165,7 +165,7 @@ console.log(price); // $60.00
 
 `ResultAsync<T>` wraps a `Promise<Result<T>>` and is `PromiseLike<Result<T>>`. Every step returns a `ResultAsync` synchronously. Callbacks may be sync or async. Bind is `.andThen()`, because `.then()` is the `PromiseLike` method.
 
-`fromAsync` takes a `Promise<Result<T>>`. `ResultAsync.from` takes a plain `Result` or a promise of one.
+`fromAsync` takes a `PromiseLike<Result<T>>` (a promise or any thenable). `ResultAsync.from` takes a plain `Result` or a promise of one.
 
 ```ts
 import { Err } from 'tsentials/errors';
@@ -213,6 +213,7 @@ console.log(Maybe.isNone(resultToMaybe(Result.ok()))); // true
 const revived = Result.fromJSON<number>(JSON.parse('{"ok":true,"value":3}'));
 console.log(Result.equals(revived, Result.success(3))); // true
 console.log(Result.firstError(Result.fromJSON(JSON.parse('{"value":3}')))?.code); // Result.InvalidJson
+console.log(JSON.stringify(Result.toJSON(Result.success(3)))); // {"ok":true,"value":3}
 ```
 
 ## TypedResult: one typed error
@@ -266,6 +267,14 @@ const reserved = TypedResult.try(
   (e): OutOfStock => ({ type: 'OutOfStock', sku: e.sku }),
 );
 console.log(reserved); // { ok: false, error: { type: 'OutOfStock', sku: 'b2' } }
+
+// tryAsync does the same for a promise; fn gets the signal, and the caller's abort rejects.
+const reservedLater = await TypedResult.tryAsync(
+  async () => { throw new StockError('c3'); },
+  (e): e is StockError => e instanceof StockError,
+  (e): OutOfStock => ({ type: 'OutOfStock', sku: e.sku }),
+);
+console.log(reservedLater); // { ok: false, error: { type: 'OutOfStock', sku: 'c3' } }
 
 // To a Result: an AppError is kept as is; other errors need a mapper.
 console.log(Result.firstError(TypedResult.toResult(place('gone'), (e) => (e.type === 'OutOfStock' ? Err.conflict('Stock', e.sku) : e)))?.code); // Product.NotFound
@@ -325,6 +334,7 @@ console.log(Result.firstError(TypedResult.fromJSON({ case: 'Nope', value: 1 }, {
 | `success(value)`, `ok()`, `failure(...errors)`, `failure(errors)` | `failure` takes errors or one array. `fromValue`, `fromError` and `failureFrom` are deprecated aliases |
 | `successIf(cond, value, err)` | Conditional creation |
 | `try(fn, onError?)`, `tryAsync(fn, onError?, { signal }?)` | Thrown value → failure. `try` takes an `AppError` or `(thrown) => AppError`; `tryAsync` takes the function. `fn` gets the signal |
+| `toJSON(r)` | `{ ok: true, value }` or `{ ok: false, errors }`, each error through `Err.toJSON`. `JSON.stringify` of it is the text `jsonResultSerializer.serialize(r)` writes; `fromJSON` reads it back |
 | `fromJSON<T>(json)` | Accepts `{ ok, value }` / `{ ok: false, errors }` and also `{ isSuccess, isFailure, value, errors }` with keys in any case. A bad shape is a Validation failure `Result.InvalidJson` (`AppError.InvalidJson` per bad error entry). `value` is not validated |
 | `isSuccess(r)`, `isFailure(r)` | Type guards |
 | `firstError(r)`, `lastError(r)` | `AppError` on a narrowed failure. On a plain `Result`, read with `?.`: today a success gives a synthetic `Unexpected` error (`Result.NoFirstError` / `Result.NoLastError`), in 6.0 `undefined` |
@@ -404,6 +414,7 @@ console.log(Result.firstError(TypedResult.fromJSON({ case: 'Nope', value: 1 }, {
 | `map`, `then`, `ensure(r, pred, err \| (v) => err)`, `mapError`, `tap`, `tapError` | `then` and `ensure` add their errors to the union |
 | `recover(r, type, fn)` | `fn` returns a `TypedResult`; the result type drops the handled kind and adds `fn`'s errors. A union or wide `type` drops nothing |
 | `try(fn, isError, toError?)` | Catches only thrown values that pass `isError`; rethrows the rest |
+| `tryAsync(fn, isError, toError?, { signal }?)` | Async `try`; `fn` gets the signal. The caller's abort rejects with `signal.reason`, even when `isError` accepts it |
 | `unwrap(r)`, `unwrapOr(r, fallback)` | `unwrap` throws `TypedResultUnwrapError` (`error` holds the error; the message names its type) |
 | `combine(...rs)`, `sequence(rs)`, `traverse(items, fn)` | Stop at the first error |
 | `partition(rs)` | `{ values, errors }`, never fails |
@@ -412,7 +423,7 @@ console.log(Result.firstError(TypedResult.fromJSON({ case: 'Nope', value: 1 }, {
 | `toJSON(r, caseOf?)`, `fromJSON<T, E>(json, cases)` | `{ case, value }` envelope; `TypedResult.InvalidJson` (also when an error decoder returns no object with a string `type`), `TypedResult.UnknownCase` |
 | `equals(a, b, { value?, error? })` | `Eq` options; default `===`, `Err.equals` for two AppErrors |
 
-Types: `TypedError` (`{ type: string }`), `ErrorOfType<E, K>`, `TypedResultHandlers`, `TypedResultJson`, `TypedResultJsonCases`, `TypedResultEqualsOptions`. Test helpers: `expectSuccess(r)` and `expectFailureOf(r, type)` in `tsentials/testing`.
+Types: `TypedError` (`{ type: string }`), `ErrorOfType<E, K>`, `TypedResultHandlers`, `TypedResultJson`, `TypedResultJsonCases`, `TypedResultEqualsOptions`. Test helpers: `expectSuccess(r)`, `expectFailure(r)` (the one error) and `expectFailureOf(r, type)` in `tsentials/testing`.
 
 ### Removed in 5.0
 

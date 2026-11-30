@@ -1,5 +1,5 @@
 import type { Eq } from '../eq/index.js';
-import type { AppError } from '../errors/app-error.js';
+import type { AppError, AppErrorJson } from '../errors/app-error.js';
 import { decodeAppError, Err, isJsonRecord, readJsonKey } from '../errors/app-error.js';
 import { DomainError } from '../errors/domain-error.js';
 import type { ErrorType } from '../errors/error-type.js';
@@ -32,6 +32,11 @@ export type Result<T> =
  * Non-generic Result for operations with no meaningful return value.
  */
 export type VoidResult = Result<void>;
+
+/** The JSON wire shape of a Result: what {@link Result.toJSON} returns and `Result.fromJSON` reads. */
+export type ResultJson<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly errors: readonly AppErrorJson[] };
 
 // biome-ignore lint/suspicious/noConfusingVoidType: void is required here to match the Result<void> type
 const _success = Object.freeze({ ok: true as const, value: undefined as void });
@@ -187,6 +192,21 @@ export const Result = {
       errors.map((e: unknown, i) => decodeAppError(e, `result.errors[${i}]`)),
     );
     return Result.failure<T>(decodedErrors.ok ? decodedErrors.value : decodedErrors.errors);
+  },
+
+  /**
+   * Converts a Result to its JSON wire shape: `{ ok: true, value }` or `{ ok: false, errors }`,
+   * each error through {@link Err.toJSON}. {@link Result.fromJSON} reads it back, and
+   * `JSON.stringify(Result.toJSON(r))` is the text `jsonResultSerializer.serialize(r)` writes.
+   * The value is not converted.
+   *
+   * @example
+   * res.json(Result.toJSON(result));
+   */
+  toJSON<T>(result: Result<T>): ResultJson<T> {
+    return result.ok
+      ? { ok: true, value: result.value }
+      : { ok: false, errors: result.errors.map((e) => Err.toJSON(e)) };
   },
 
   // ─── TYPE GUARDS ──────────────────────────────────────────────────────────
@@ -387,7 +407,7 @@ export const Result = {
    */
   async thenAsync<T, U>(
     result: Result<T>,
-    fn: (value: T) => Promise<Result<U>>,
+    fn: (value: T) => PromiseLike<Result<U>>,
   ): Promise<Result<U>> {
     return result.ok ? fn(result.value) : Result.failure<U>(result.errors);
   },
@@ -395,7 +415,7 @@ export const Result = {
   /**
    * Async version of Result.map.
    */
-  async mapAsync<T, U>(result: Result<T>, fn: (value: T) => Promise<U>): Promise<Result<U>> {
+  async mapAsync<T, U>(result: Result<T>, fn: (value: T) => PromiseLike<U>): Promise<Result<U>> {
     return result.ok ? Result.success(await fn(result.value)) : Result.failure<U>(result.errors);
   },
 
@@ -404,7 +424,7 @@ export const Result = {
    */
   async ensureAsync<T>(
     result: Result<T>,
-    predicate: (value: T) => Promise<boolean>,
+    predicate: (value: T) => PromiseLike<boolean>,
     error: AppError | ((value: T) => AppError),
   ): Promise<Result<T>> {
     if (!result.ok) return result;
@@ -418,7 +438,7 @@ export const Result = {
    */
   async thenEnsureAsync<T>(
     result: Result<T>,
-    validator: (value: T) => Promise<Result<unknown>>,
+    validator: (value: T) => PromiseLike<Result<unknown>>,
   ): Promise<Result<T>> {
     if (!result.ok) return result;
     const check = await validator(result.value);
@@ -564,7 +584,7 @@ export const Result = {
    */
   async tryCatchAsync<T, U>(
     result: Result<T>,
-    fn: (value: T) => Promise<U>,
+    fn: (value: T) => PromiseLike<U>,
     error?: AppError | ((error: unknown) => AppError),
   ): Promise<Result<U>> {
     if (!result.ok) return Result.failure<U>(result.errors);
@@ -628,7 +648,7 @@ export const Result = {
   /**
    * Async version of Result.tap.
    */
-  async tapAsync<T>(result: Result<T>, fn: (value: T) => Promise<void>): Promise<Result<T>> {
+  async tapAsync<T>(result: Result<T>, fn: (value: T) => PromiseLike<void>): Promise<Result<T>> {
     if (result.ok) await fn(result.value);
     return result;
   },
@@ -638,7 +658,7 @@ export const Result = {
    */
   async tapErrorAsync<T>(
     result: Result<T>,
-    fn: (errors: readonly AppError[]) => Promise<void>,
+    fn: (errors: readonly AppError[]) => PromiseLike<void>,
   ): Promise<Result<T>> {
     if (!result.ok) await fn(result.errors);
     return result;
@@ -649,7 +669,7 @@ export const Result = {
    */
   async compensateAsync<T>(
     result: Result<T>,
-    fn: (errors: readonly AppError[]) => Promise<Result<T>>,
+    fn: (errors: readonly AppError[]) => PromiseLike<Result<T>>,
   ): Promise<Result<T>> {
     return result.ok ? result : fn(result.errors);
   },
@@ -659,7 +679,7 @@ export const Result = {
    */
   async mapErrorAsync<T>(
     result: Result<T>,
-    fn: (errors: readonly AppError[]) => Promise<AppError[]>,
+    fn: (errors: readonly AppError[]) => PromiseLike<AppError[]>,
   ): Promise<Result<T>> {
     if (result.ok) return result;
     return Result.failure<T>(await fn(result.errors));
@@ -707,7 +727,7 @@ export const Result = {
   async bindIfAsync<T>(
     result: Result<T>,
     condition: boolean | ((value: T) => boolean),
-    fn: (value: T) => Promise<Result<T>>,
+    fn: (value: T) => PromiseLike<Result<T>>,
   ): Promise<Result<T>> {
     if (!result.ok) return result;
     const cond = typeof condition === 'function' ? condition(result.value) : condition;
@@ -741,7 +761,7 @@ export const Result = {
   async recoverAsync<T>(
     result: Result<T>,
     match: ErrorType | ((error: AppError) => boolean),
-    fn: (error: AppError) => Promise<Result<T>>,
+    fn: (error: AppError) => PromiseLike<Result<T>>,
   ): Promise<Result<T>> {
     if (result.ok) return result;
     const found = findError(result.errors, match);
@@ -762,7 +782,10 @@ export const Result = {
   /**
    * Async version of always.
    */
-  async alwaysAsync<T, U>(result: Result<T>, fn: (result: Result<T>) => Promise<U>): Promise<U> {
+  async alwaysAsync<T, U>(
+    result: Result<T>,
+    fn: (result: Result<T>) => PromiseLike<U>,
+  ): Promise<U> {
     return fn(result);
   },
 
