@@ -65,4 +65,4 @@ console.log(parsed); // { ok: true, value: 84 }
 
 ## Related
 
-- `tsentials-result`: `chain(...)` and `fromAsync(...)` are fluent alternatives for `Result` pipelines.
+- `tsentials-result`: `pipe` a `Result` through `Result.*` calls for sync steps; `fromAsync(...)` and `ResultAsync.fromResult(...)` give a fluent async pipeline. `chain(...)` is deprecated.

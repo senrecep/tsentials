@@ -11,7 +11,7 @@ This file is the guide for coding agents working in this repository. For depth o
 - Every TypeScript example in README.md, `docs/`, `examples/*/README.md` and the agent skills must type-check and run. `npm run check:docs` checks them against the built package. Use ```` ```ts no-run ```` for code that needs a network or a database (type-checked only) and ```` ```ts ignore ```` for fragments and signatures.
 - `docs7/` is generated. Never edit it by hand. Run `npm run docs7` after changing README.md, `docs/`, an example README or a skill.
 - Do not bump the version or edit CHANGELOG.md by hand. release-please does both.
-- No deprecated APIs remain. Do not bring back an API removed in 5.0 (see [Removed in 5.0](#removed-in-50)). Use its replacement from that list or from `docs/MIGRATION-5.md`. When you deprecate something, add a `@deprecated` JSDoc tag that names the replacement, and add before and after code to the migration guide of the next major version.
+- Deprecated APIs: `ResultChain` and `chain()` are deprecated in 5.x and will be removed in 6.0. Do not use them in new code, docs or examples; `docs/MIGRATION-6.md` names the replacement for every method. Do not bring back an API removed in 5.0 (see [Removed in 5.0](#removed-in-50)). Use its replacement from that list or from `docs/MIGRATION-5.md`. When you deprecate something, add a `@deprecated` JSDoc tag that names the replacement, and add before and after code to the migration guide of the next major version.
 
 ## Commands
 
@@ -36,7 +36,7 @@ Each module has its own subpath: `import { Result } from 'tsentials/result'`.
 
 ```
 src/
-  result/       Result<T>, ResultChain (chain), ResultAsync (fromAsync), Maybe bridge, abort helpers, jsonResultSerializer, TypedResult (one typed error)
+  result/       Result<T>, ResultAsync (fromAsync), ResultChain (chain, deprecated), Maybe bridge, abort helpers, jsonResultSerializer, TypedResult (one typed error)
   errors/       AppError, Err factories, ErrorType, ErrorMetadata, DomainError, errorTypeToHttpStatus
   maybe/        Maybe<T>, tryFirst/tryLast/tryFind/choose/asMaybe
   rules/        Rule<T>, TypedRule, RuleEngine (and/andAll/or/if, typed and async variants)
@@ -74,13 +74,13 @@ These names are deliberate. Getting them wrong compiles in some cases and breaks
 | API | Bind is called | Why |
 |-----|----------------|-----|
 | `Result` static namespace | `Result.then(r, fn)` | A plain function on a namespace, so `then` is safe. |
-| `ResultChain` (from `chain(r)`) | `.bind(fn)` | A `.then` method would make the object a thenable and `await` would call it. |
+| `ResultChain` (from `chain(r)`, deprecated) | `.bind(fn)` | A `.then` method would make the object a thenable and `await` would call it. |
 | `ResultAsync` (from `fromAsync(p)`) | `.andThen(fn)` | `ResultAsync` is PromiseLike: its own `.then` is the Promise protocol. |
 | `Maybe` | `Maybe.bind(m, fn)` | |
 
 - `AppError` has `description`, not `message`.
 - `fromAsync` takes `Promise<Result<T>>`, not `Promise<T>`.
-- `chain(r).mapAsync(...)` and the other async chain methods return `ResultAsync`; `await` gives a plain `Result<T>`.
+- `ResultAsync.fromResult(r)` lifts a plain `Result` into a fluent pipeline; `await` gives a plain `Result<T>`.
 - Error codes are dotted strings: `'User.NotFound'`, `'name.NotEmpty'`.
 
 ## AbortSignal convention
@@ -105,7 +105,7 @@ Signatures only. These blocks are not run; see the skills for runnable examples.
 `type Result<T> = { ok: true; value: T } | { ok: false; errors: AppError[] }`; `VoidResult = Result<void>`.
 
 ```ts ignore
-import { Result, chain, fromAsync } from 'tsentials/result';
+import { Result, ResultAsync, fromAsync } from 'tsentials/result';
 
 // Create
 Result.success(value); Result.ok(); Result.failure(err | errs)
@@ -143,9 +143,10 @@ Result.traverse(items, fn); Result.sequence(results); Result.partition(results);
 await Result.traverseAsync(items, async (item, signal) => r, { concurrency: 4, signal })  // sequential by default, keeps order
 Result.always(r, fn)
 
-// Fluent
-chain(r).bind(fn).map(fn).ensure(pred, err).match(onOk, onErr)
+// Fluent (async only; sync code uses the Result.* calls above, or pipe from tsentials/function)
 await fromAsync(promiseOfResult).andThen(fn).map(fn).tap(fn).match(onOk, onErr)
+await ResultAsync.fromResult(r).andThen(fn).map(fn).match(onOk, onErr)
+// Deprecated, removed in 6.0 (docs/MIGRATION-6.md): chain(r).bind(fn).map(fn).unwrap()
 ```
 
 `maybeToResult(m, err)` and `resultToMaybe(r)` bridge to `Maybe`. `jsonResultSerializer` (`serialize(r)` → string, `deserialize(text)` → `Result | undefined`) and the `ResultSerializer` type live in `tsentials/result` (`src/result/serializer.ts`); `tsentials/mediator` re-exports them and idempotency imports them from there.

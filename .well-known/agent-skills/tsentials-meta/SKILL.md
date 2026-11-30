@@ -17,7 +17,7 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. ESM only.
 
 | Import | Main exports | Skill |
 |--------|--------------|-------|
-| `tsentials/result` | `Result`, `chain`/`ResultChain`, `fromAsync`/`ResultAsync`, `maybeToResult`, `resultToMaybe`, abort helpers | `tsentials-result` |
+| `tsentials/result` | `Result`, `fromAsync`/`ResultAsync`, `chain`/`ResultChain` (deprecated), `maybeToResult`, `resultToMaybe`, abort helpers | `tsentials-result` |
 | `tsentials/errors` | `Err`, `AppError`, `ErrorType`, `ErrorMetadata`, `DomainError` | `tsentials-errors` |
 | `tsentials/maybe` | `Maybe`, `tryFirst`, `tryLast`, `tryFind`, `choose`, `asMaybe` | `tsentials-maybe` |
 | `tsentials/rules` | `RuleEngine`, `Rule`, `AsyncRule`, `TypedRule` | `tsentials-rules` |
@@ -50,7 +50,7 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. ESM only.
 Copy the lines you need.
 
 ```ts
-import { chain, fromAsync, maybeToResult, Result, resultToMaybe } from 'tsentials/result';
+import { fromAsync, maybeToResult, Result, ResultAsync, resultToMaybe } from 'tsentials/result';
 import { type AppError, Err, ErrorMetadata, ErrorType } from 'tsentials/errors';
 import { asMaybe, choose, Maybe, tryFind, tryFirst, tryLast } from 'tsentials/maybe';
 import { type AsyncRule, type Rule, RuleEngine } from 'tsentials/rules';
@@ -82,7 +82,7 @@ import { createTransactionRunner, isTransientDbError, tryDb } from 'tsentials/db
 | Wrong | Correct | Why |
 |-------|---------|-----|
 | `resultAsync.then(fn)` | `resultAsync.andThen(fn)` | `.then` is the `PromiseLike` protocol |
-| `chain(r).then(fn)` | `chain(r).bind(fn)` | Same reason |
+| `chain(r).bind(fn)` | `Result.then(r, fn)`, or `ResultAsync.fromResult(r).andThen(fn)` | `ResultChain` is deprecated and removed in 6.0; see `docs/MIGRATION-6.md` |
 | `import { Err } from 'tsentials/result'` | `import { Err } from 'tsentials/errors'` | `Err` lives in `errors` |
 | `error.message` | `error.description` | `AppError` has no `message` |
 | `throw new Error(...)` in a pipeline | `return Result.failure(Err.unexpected(...))` | Errors are values |

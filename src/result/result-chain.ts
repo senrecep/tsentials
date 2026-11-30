@@ -20,10 +20,20 @@ import { ResultAsync } from './result-async.js';
  *     profile => profile,
  *     errors => null,
  *   );
+ *
+ * @deprecated Use the `Result.*` static functions (step by step, or through `pipe` from
+ * `tsentials/function`) for sync code, and `ResultAsync` (`fromAsync`, `ResultAsync.fromResult`)
+ * for a fluent async pipeline. Removed in 6.0; see docs/MIGRATION-6.md.
  */
 export class ResultChain<T> {
   private constructor(private readonly _result: Result<T>) {}
 
+  /**
+   * Wraps a Result<T> in a ResultChain<T>.
+   *
+   * @deprecated Call the `Result.*` functions on the result directly, or use
+   * `ResultAsync.fromResult(result)` for a fluent async pipeline. Removed in 6.0; see docs/MIGRATION-6.md.
+   */
   static of<T>(result: Result<T>): ResultChain<T> {
     return new ResultChain(result);
   }
@@ -190,7 +200,12 @@ export class ResultChain<T> {
     return Result.unwrapOrThrow(this._result, messageOrError);
   }
 
-  /** Wraps a Promise<Result<T>> into a ResultChain<T>. */
+  /**
+   * Wraps a Promise<Result<T>> into a ResultChain<T>.
+   *
+   * @deprecated Use `fromAsync(promise)` for a fluent async pipeline, or `await promise` for a plain
+   * Result. Removed in 6.0; see docs/MIGRATION-6.md.
+   */
   static async fromPromise<T>(promise: Promise<Result<T>>): Promise<ResultChain<T>> {
     return new ResultChain(await promise);
   }
@@ -204,5 +219,9 @@ export class ResultChain<T> {
  *   .map(n => n * 2)
  *   .ensure(n => n < 100, Err.validation('Num.TooLarge', 'Must be < 100'))
  *   .unwrap();
+ *
+ * @deprecated Use the `Result.*` static functions (step by step, or through `pipe` from
+ * `tsentials/function`) for sync code, and `fromAsync` / `ResultAsync.fromResult(result)` for a
+ * fluent async pipeline. Removed in 6.0; see docs/MIGRATION-6.md.
  */
 export const chain = <T>(result: Result<T>): ResultChain<T> => ResultChain.of(result);

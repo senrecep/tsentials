@@ -18,7 +18,7 @@ Railway-oriented programming for TypeScript. Functions return `Result<T>` or `Ma
 > **[Your Function Signature Is Lying →](https://www.senrecep.com/en/blog/your-function-signature-is-lying)**
 > Why `try/catch` falls short in TypeScript, and the design decisions behind `tsentials`.
 
-Upgrading to 5.0? Read the [migration guide](docs/MIGRATION-5.md) for every removed API and what to use instead.
+Upgrading to 5.0? Read the [migration guide](docs/MIGRATION-5.md) for every removed API and what to use instead. [MIGRATION-6.md](docs/MIGRATION-6.md) lists what 5.x deprecates for removal in 6.0.
 
 ## Contents
 
@@ -64,7 +64,7 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. The package is ESM onl
 
 | Import | Contents |
 |--------|----------|
-| `tsentials/result` | `Result<T>`, `ResultAsync<T>`, `ResultChain<T>`, `fromAsync`, `maybeToResult`, `resultToMaybe`, abort helpers |
+| `tsentials/result` | `Result<T>`, `ResultAsync<T>`, `fromAsync`, `ResultChain<T>` (deprecated), `maybeToResult`, `resultToMaybe`, abort helpers |
 | `tsentials/maybe` | `Maybe<T>`, `tryFirst`, `tryLast`, `tryFind`, `choose`, `asMaybe` |
 | `tsentials/errors` | `AppError`, `ErrorType`, `Err`, `ErrorMetadata`, `DomainError` |
 | `tsentials/rules` | `Rule<T>`, `RuleEngine` |
@@ -101,7 +101,7 @@ A `Result<T>` is the plain object `{ ok: true; value: T }` or `{ ok: false; erro
 Naming rules:
 
 - `Result.then(r, fn)` is the sync bind on the static namespace.
-- `ResultChain` binds with `.bind()` and `ResultAsync` binds with `.andThen()`. Neither has a `.then()` method, because `await` would treat it as a promise.
+- `ResultAsync` binds with `.andThen()`, and the deprecated `ResultChain` with `.bind()`. Neither has a `.then()` method, because `await` would treat it as a promise.
 - An `AppError` has `description`, not `message`.
 
 ### Creating results
@@ -291,24 +291,28 @@ console.log(Result.unwrap(recovered).name); // Alice
 
 The namespace also has `mapAsync`, `ensureAsync`, `thenEnsureAsync`, `tapAsync`, `tapErrorAsync`, `bindIfAsync`, `compensateAsync`, `mapErrorAsync` and `alwaysAsync`.
 
-### ResultChain\<T\>
+### Fluent pipelines
 
-`chain(r)` wraps a result in a fluent sync API. Its async methods (`thenAsync`, `mapAsync`, `ensureAsync`, `recoverAsync`, …) return a `ResultAsync`, so `await` gives a plain `Result<T>`, not a `ResultChain`.
+For sync code, call the `Result.*` functions one step at a time, or pass the result through `pipe` from `tsentials/function`. For a fluent pipeline, use `ResultAsync`: `fromAsync(promise)` wraps a `Promise<Result<T>>` and `ResultAsync.fromResult(r)` lifts a plain `Result`. Every method returns a `ResultAsync`, and one `await` at the end gives a plain `Result<T>`.
 
 ```ts
-import { Result, chain } from 'tsentials/result';
+import { Result, ResultAsync } from 'tsentials/result';
 import { Err } from 'tsentials/errors';
+import { pipe } from 'tsentials/function';
 
-const r = chain(Result.success(5))
-  .bind((n) => Result.success(n * 2))
-  .ensure((n) => n > 5, Err.validation('Value.TooSmall', 'Too small'))
-  .map((n) => `value: ${n}`)
-  .unwrap(); // the wrapped Result
+const r = pipe(
+  Result.success(5),
+  (x) => Result.then(x, (n) => Result.success(n * 2)),
+  (x) => Result.ensure(x, (n) => n > 5, Err.validation('Value.TooSmall', 'Too small')),
+  (x) => Result.map(x, (n) => `value: ${n}`),
+);
 console.log(r); // { ok: true, value: 'value: 10' }
 
-const doubled = await chain(Result.success(2)).mapAsync(async (n) => n + 1).map((n) => n * 2);
+const doubled = await ResultAsync.fromResult(Result.success(2)).map(async (n) => n + 1).map((n) => n * 2);
 console.log(doubled); // { ok: true, value: 6 }
 ```
+
+`ResultChain` and `chain(r)` are deprecated and will be removed in 6.0. See the [migration guide](docs/MIGRATION-6.md#result-resultchain-and-chain).
 
 ### Combining results
 
@@ -1997,7 +2001,7 @@ await retryIfFailed(() => tryDb(async () => 'ok'), { shouldRetry: isTransientDbE
 
 - `Result<T>` is a plain discriminated union, frozen with `Object.freeze`. There is no class or wrapper.
 - `ResultAsync<T>` implements `PromiseLike<Result<T>>`, so you can `await` it. Its bind is `andThen` so it does not collide with `then`.
-- `ResultChain<T>` is a fluent sync wrapper. Its bind is `bind`, for the same reason.
+- `ResultChain<T>` is a deprecated fluent sync wrapper, removed in 6.0. Its bind is `bind`, for the same reason.
 - `Maybe<T>` is a namespace of static functions.
 - `Rule<T>` is a function `(ctx: T) => VoidResult`, with no interface hierarchy.
 - The subpath-only modules stay out of the root entry to keep the root bundle small. With `"sideEffects": false`, every subpath import is tree-shakeable.

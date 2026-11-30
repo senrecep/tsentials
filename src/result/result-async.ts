@@ -8,10 +8,8 @@ type ResultLike<T> = Result<T> | ResultAsync<T> | PromiseLike<Result<T>>;
 /**
  * ResultAsync<T> wraps a Promise<Result<T>> and provides a fully pipeable async API.
  *
- * Unlike ResultChain whose async methods return Promise<ResultChain<U>> and require
- * await at each step, ResultAsync lets you build the entire pipeline without
- * intermediate awaits: all operations return ResultAsync<U> synchronously, and
- * the whole chain resolves once at the end.
+ * Every pipeline method returns a ResultAsync<U> synchronously, so the whole
+ * pipeline is built without intermediate awaits and resolves once at the end.
  *
  * Implements PromiseLike<Result<T>> so it can be awaited directly to get Result<T>.
  *

@@ -1,0 +1,251 @@
+---
+title: "Migration guide: APIs deprecated in 5.x, removed in 6.0"
+---
+
+tsentials 6.0 is not released yet. This guide lists the APIs that 5.x deprecates and that 6.0 will remove. On 5.x your editor shows them with a strike-through, and the JSDoc names the replacement. Move off them on 5.x, then upgrade.
+
+Each "before" block shows the old call, which will not compile on 6.0. Each "after" block is runnable code that uses an API that stays in 6.0.
+
+## Contents
+
+- [result: ResultChain and chain](#result-resultchain-and-chain)
+
+## result: ResultChain and chain
+
+Why: `ResultChain` is a second way to write what the `Result.*` functions and `ResultAsync` already do. Every `ResultChain` method calls a `Result.*` function, and every async method returns a `ResultAsync`.
+
+The trade-off: the fluent, dotted form is now `ResultAsync` only, and it is async. Sync code calls the `Result.*` functions one step at a time, or passes the result through `pipe` from `tsentials/function`. To use the fluent form on a plain `Result`, lift it with `ResultAsync.fromResult(r)` and `await` the end of the pipeline.
+
+### Method table
+
+| `ResultChain` | Sync replacement | Async replacement (`ra = ResultAsync.fromResult(r)`) |
+|---------------|------------------|-------------------------------------------------------|
+| `chain(r)`, `ResultChain.of(r)` | use `r` itself | `ResultAsync.fromResult(r)` |
+| `ResultChain.fromPromise(p)` | `await p` | `fromAsync(p)` |
+| `.unwrap()` | use `r` itself | `await ra` or `ra.toResult()` |
+| `.bind(fn)` | `Result.then(r, fn)` | `ra.andThen(fn)` |
+| `.map`, `.ensure`, `.thenEnsure`, `.tap`, `.tapError`, `.mapError`, `.mapEachError`, `.else`, `.compensate`, `.bindIf`, `.recover` | `Result.<same name>(r, ...)` | `ra.<same name>(...)` |
+| `.match`, `.always` | `Result.match(r, ...)`, `Result.always(r, fn)` | `await ra.match(...)`, `await ra.always(fn)` |
+| `.unwrapOr`, `.unwrapOrElse`, `.unwrapOrThrow` | `Result.<same name>(r, ...)` | `await ra.<same name>(...)` |
+| `.toAsync()` | | `ResultAsync.fromResult(r)` |
+| `.thenAsync(fn)` | `await Result.thenAsync(r, fn)` | `ra.andThen(fn)` |
+| `.mapAsync`, `.ensureAsync`, `.thenEnsureAsync`, `.tapAsync`, `.tapErrorAsync`, `.compensateAsync`, `.mapErrorAsync`, `.mapEachErrorAsync`, `.bindIfAsync`, `.recoverAsync`, `.alwaysAsync` | `await Result.<same name>(r, ...)` | `ra.<name without Async>(...)` |
+| `.elseAsync(fallback)` | | `ra.else(fallback)` |
+| `.matchAsync(onOk, onErr)` | `await Result.match(r, onOk, onErr)` | `await ra.match(onOk, onErr)` |
+
+`ResultAsync` methods accept sync and async callbacks, so one name covers both forms.
+
+Watch `unwrap`. `chain(r).unwrap()` gives back the `Result<T>`. `ResultAsync.unwrap()` resolves to the value `T` and throws on a failure. To get the `Result<T>` out of a `ResultAsync`, `await` it or call `.toResult()`.
+
+### `chain`, `ResultChain.of`, `unwrap`: sync pipeline
+
+```ts ignore
+const r = chain(Result.success(5))
+  .bind((n) => Result.success(n * 2))
+  .ensure((n) => n > 5, Err.validation('Value.TooSmall', 'Too small'))
+  .map((n) => `value: ${n}`)
+  .unwrap();
+```
+
+Step by step:
+
+```ts
+import assert from 'node:assert/strict';
+import { Err } from 'tsentials/errors';
+import { Result } from 'tsentials/result';
+
+const doubled = Result.then(Result.success(5), (n) => Result.success(n * 2));
+const checked = Result.ensure(doubled, (n) => n > 5, Err.validation('Value.TooSmall', 'Too small'));
+const r = Result.map(checked, (n) => `value: ${n}`);
+
+assert.deepEqual(r, { ok: true, value: 'value: 10' });
+```
+
+Through `pipe`:
+
+```ts
+import assert from 'node:assert/strict';
+import { Err } from 'tsentials/errors';
+import { pipe } from 'tsentials/function';
+import { Result } from 'tsentials/result';
+
+const r = pipe(
+  Result.success(5),
+  (x) => Result.then(x, (n) => Result.success(n * 2)),
+  (x) => Result.ensure(x, (n) => n > 5, Err.validation('Value.TooSmall', 'Too small')),
+  (x) => Result.map(x, (n) => `value: ${n}`),
+);
+
+assert.deepEqual(r, { ok: true, value: 'value: 10' });
+```
+
+Fluent, with `ResultAsync`:
+
+```ts
+import assert from 'node:assert/strict';
+import { Err } from 'tsentials/errors';
+import { Result, ResultAsync } from 'tsentials/result';
+
+const r = await ResultAsync.fromResult(Result.success(5))
+  .andThen((n) => Result.success(n * 2))
+  .ensure((n) => n > 5, Err.validation('Value.TooSmall', 'Too small'))
+  .map((n) => `value: ${n}`);
+
+assert.deepEqual(r, { ok: true, value: 'value: 10' });
+```
+
+### `thenEnsure`, `tap`, `tapError`, `mapError`, `mapEachError`
+
+```ts ignore
+const r = chain(result)
+  .thenEnsure((n) => Result.successIf(n > 0, n, Err.validation('N.Negative', 'Negative')))
+  .tap((n) => log.push(`ok ${n}`))
+  .tapError((errors) => log.push(`failed ${errors.length}`))
+  .mapError((errors) => [Err.failure('Wrapped', 'Wrapped'), ...errors])
+  .mapEachError((e) => Err.with(e, { description: e.description.toUpperCase() }))
+  .unwrap();
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err } from 'tsentials/errors';
+import { Result } from 'tsentials/result';
+
+const log: string[] = [];
+const result = Result.success(-1);
+
+let r = Result.thenEnsure(result, (n) => Result.successIf(n > 0, n, Err.validation('N.Negative', 'Negative')));
+r = Result.tap(r, (n) => log.push(`ok ${n}`));
+r = Result.tapError(r, (errors) => log.push(`failed ${errors.length}`));
+r = Result.mapError(r, (errors) => [Err.failure('Wrapped', 'Wrapped'), ...errors]);
+r = Result.mapEachError(r, (e) => Err.with(e, { description: e.description.toUpperCase() }));
+
+assert.deepEqual(log, ['failed 1']);
+assert.deepEqual(Result.isFailure(r) && r.errors.map((e) => e.description), ['WRAPPED', 'NEGATIVE']);
+```
+
+### `else`, `compensate`, `bindIf`, `recover`
+
+```ts ignore
+const a = chain(failed).else(0).unwrap();
+const b = chain(failed).else((errors) => errors.length).unwrap();
+const c = chain(failed).compensate(() => Result.success(1)).unwrap();
+const d = chain(Result.success(2)).bindIf((n) => n > 1, (n) => Result.success(n * 10)).unwrap();
+const e = chain(failed).recover(ErrorType.NotFound, () => Result.success(7)).unwrap();
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err, ErrorType } from 'tsentials/errors';
+import { Result } from 'tsentials/result';
+
+const failed = Result.failure<number>(Err.notFound('Item.NotFound', 'No item'));
+
+assert.deepEqual(Result.else(failed, 0), { ok: true, value: 0 });
+assert.deepEqual(Result.else(failed, (errors) => errors.length), { ok: true, value: 1 });
+assert.deepEqual(Result.compensate(failed, () => Result.success(1)), { ok: true, value: 1 });
+assert.deepEqual(
+  Result.bindIf(Result.success(2), (n) => n > 1, (n) => Result.success(n * 10)),
+  { ok: true, value: 20 },
+);
+// recover takes an ErrorType or a predicate, like on ResultChain
+assert.deepEqual(Result.recover(failed, ErrorType.NotFound, () => Result.success(7)), { ok: true, value: 7 });
+assert.deepEqual(
+  Result.recover(failed, (e) => e.code === 'Item.NotFound', () => Result.success(8)),
+  { ok: true, value: 8 },
+);
+```
+
+### `match`, `always`, `unwrapOr`, `unwrapOrElse`, `unwrapOrThrow`
+
+```ts ignore
+const text = chain(result).match((n) => `ok ${n}`, (errors) => errors[0].code);
+const count = chain(result).always((r) => (r.ok ? 1 : 0));
+const a = chain(result).unwrapOr(0);
+const b = chain(result).unwrapOrElse((errors) => errors.length);
+const c = chain(result).unwrapOrThrow('Config must load');
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err } from 'tsentials/errors';
+import { Result } from 'tsentials/result';
+
+const result = Result.failure<number>(Err.notFound('Config.Missing', 'No config'));
+
+assert.equal(Result.match(result, (n) => `ok ${n}`, (errors) => errors[0]?.code), 'Config.Missing');
+assert.equal(Result.always(result, (r) => (r.ok ? 1 : 0)), 0);
+assert.equal(Result.unwrapOr(result, 0), 0);
+assert.equal(Result.unwrapOrElse(result, (errors) => errors.length), 1);
+assert.throws(() => Result.unwrapOrThrow(result, 'Config must load'), /Config must load/);
+```
+
+### `toAsync`, `fromPromise` and the `*Async` methods
+
+```ts ignore
+const a = await chain(Result.success(2)).toAsync().map((n) => n + 1);
+const b = await chain(Result.success(2)).thenAsync(async (n) => Result.success(n + 1)).map((n) => n * 2);
+const c = await chain(Result.success(2)).mapAsync(async (n) => n + 1).ensureAsync(async (n) => n > 0, err);
+const d = await (await ResultChain.fromPromise(load())).map((n) => n + 1).unwrap();
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err } from 'tsentials/errors';
+import { fromAsync, Result, ResultAsync } from 'tsentials/result';
+
+const err = Err.validation('N.Negative', 'Negative');
+const load = async () => Result.success(2);
+
+const a = await ResultAsync.fromResult(Result.success(2)).map((n) => n + 1);
+const b = await ResultAsync.fromResult(Result.success(2))
+  .andThen(async (n) => Result.success(n + 1))
+  .map((n) => n * 2);
+const c = await ResultAsync.fromResult(Result.success(2))
+  .map(async (n) => n + 1)
+  .ensure(async (n) => n > 0, err);
+const d = await fromAsync(load()).map((n) => n + 1);
+
+assert.deepEqual([a, b, c, d], [
+  { ok: true, value: 3 },
+  { ok: true, value: 6 },
+  { ok: true, value: 3 },
+  { ok: true, value: 3 },
+]);
+
+// One async step on a plain Result: the Result.*Async function
+const e = await Result.mapAsync(Result.success(2), async (n) => n + 1);
+assert.deepEqual(e, { ok: true, value: 3 });
+```
+
+The other `*Async` methods follow the same rule: `thenEnsureAsync`, `tapAsync`, `tapErrorAsync`, `compensateAsync`, `mapErrorAsync`, `mapEachErrorAsync`, `bindIfAsync`, `recoverAsync` and `alwaysAsync` become the `ResultAsync` method without the `Async` suffix, or `await Result.<same name>(r, ...)`.
+
+### `elseAsync`, `matchAsync`
+
+No `Result.*` function has these names. Use `ResultAsync`, or `await` a sync call whose callbacks are async.
+
+```ts ignore
+const a = await chain(failed).elseAsync(async (errors) => errors.length).unwrap();
+const b = await chain(failed).matchAsync(async (n) => `ok ${n}`, async (errors) => errors[0].code);
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err } from 'tsentials/errors';
+import { Result, ResultAsync } from 'tsentials/result';
+
+const failed = Result.failure<number>(Err.notFound('Item.NotFound', 'No item'));
+
+const a = await ResultAsync.fromResult(failed).else(async (errors) => errors.length);
+assert.deepEqual(a, { ok: true, value: 1 });
+
+const b = await ResultAsync.fromResult(failed).match(
+  async (n) => `ok ${n}`,
+  async (errors) => errors[0]?.code,
+);
+assert.equal(b, 'Item.NotFound');
+
+// Same result without ResultAsync: match returns the callback's promise
+const c = await Result.match(failed, async (n) => `ok ${n}`, async (errors) => errors[0]?.code);
+assert.equal(c, 'Item.NotFound');
+```

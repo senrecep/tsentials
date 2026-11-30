@@ -66,6 +66,7 @@
           "guides/idempotency",
           "guides/mediator-recipes",
           "guides/migration-5",
+          "guides/migration-6",
           "guides/outbox"
         ]
       },
