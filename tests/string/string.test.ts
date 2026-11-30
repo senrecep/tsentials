@@ -261,9 +261,7 @@ describe('toUnderscoreCamelCase', () => {
   });
 });
 
-// Ported from CSharpEssentials.Tests/Core/StringExtensionsTests.cs. Expected values are the
-// JS results where the platforms differ: tsentials keeps acronym splitting ("IDs" -> "I", "Ds";
-// C# gives "ids"), and JS upper-cases "ß" to "SS" (C# keeps "ß"). C# culture rows are left out.
+// Acronym runs split ("IDs" -> "I", "Ds") and "ß" upper-cases to "SS".
 describe('Unicode, digit and punctuation word boundaries', () => {
   const converters = {
     pascal: toPascalCase,

@@ -1,7 +1,7 @@
 /**
  * String casing utilities.
  *
- * All functions split the input into words like CSharpEssentials does:
+ * All functions split the input into words the same way:
  * - Any character that is not a letter, combining mark or digit separates words and is dropped
  * - An uppercase or titlecase letter starts a word unless it follows another one (Unicode aware)
  * - A run of digits is its own word ("Hello123World" → ["Hello", "123", "World"])

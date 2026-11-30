@@ -54,7 +54,7 @@ const SAFE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'PUT', 'DELETE
 
 /**
  * Retry classifier for an HTTP call, for `shouldRetry` of `withRetry` or `retryIfFailed`. It
- * follows the CSharpEssentials `IdempotentRetry` table. GET, HEAD, PUT, DELETE and OPTIONS are
+ * classifies by method idempotency. GET, HEAD, PUT, DELETE and OPTIONS are
  * safe; every other method (POST, PATCH, TRACE, ...) is unsafe.
  *
  * 1. An unsafe method without an idempotency key → never retried (the server may have run it).

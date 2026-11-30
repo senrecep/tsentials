@@ -379,9 +379,8 @@ describe('problemDetailsToErrors', () => {
   });
 });
 
-// Bodies written verbatim by CSharpEssentials.AspNetCore 8.0.0 with the default options
-// (AddEnhancedProblemDetails + UseEnhancedProblemDetails, Error(s).ToProblemResult()).
-describe('problemDetailsToErrors with CSharpEssentials.AspNetCore errorCodes', () => {
+// Problem bodies that carry an `errorCodes` extension.
+describe('problemDetailsToErrors with errorCodes', () => {
   const pick = (errors: ReturnType<typeof problemDetailsToErrors>) =>
     errors.map((e) => [e.code, e.type, e.description]);
 

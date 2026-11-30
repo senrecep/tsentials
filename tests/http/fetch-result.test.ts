@@ -94,8 +94,7 @@ describe('fetchResult.get', () => {
     }
   });
 
-  it('keeps the domain code of a CSharpEssentials.AspNetCore problem body', async () => {
-    // Body written verbatim by CSharpEssentials.AspNetCore 8.0.0 with the default options.
+  it('keeps the domain code of a problem body with errorCodes', async () => {
     const body =
       '{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.5","title":"Not Found","status":404,"detail":"No user with id 42.","instance":"/users/42","errorCodes":["User.NotFound"],"traceId":"550415b3078b017937693bd7d816b4ff"}';
     vi.stubGlobal(

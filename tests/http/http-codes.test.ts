@@ -34,7 +34,7 @@ describe('HttpCodes', () => {
     it('GatewayTimeout is 504', () => expect(HttpCodes.GatewayTimeout).toBe(504));
   });
 
-  it('matches the full CSharpEssentials HttpCodes table', () => {
+  it('matches the full HttpCodes table', () => {
     expect(HttpCodes).toEqual({
       Ok: 200,
       Created: 201,

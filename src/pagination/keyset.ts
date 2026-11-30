@@ -693,9 +693,9 @@ export interface KeysetPredicate {
 }
 
 /**
- * Builds the keyset predicate for decoded cursor values (for example `plan.cursor` of {@link planKeysetPage}),
- * like the C# `KeysetPredicateBuilder`. An ascending key compares with `>`, a descending one with `<`;
- * `reverse` (`plan.reverse`, a `before` page) inverts every key. Keyset keys are never null, as in C#,
+ * Builds the keyset predicate for decoded cursor values (for example `plan.cursor` of {@link planKeysetPage}).
+ * An ascending key compares with `>`, a descending one with `<`;
+ * `reverse` (`plan.reverse`, a `before` page) inverts every key. Keyset keys are never null,
  * so the predicate has no `IS NULL` branches. A `NaN` or infinite number has no portable SQL order.
  *
  * @example

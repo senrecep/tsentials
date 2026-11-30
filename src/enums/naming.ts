@@ -1,6 +1,6 @@
 /**
- * Wire-name policies. The separated and camel-case policies are ports of
- * `System.Text.Json`'s `JsonNamingPolicy` algorithms, so `HTTPStatus` becomes `http_status`.
+ * Wire-name policies. The separated policies split acronym runs as words, so `HTTPStatus`
+ * becomes `http_status`.
  */
 export type EnumNaming =
   | 'snake_case_lower'

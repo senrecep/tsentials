@@ -1,98 +1,135 @@
 ---
 name: tsentials-enums
-description: Use when you need enums with wire names, aliases and safe parsing — defineEnum() declares members with explicit or derived wire names, numeric values, aliases and an optional fallback member; parse/parseNumber return Result<T> instead of throwing, format converts back to wire text or number.
+description: Use when you need enums with wire names, aliases and safe parsing in TypeScript with tsentials/enums. defineEnum() declares members with explicit or derived wire names, int32 values, aliases and an optional fallback member; parse/parseNumber return Result<T> instead of throwing; format converts a member back to its wire name or number.
 ---
 
 # tsentials/enums
 
-Enum definitions with wire names, aliases, a fallback member and Result-returning parsing. **Subpath-only:** not exported from the root `tsentials` entry.
+`defineEnum` builds a runtime enum with wire names, aliases, numeric values and an optional fallback member. Parsing returns a `Result` and never throws.
 
-## Installation
+Subpath-only: import from `tsentials/enums`, never from the root `tsentials` entry.
 
-```bash
-npm install tsentials
-```
+## When to use
+
+- Enum values travel as text in JSON, query strings or a database, and the text differs from the member name.
+- Old or alternative spellings must still parse (aliases).
+- Stored data written by a newer version must not break reads (fallback member in data mode).
 
 ## Import
 
-```typescript
+```ts ignore
 import { defineEnum, enumValueErrorToAppError } from 'tsentials/enums';
 import type { EnumMember, EnumDefinition, EnumParseOptions, EnumNaming, EnumValueError } from 'tsentials/enums';
 ```
 
----
-
 ## Define
 
-```typescript
+```ts
+import { defineEnum, type EnumMember } from 'tsentials/enums';
+
 const Status = defineEnum('Status', {
-  Pending: {},                       // wire name 'pending' (default naming snake_case_lower), value 0
-  Active: 'on',                      // string = explicit wire name, value 1
-  Disabled: { aliases: ['off'] },    // extra accepted input, value 2
-  Unknown: { fallback: true },       // used in data mode for unknown input
+  Pending: {}, // wire name 'pending', value 0
+  Active: 'on', // a string is the wire name, value 1
+  Disabled: { aliases: ['off'] }, // value 2
+  Unknown: { fallback: true }, // value 3
 });
-type Status = EnumMember<typeof Status>;   // 'Pending' | 'Active' | 'Disabled' | 'Unknown'
+type Status = EnumMember<typeof Status>; // 'Pending' | 'Active' | 'Disabled' | 'Unknown'
+
+const s: Status = 'Active';
+console.log(Status.wireNames.join(', '), Status.numberOf(s)); // pending, on, disabled, unknown 1
 ```
 
-Member options: `wire`, `value` (int32; later members continue from it), `aliases`, `fallback`, `description`, `obsolete`. Third argument: `{ naming }` — `'snake_case_lower'` (default), `'snake_case_upper'`, `'kebab-case-lower'`, `'kebab-case-upper'`, `'camelCase'`, `'PascalCase'`.
+- Member options: `wire`, `value` (int32; the next member continues from it), `aliases`, `fallback`, `description`, `obsolete`.
+- The third argument `{ naming }` sets how wire names are derived from member names: `'snake_case_lower'` (default), `'snake_case_upper'`, `'kebab-case-lower'`, `'kebab-case-upper'`, `'camelCase'` or `'PascalCase'`. `HTTPStatus` becomes `http_status`.
+- Declare `type Status = EnumMember<typeof Status>` next to the const so one name works as value and type.
 
 ## Parse
 
-```typescript
-Status.parse('on');                       // success('Active'); also 'ACTIVE', 'Active' (case-insensitive)
-Status.parse('off');                      // success('Disabled') via alias
-Status.parse('2');                        // success('Disabled') — numeric text accepted
-Status.parse('nope');                     // failure 'Enum.InvalidValue' (Validation, lists allowed values)
-Status.parse('nope', { mode: 'data' });   // success('Unknown') — data mode uses the fallback member
-Status.parse('x', { path: 'status' });    // path is included in the error
-Status.parseNumber(1);                    // success('Active')
+`parse(text, options?)` accepts wire names, member names, aliases and int32 numeric text. It ignores case by default. Unknown text is the `Validation` failure `Enum.InvalidValue`, and its message lists the allowed wire names.
+
+```ts
+import { defineEnum } from 'tsentials/enums';
+
+const Status = defineEnum('Status', {
+  Pending: {},
+  Active: 'on',
+  Disabled: { aliases: ['off'] },
+  Unknown: { fallback: true },
+});
+const show = (r: ReturnType<typeof Status.parse>) => (r.ok ? r.value : `${r.errors[0]?.code}: ${r.errors[0]?.description}`);
+
+console.log(show(Status.parse('ACTIVE'))); // Active
+console.log(show(Status.parse('off'))); // Disabled
+console.log(show(Status.parse('2'))); // Disabled
+console.log(show(Status.parseNumber(1))); // Active
+console.log(show(Status.parse('nope'))); // Enum.InvalidValue: 'nope' is not a valid Status. Allowed values: pending, on, disabled.
+console.log(show(Status.parse('unknown'))); // Enum.InvalidValue: 'unknown' is not a valid Status. Allowed values: pending, on, disabled.
+console.log(show(Status.parse('nope', { mode: 'data' }))); // Unknown
+console.log(show(Status.parse('x', { path: 'status' }))); // status: 'x' is not a valid Status. Allowed values: pending, on, disabled.
 ```
 
-Ignoring case works like C# `OrdinalIgnoreCase`: each character is upper-cased on its own, so `'STRAßE'` does not match `'strasse'` (`ß` is not expanded to `SS`), and the Turkish dotless `ı` does not match `I` or `i`.
+Modes:
 
-`EnumParseOptions`: `mode` (`'input'` default | `'data'`), `path`, `acceptNumbers`, `acceptMemberNames`, `caseInsensitive`, `unknownValue` (`'useFallback' | 'reject'`).
+- `'input'` (default) is for untrusted client input. The fallback member is never accepted, not even by its own name. The switches `acceptNumbers`, `acceptMemberNames` and `caseInsensitive` (all default `true`) apply only here.
+- `'data'` is for stored or upstream data. Everything is accepted ignoring case, and unknown text maps to the fallback member. Set `unknownValue: 'reject'` to fail instead. Without a fallback member, unknown text fails.
+- `path` becomes the error code and the `path` metadata.
 
 ## Format and inspect
 
-```typescript
-Status.format('Active');            // 'on'
-Status.format('Active', 'number');  // '1'
-Status.numberOf('Disabled');        // 2
-Status.is('Active');                // type guard: value is Status
-Status.keys;                        // member names
-Status.wireNames;                   // wire names
-Status.members;                     // EnumMemberInfo[] (name, wireName, value, aliases, ...)
-Status.infoOf('Active');
+```ts
+import { defineEnum } from 'tsentials/enums';
+
+const Status = defineEnum('Status', { Pending: {}, Active: 'on' });
+
+console.log(Status.format('Active')); // on
+console.log(Status.format('Active', 'number')); // 1
+console.log(Status.is('Active'), Status.is('on')); // true false
+console.log(Status.keys.join(', ')); // Pending, Active
+console.log(Status.infoOf('Active').wireName); // on
 ```
+
+`members` holds the `EnumMemberInfo` of every member (`name`, `wireName`, `value`, `numericText`, `aliases`, `description`, `obsolete`, `fallback`). `format`, `numberOf` and `infoOf` throw a `TypeError` for an unknown member.
 
 ## Errors
 
-```typescript
-const e: EnumValueError = Status.createError('nope', 'input', 'status');
-// { enumType: 'Status', value: 'nope', allowedValues: ['pending', 'on', 'disabled'], path: 'status', message }
-enumValueErrorToAppError(e);        // Validation AppError, code = path ?? 'Enum.InvalidValue'
+`createError(value, mode?, path?)` builds the details that `parse` uses. The default mode is `'data'`. In `'input'` mode the fallback member is left out of `allowedValues`. It returns `{ enumType, value, allowedValues, path, message }`. `value` is cut to 64 characters plus `…`. `enumValueErrorToAppError` turns the details into a `Validation` `AppError` with the code `path ?? 'Enum.InvalidValue'`.
+
+```ts
+import { defineEnum, enumValueErrorToAppError } from 'tsentials/enums';
+
+const Status = defineEnum('Status', { Pending: {}, Active: 'on', Unknown: { fallback: true } });
+
+const details = Status.createError('nope', 'input', 'status');
+console.log(details.allowedValues.join(', ')); // pending, on
+const err = enumValueErrorToAppError(details);
+console.log(err.code, err.type); // status Validation
 ```
 
-`createError(value, mode?, path?)` builds the same details `parse` uses. In `'input'` mode the fallback member is left out of `allowedValues`; the default mode is `'data'`.
+## JSON round trip
 
-## JSON
+Store members by wire name. Read them back in data mode so values written by a newer version map to the fallback member.
 
-Store members by wire name and read them back in data mode, so values written by a newer version map to the fallback member:
+```ts
+import { defineEnum } from 'tsentials/enums';
 
-```typescript
-const json = JSON.stringify({ status: Status.format('Active') });   // '{"status":"on"}'
-const { status } = JSON.parse(json) as { status: string };
-Status.parse(status, { mode: 'data' });                             // success('Active')
+const Status = defineEnum('Status', { Pending: {}, Active: 'on', Unknown: { fallback: true } });
+
+const json = JSON.stringify([Status.format('Active'), 'archived']);
+const read = (JSON.parse(json) as string[]).map((text) => Status.parse(text, { mode: 'data' }));
+console.log(read.map((r) => (r.ok ? r.value : 'failed')).join(', ')); // Active, Unknown
 ```
 
----
+## Gotchas
 
-## Patterns and pitfalls
+- `defineEnum` throws for programmer errors: no members, more than one fallback, a non-int32 value, two members with the same wire name, or an alias that equals another member's wire name, member name or alias (all compared ignoring case).
+- A wire name or alias must not be empty, contain whitespace or a comma, or start with a digit, `-`, `+` or `.` (it would be read as a number). `defineEnum` throws for such a name.
+- Numeric text must match `-?[0-9]+` and fit in int32. Negative zero (`'-0'`, `'-00'`, `parseNumber(-0)`) is rejected.
+- Case-insensitive matching upper-cases one character at a time. `ß` is not expanded to `SS`, so `'STRAßE'` does not match `'strasse'`. The dotless `ı` does not match `I` or `i`.
+- Use data mode only for trusted stored data. Client input should fail on unknown values.
+- There are no bit flags. Use an array of members (`Status[]`) and validate each item.
 
-- Import from `tsentials/enums` — never from the root `tsentials` entry.
-- `defineEnum` throws (programmer error): empty member list, more than one fallback, duplicate wire names or aliases, non-int32 values, or a wire name or alias that is empty, contains whitespace or a comma, or starts with a digit, `-`, `+` or `.` (it would be read as a number).
-- Numeric text is strict `-?[0-9]+` within int32; negative zero (`'-0'`, `'-00'`, `parseNumber(-0)`) is rejected.
-- `parse` never throws; invalid text is a `Validation` failure `Enum.InvalidValue`. Use `{ mode: 'data' }` only for trusted persisted data where an unknown value should degrade to the fallback.
-- No bitmask flags: there is no `[Flags]` equivalent. Use an array of members (`Status[]`) and validate each item.
-- Declare `type Status = EnumMember<typeof Status>` next to the const so one name serves as both value and type.
-- Combine with `tsentials/validation` (`rules.for('status').isDefinedEnum(Status)` or `isOneOf(Status, ['Active'])` with the definition itself) or `Result.then` for request validation.
+## Related skills
+
+- `tsentials-validation`: `rules.for('status').isDefinedEnum(Status)` and `isOneOf(Status, ['Active'])`.
+- `tsentials-result`: chaining `parse` results with `Result.then`.
+- `tsentials-errors`: the `AppError` shape of `Enum.InvalidValue`.

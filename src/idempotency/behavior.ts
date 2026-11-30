@@ -111,7 +111,7 @@ export function makeIdempotencyBehavior(
   given: IdempotencyBehaviorOptions,
   defaults: IdempotencyDefaults | undefined,
 ): GenericBehavior {
-  // Copied at setup, as the C# behavior binds its options once: later changes to the options or
+  // Copied at setup so the options are bound once: later changes to the options or
   // `forRequest` objects have no effect.
   const options = { ...given };
   const forRequest = new Map(

@@ -1,10 +1,8 @@
 # Contributing to tsentials
 
-Thank you for your interest in contributing!
+## Setup
 
-## Development Setup
-
-```bash
+```sh
 git clone https://github.com/senrecep/tsentials.git
 cd tsentials
 npm install
@@ -12,44 +10,58 @@ npm run build
 npm test
 ```
 
-## Project Structure
+You need Node.js 22 or later.
+
+## Project structure
 
 ```
-src/           — Library source (TypeScript)
-tests/         — Test files (mirrors src/ structure)
-docs/          — GitHub Pages documentation site
-.github/       — GitHub Actions workflows
+src/                     Library source, one folder per module
+tests/                   Tests, mirroring src/
+docs/                    Guides (Markdown) and the GitHub Pages site
+examples/                Runnable example apps (Redis, SQL)
+.well-known/agent-skills Agent skills, one SKILL.md per module group
+docs7/                   Generated docs site; never edit by hand
+scripts/                 Build, package, size and docs checks
 ```
 
-## Development Workflow
+## Workflow
 
-### 1. Branch naming
-- `feat/short-description`: new feature
-- `fix/short-description`: bug fix
-- `docs/short-description`: documentation only
-- `chore/short-description`: tooling, deps, config
+### Branch names
 
-### 2. Make your changes
+- `feat/short-description` for a new feature
+- `fix/short-description` for a bug fix
+- `docs/short-description` for documentation only
+- `chore/short-description` for tooling, dependencies or config
 
-- All source files live in `src/`
-- Each module has a corresponding test file in `tests/`
-- Add tests for any new functionality
+### Changes
 
-### 3. Verify your changes
+- Put source in `src/` and tests in the matching file under `tests/`.
+- Add tests for every new behaviour.
+- When a change alters what an existing API does at runtime, add an entry to [docs/BEHAVIOUR-CHANGES.md](docs/BEHAVIOUR-CHANGES.md).
 
-```bash
-npm run build      # must pass — 0 TypeScript errors
-npm test           # all tests must pass
-npm run check      # Biome lint + format check
+### Checks
+
+Run these before you open a pull request:
+
+```sh
+npm run build        # TypeScript build, must have 0 errors
+npm test             # all tests must pass
+npm run typecheck
+npm run check        # Biome lint and format check of src/ and tests/
 ```
 
-Fix any lint issues:
-```bash
-npm run lint:fix   # auto-fix lint issues
-npm run format     # auto-format code
+`npm run lint:fix` fixes lint issues and `npm run format` formats the code.
+
+If you edit README.md, `docs/`, an example README or a SKILL.md:
+
+```sh
+npm run check:docs   # type-checks and runs every TypeScript example (needs dist/)
+npm run docs7        # regenerates docs7/
 ```
 
-### 4. Commit message format
+Doc examples must be complete programs: their own imports from `tsentials/<module>`, defined inputs, and a `console.log` with the expected output as a trailing comment. Use ` ```ts no-run ` for examples that need a network, Redis or a database, and ` ```ts ignore ` only for fragments or type signatures that cannot run.
+
+### Commit messages
 
 Use [Conventional Commits](https://www.conventionalcommits.org/):
 
@@ -61,40 +73,42 @@ chore(deps): upgrade vitest to v3
 test(rules): add async rule engine coverage
 ```
 
-### 5. Pull Request
+release-please reads these messages. `feat`, `fix`, `perf` and `revert` commits on `main` go into the next release and its CHANGELOG entry. Do not bump the version or edit CHANGELOG.md by hand.
 
-- Keep PRs focused: one feature or fix per PR
-- Update tests and make sure they pass
-- Update documentation if public API changed
-- Describe **what** and **why** in the PR description
+### Pull requests
 
-## Design Principles
+- One feature or fix per pull request.
+- Update the docs when the public API changes.
+- Say what changed and why in the description.
 
-Before adding a new method or type, check that it:
+## Design rules
 
-1. **Has clear semantics**: the name unambiguously describes what it does
-2. **Is pure / side-effect free** (unless it's a `tap` variant)
-3. **Fits the railway pattern**: functions either succeed or return structured errors
-4. **Has an async variant if relevant**: if you add `foo()`, consider whether `fooAsync()` is needed
-5. **Is tested**: new methods need test coverage
+A new method or type must:
 
-## Coding Conventions
+1. Have a name that says exactly what it does.
+2. Be free of side effects, unless it is a `tap` variant.
+3. Fit the railway pattern: return a `Result` with structured errors for expected failures.
+4. Have an async variant when callers will need one (`foo()` and `fooAsync()`).
+5. Be tested.
 
-- TypeScript strict mode: `strict: true`, `exactOptionalPropertyTypes: true`
-- ESM only: no CommonJS (`"type": "module"`)
-- No `any` types: use generics
-- No thrown exceptions from library code: return `Result.failure(...)` instead
-- Errors are values: `AppError` / `Err.*` factory, not `new Error(...)`
-- Functional namespace style for `Result` and `Maybe`: static methods, no class instantiation
+## Coding conventions
 
-## Reporting Issues
+- TypeScript strict mode: `strict: true`, `exactOptionalPropertyTypes: true`, `noUncheckedIndexedAccess: true`.
+- ESM only (`"type": "module"`), no CommonJS.
+- No `any`. Use generics.
+- Return `Result.failure(...)` for expected failures. Throw only for programmer errors, such as a `TypeError` or `RangeError` for an invalid argument.
+- Build errors with the `Err` factories (`AppError`), not `new Error(...)`.
+- `Result` and `Maybe` are namespaces of static functions, not classes.
 
-Please include:
-- tsentials version (`npm list tsentials`)
-- Node.js version (`node --version`)
-- TypeScript version (`tsc --version`)
-- Minimal reproduction code
+## Reporting issues
+
+Include:
+
+- the tsentials version (`npm list tsentials`)
+- the Node.js version (`node --version`)
+- the TypeScript version (`npx tsc --version`)
+- a minimal reproduction
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the [MIT License](./LICENSE).
+By contributing, you agree that your contributions are licensed under the [MIT License](./LICENSE).

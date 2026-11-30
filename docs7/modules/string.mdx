@@ -1,37 +1,58 @@
 ---
-title: "tsentials/string — Skill"
+title: "tsentials/string"
 ---
 
-Use when converting between naming conventions (camelCase, kebab-case, snake_case, etc.).
+Use it to convert names between conventions. Every function takes one string, accepts any input casing, and returns a new string.
 
 ## API
 
-```typescript
+```ts
 import {
-  toPascalCase,
   toCamelCase,
   toKebabCase,
-  toSnakeCase,
   toMacroCase,
-  toTrainCase,
+  toPascalCase,
+  toSnakeCase,
   toTitleCase,
+  toTrainCase,
   toUnderscoreCamelCase,
 } from 'tsentials/string';
 
-toPascalCase('hello-world');          // "HelloWorld"
-toCamelCase('hello-world');           // "helloWorld"
-toKebabCase('helloWorld');            // "hello-world"
-toSnakeCase('helloWorld');            // "hello_world"
-toMacroCase('helloWorld');            // "HELLO_WORLD"
-toTrainCase('hello_world');           // "Hello-World"
-toTitleCase('helloWorld');            // "Hello World"
-toUnderscoreCamelCase('helloWorld');  // "_helloWorld"
+console.log(toPascalCase('hello-world')); // HelloWorld
+console.log(toCamelCase('hello-world')); // helloWorld
+console.log(toKebabCase('helloWorld')); // hello-world
+console.log(toSnakeCase('helloWorld')); // hello_world
+console.log(toMacroCase('helloWorld')); // HELLO_WORLD
+console.log(toTrainCase('hello_world')); // Hello-World
+console.log(toTitleCase('helloWorld')); // Hello World
+console.log(toUnderscoreCamelCase('helloWorld')); // _helloWorld
 ```
 
-## Patterns
+## How words are split
 
-- Every function accepts any input casing (camelCase, PascalCase, kebab-case, snake_case, space-separated), so there is no need to normalize input first.
-- Words split the way CSharpEssentials splits them, for any script: an uppercase or titlecase letter starts a word (`"überÄpfel"` → `"über-äpfel"`), a digit run is its own word (`"Hello123World"` → `"hello_123_world"`), and every character that is not a letter, combining mark or digit separates words and is dropped (`"foo.bar/baz"` → `"foo_bar_baz"`). Letters without case (CJK, Thai, Hebrew) stay inside the word: `"user用户Name"` → `"user用户_name"`.
-- Consecutive uppercase runs split before the trailing capitalized word: `"XMLParser"` → `["XML", "Parser"]`. CSharpEssentials does not do this, so `"userIDs"` gives `"user_i_ds"` here and `"user_ids"` in C#.
-- Case mapping is `toUpperCase` / `toLowerCase`, so `"ß"` becomes `"SS"` in `toMacroCase`.
-- All functions are pure and take a single `string` argument — no options object, no locale handling.
+```ts
+import { toKebabCase, toMacroCase, toSnakeCase } from 'tsentials/string';
+
+// Any character that is not a letter, combining mark or digit separates words and is dropped
+console.log(toSnakeCase('foo.bar/baz')); // foo_bar_baz
+// An uppercase or titlecase letter starts a word, in any script
+console.log(toKebabCase('überÄpfel')); // über-äpfel
+// A digit run is its own word
+console.log(toSnakeCase('Hello123World')); // hello_123_world
+// An uppercase run splits before its last capital when a lowercase letter follows
+console.log(toSnakeCase('XMLParser'), toSnakeCase('userIDs')); // xml_parser user_i_ds
+// Letters without case (CJK, Thai, Hebrew) stay inside the word
+console.log(toSnakeCase('user用户Name')); // user用户_name
+// Case mapping is toUpperCase/toLowerCase
+console.log(toMacroCase('straße')); // STRASSE
+```
+
+## Gotchas
+
+- `"userIDs"` becomes `user_i_ds`, because `Ds` reads as a new capitalized word. Write `userIds` if you want `user_ids`.
+- There is no options object and no locale handling.
+- An input with no letters or digits gives an empty result: `toCamelCase('--')` is `""`, and `toUnderscoreCamelCase('')` is `"_"`.
+
+## Related
+
+- `tsentials-enums`: has its own wire-name policies (`naming`) for enum members.

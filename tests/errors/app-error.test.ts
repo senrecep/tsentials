@@ -494,7 +494,7 @@ describe('Err.fromJSON', () => {
     expect(r.ok && r.value.metadata).toBeUndefined();
   });
 
-  it('accepts the C# default PascalCase shape with a numeric type and null metadata', () => {
+  it('accepts the PascalCase shape with a numeric type and null metadata', () => {
     const r = Err.fromJSON({
       Code: 'X',
       Description: 'x',

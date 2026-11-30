@@ -427,7 +427,7 @@ describe('naming', () => {
   });
 });
 
-describe('ignore-case matching follows C# OrdinalIgnoreCase', () => {
+describe('ignore-case matching uses ordinal case folding', () => {
   const Street = defineEnum('Street', { Strasse: 'strasse', Kirche: 'kirche' });
   const Turkish = defineEnum('Turkish', { Ilk: 'ilk', Stop: 'stop', Isik: 'ışık' });
   const Greek = defineEnum('Greek', { Sigma: 'σίσυφος' });

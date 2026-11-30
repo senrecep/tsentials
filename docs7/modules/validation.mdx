@@ -2,124 +2,209 @@
 title: "tsentials/validation"
 ---
 
-Fluent model validation that returns `Result<T>`. Rules run eagerly; the success value is the validated instance. **Subpath-only:** not exported from the root `tsentials` entry.
+Fluent model validation that returns `Result<T>`. A success carries the validated object. A failure carries the recorded errors in the order the rules ran. Built-in rules produce `Validation` errors with the code `<path>.<Rule>`. Rules run eagerly, as you call them.
 
-## Installation
+Subpath-only: import from `tsentials/validation`, never from the root `tsentials` entry.
 
-```bash
-npm install tsentials
-```
+## When to use
+
+- Checking request bodies, commands or forms field by field.
+- You want error codes tied to property paths (`items[0].sku.NotEmpty`).
+
+For named business rules that you combine with `and`/`or`, use `tsentials/rules`.
 
 ## Import
 
-```typescript
+```ts ignore
 import { Validator, CascadeMode } from 'tsentials/validation';
 import type { RuleContext, RuleChain, Configure, AsyncConfigure } from 'tsentials/validation';
 ```
 
----
-
 ## Inline validation
 
-```typescript
+`rules.for(path)` starts a chain for a property. Dotted paths are type-checked. `rules.forEach(path, ...)` validates each item of a collection.
+
+```ts
+import { Validator } from 'tsentials/validation';
+
 type User = { name: string; email: string; address: { city: string }; items: { sku: string }[] };
+const user: User = { name: 'Ann', email: 'ann', address: { city: '' }, items: [{ sku: 'A1' }, { sku: ' ' }] };
 
 const r = Validator.validate(user, (rules) => {
   rules.for('name').notEmpty().maxLength(50);
   rules.for('email').notEmpty().emailAddress();
-  rules.for('address.city').notEmpty();            // dotted paths are type-checked
+  rules.for('address.city').notEmpty();
   rules.forEach('items', (item) => {
     item.for('sku').notEmpty();
   });
 });
-// r: Result<User>
-// failure codes: 'name.NotEmpty', 'email.EmailAddress', 'address.city.NotEmpty', 'items[0].sku.NotEmpty'
+console.log(r.ok ? 'ok' : r.errors.map((e) => e.code).join(', '));
+// email.EmailAddress, address.city.NotEmpty, items[1].sku.NotEmpty
+console.log(r.ok ? '' : r.errors[0]?.description); // 'email' is not a valid email address.
 ```
 
-Error code format is `<path>.<Rule>`; all errors have type `Validation`.
+Other context methods:
 
-## Validator subclass
-
-```typescript
-class UserValidator extends Validator<User> {
-  protected configure(rules: RuleContext<User>) {
-    rules.for('name').notEmpty().cascade(CascadeMode.Continue).minLength(3).maxLength(50);
-  }
-}
-
-const validator = new UserValidator();
-validator.validate(user);        // Result<User>
-validator.toRule();              // Rule<User> — plug into RuleEngine (tsentials/rules)
-// validationBehavior([validator]) in tsentials/mediator calls validateAsync; set `order` to sort it
-```
-
-### Composing validators with `include()`
-
-```typescript
-class CustomerValidator extends Validator<User> {
-  readonly #user = new UserValidator();
-  protected configure(rules: RuleContext<User>, model: User) {
-    this.include(this.#user, rules, model); // runs UserValidator's rules in this run
-    rules.for('email').notEmpty();
-  }
-}
-```
-
-`include(other, rules, model, signal?)` runs another validator's `configure` on the same context; its errors land in this run. Await the result when `other` has async rules.
+- `rules.for(value, 'name')` validates a computed value under an explicit name.
+- `rules.self()` validates the item itself inside `forEach` (for arrays of primitives). It throws on the root context.
+- `rules.addFailure(code, description)` adds a model-level error. The code is used as is.
+- `rules.satisfies(rule)` runs a `Rule<T>` from `tsentials/rules` against the whole model.
 
 ## Cascade and null handling
 
-- Default cascade is `Stop`: the first failure on a chain skips the remaining rules of that chain. Use `.cascade(CascadeMode.Continue)` to accumulate.
-- `null`/`undefined` are **skipped** by every built-in rule except `notNull`, `notEmpty` and `equal`. Guard optional values with `notEmpty()` first.
+- The default cascade is `Stop`: after the first failure on a chain, the rest of that chain is skipped. Call `.cascade(CascadeMode.Continue)` to collect every error of the chain. `cascade` does nothing when the chain has already failed.
+- Every built-in rule skips `null` and `undefined`, except `notNull`, `notEmpty` and `equal`. Put `notEmpty()` or `notNull()` first on optional values.
+- `notEmpty` fails on `null`, `undefined`, a whitespace-only string and an empty collection.
 
-## Built-in rules (on `rules.for(...)`)
+```ts
+import { CascadeMode, Validator } from 'tsentials/validation';
+
+const form = { name: 'ab', nickname: undefined as string | undefined };
+
+const r = Validator.validate(form, (rules) => {
+  rules.for('name').notEmpty().cascade(CascadeMode.Continue).minLength(3).matches(/^[A-Z]/);
+  rules.for('nickname').maxLength(5); // skipped: undefined
+});
+console.log(r.ok ? 'ok' : r.errors.map((e) => e.code)); // [ 'name.MinLength', 'name.Matches' ]
+```
+
+## Built-in rules
 
 | Group | Rules |
 |-------|-------|
 | Presence | `notNull`, `null`, `notEmpty` |
-| String | `maxLength`, `minLength`, `length`, `emailAddress`, `matches`, `contains`, `startsWith`, `endsWith` |
+| String | `maxLength`, `minLength`, `length(min, max)`, `emailAddress`, `matches(pattern)`, `contains`, `startsWith`, `endsWith` |
 | Comparison | `equal`, `notEqual`, `greaterThan`, `greaterThanOrEqualTo`, `lessThan`, `lessThanOrEqualTo`, `inclusiveBetween`, `exclusiveBetween` |
 | Collection | `minCount`, `maxCount`, `countBetween` |
 | Enum | `isDefinedEnum`, `isOneOf`, `hasOnlyDefinedFlags` |
-| Custom | `must(pred)`, `must(pred, code, message)`, `satisfies(rule)`, `setValidator(v)` |
+| Custom | `must(pred)`, `must(pred, code, message)`, `mustAsync`, `satisfies(rule)`, `setValidator(validator)` |
 
-`equal(expected, message?, { ignoreCase: true })` / `notEqual(...)` compare strings ignoring case (as C# `StringComparison.OrdinalIgnoreCase`, folded with `toUpperCase()`). `satisfies(rule)` / `satisfiesAsync(rule)` record the rule's errors as-is; a rule that throws or rejects records `Rule.EvaluationFailed`.
+- Every built-in takes an optional last `message`. A string replaces the description. An `AppError` replaces the whole error.
+- `matches` searches the string and is not anchored. Add `^…$` yourself.
+- Comparisons accept numbers, bigints, strings and Dates (compared by timestamp).
+- `equal(expected, message?, { ignoreCase: true })` and `notEqual` compare strings after `toUpperCase()`.
+- `must(pred)` fails with `<path>.Must`. `must(pred, code, message)` uses your code as is, without the path.
+- `setValidator(v)` runs a nested validator on the value and prefixes each nested code with the path: `city.NotEmpty` becomes `address.city.NotEmpty`.
+- `satisfies(rule)` records the rule's errors unchanged. A rule that throws records `Rule.EvaluationFailed`.
 
-Enum rules take a plain enum object plus its name (`isDefinedEnum(Status, 'Status')`, `isOneOf(Status, 'Status', [Status.A])`) or an `EnumDefinition` from `tsentials/enums` (`isDefinedEnum(Status)`, `isOneOf(Status, ['Active'])`). With a definition the value goes through its own `parse` / `parseNumber` in input mode: wire names, member names, aliases and int32 values pass, the fallback member fails, and the message lists the input wire names. `isOneOf` then compares the parsed member name with `allowed`. `hasOnlyDefinedFlags` takes plain enum objects only. Messages cut the echoed value to 64 characters plus `…`.
+### Enum rules
 
-`rules.forEach(path, configure)` validates each element; `rules.self()` validates the model itself; `rules.addFailure(code, description)` adds an error directly.
+Pass a plain enum object with its name, or an `EnumDefinition` from `tsentials/enums`.
+
+- `isDefinedEnum(Color, 'Color')` and `isOneOf(Color, 'Color', [Color.Red])` work on TypeScript enums and `as const` objects.
+- `isDefinedEnum(Status)` and `isOneOf(Status, ['Active'])` parse the value with the definition in input mode. Wire names, member names, aliases and int32 values pass. The fallback member fails.
+- `hasOnlyDefinedFlags(Flags, 'Flags')` takes plain enum objects only.
+- Messages list the allowed values and cut the echoed value to 64 characters plus `…`.
+
+```ts
+import { defineEnum } from 'tsentials/enums';
+import { Validator } from 'tsentials/validation';
+
+const Status = defineEnum('Status', { Pending: {}, Active: 'on', Unknown: { fallback: true } });
+enum Color {
+  Red = 'red',
+  Blue = 'blue',
+}
+
+const r = Validator.validate({ status: 'unknown', color: 'green' }, (rules) => {
+  rules.for('status').isDefinedEnum(Status);
+  rules.for('color').isDefinedEnum(Color, 'Color');
+});
+for (const e of r.ok ? [] : r.errors) console.log(e.description);
+// 'unknown' is not a valid Status. Allowed values: pending, on.
+// 'green' is not a valid Color. Allowed values: red, blue.
+```
+
+## Validator subclass
+
+Extend `Validator<T>` and implement `configure`. Reuse other validators with `include` or `setValidator`.
+
+```ts
+import { type RuleContext, Validator } from 'tsentials/validation';
+
+type Address = { city: string };
+type Customer = { name: string; address: Address };
+
+class AddressValidator extends Validator<Address> {
+  protected configure(rules: RuleContext<Address>) {
+    rules.for('city').notEmpty();
+  }
+}
+
+class CustomerValidator extends Validator<Customer> {
+  readonly #address = new AddressValidator();
+  protected configure(rules: RuleContext<Customer>) {
+    rules.for('name').notEmpty().maxLength(50);
+    rules.for('address').setValidator(this.#address);
+  }
+}
+
+const r = new CustomerValidator().validate({ name: '', address: { city: '' } });
+console.log(r.ok ? 'ok' : r.errors.map((e) => e.code)); // [ 'name.NotEmpty', 'address.city.NotEmpty' ]
+```
+
+- `validator.validate(x)` returns `Result<T>`. `validator.validateAsync(x, { signal })` returns `Promise<Result<T>>`.
+- `validator.toRule()` and `toAsyncRule()` turn it into a rule for `RuleEngine`. `Validator.toRule(configure)` does the same for inline rules.
+- `this.include(other, rules, model, signal?)` runs another validator's rules in this run. Await it when `other` has async rules.
+- `validationBehavior([validator])` in `tsentials/mediator` calls `validateAsync`. The optional `order` field sorts validators there: lower runs first.
 
 ## Async validation
 
-```typescript
+Use `validateAsync` when any rule is async. Await every async rule (`mustAsync`, `forEachAsync`, `setValidatorAsync`, `satisfiesAsync`) inside the callback. The callback receives the signal as its third argument.
+
+```ts
+import { Validator } from 'tsentials/validation';
+
+const taken = new Set(['ann@example.com']);
+const isFree = async (email: string, signal?: AbortSignal) => {
+  signal?.throwIfAborted();
+  return !taken.has(email);
+};
+
 const r = await Validator.validateAsync(
-  user,
+  { email: 'ann@example.com' },
   async (rules, _model, signal) => {
-    await rules.for('email').mustAsync(async (e) => await isFree(e, signal), 'Email.Taken', 'Already used');
+    await rules.for('email').notEmpty().mustAsync((e) => isFree(e, signal), 'Email.Taken', 'Already used.');
   },
-  { signal },
+  { signal: AbortSignal.timeout(5_000) },
 );
+console.log(r.ok ? 'ok' : r.errors[0]?.code); // Email.Taken
 ```
 
-Await every async rule (`mustAsync`, `forEachAsync`, `setValidatorAsync`, `satisfiesAsync`) inside the callback. `validate()` throws `TypeError` if `configure` returns a promise or leaves an async rule un-awaited.
+Abort and exceptions:
+
+- The caller's abort rejects the promise with `signal.reason`. It never becomes a validation error.
+- An exception thrown by an async predicate or by `configure` rejects the promise too. Return `false` from `mustAsync` predicates to report a failure.
+- `satisfies` and `satisfiesAsync` are the exception: a throwing rule records `Rule.EvaluationFailed`.
+- `validate()` throws a `TypeError` when `configure` returns a promise or leaves an async rule un-awaited. Sync `must`, `forEach` and `satisfies` throw a `TypeError` when given an async function.
 
 ## Railway step
 
-```typescript
-import { Result } from 'tsentials/result';
+`Validator.validateWith(result, configureOrValidator)` validates the value of a success and passes a failure through unchanged. `validateWithAsync` also accepts a promise of a result.
 
-const checked = Validator.validateWith(Result.success(user), (rules) => {
+```ts
+import { Err } from 'tsentials/errors';
+import { Result } from 'tsentials/result';
+import { Validator } from 'tsentials/validation';
+
+const ok = Validator.validateWith(Result.success({ name: 'Ann' }), (rules) => {
   rules.for('name').notEmpty();
 });
-// failure input passes through unchanged; also: Validator.validateWithAsync
+const failed = Validator.validateWith(Result.failure<{ name: string }>(Err.notFound('User.NotFound', 'No user.')), (rules) => {
+  rules.for('name').notEmpty();
+});
+console.log(ok.ok, failed.ok ? '' : failed.errors[0]?.code); // true User.NotFound
 ```
 
----
+## Gotchas
 
-## Patterns and pitfalls
+- `configure` in a subclass may be sync or async. Call `validate` only when every rule is sync.
+- `null` or `undefined` as the instance makes `validate` throw a `TypeError`.
+- Errors use `description`, not `message`.
 
-- Import from `tsentials/validation` — never from the root `tsentials` entry.
-- **AbortSignal convention:** the caller's abort makes the promise reject with `signal.reason`; it never becomes a validation error. An exception thrown by an async rule predicate or by `configure` rejects too (never a failure); the exception is `satisfies` / `satisfiesAsync`, where a throwing rule records `Rule.EvaluationFailed`; use `mustAsync` predicates that return `false` for validation failures.
-- Subclasses implement `configure(rules)` as a **sync** method; use `validateAsync` with an `AsyncConfigure` for async rules.
-- Errors use `description`, not `message`: `r.errors[0]?.description`.
-- A message argument may be a string or an `AppError`.
+## Related skills
+
+- `tsentials-rules`: `Rule<T>`, `RuleEngine`, `satisfies` and `toRule`.
+- `tsentials-enums`: `defineEnum` definitions for `isDefinedEnum` and `isOneOf`.
+- `tsentials-result`: working with the returned `Result<T>`.
+- `tsentials-mediator`: `validationBehavior`.

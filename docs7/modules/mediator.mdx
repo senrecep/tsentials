@@ -2,87 +2,105 @@
 title: "tsentials/mediator"
 ---
 
-Typed in-process mediator without a DI container. Handlers return `Result`; behaviors wrap them as a pipeline. **Subpath-only:** not exported from the root `tsentials` entry.
+A typed in-process mediator. Handlers return `Result`, and behaviors wrap them as a pipeline. Import from `tsentials/mediator`; the root `tsentials` entry does not export it.
 
-## Installation
+## When to use
 
-```bash
-npm install tsentials
-```
+- Several entry points (HTTP, queue, CLI) call the same use cases.
+- Validation, logging, caching, locks or transactions should wrap every handler in one place.
 
 ## Import
 
-```typescript
+```ts no-run
 import {
   createMediator, pipeline,
   exceptionHandlingBehavior, validationBehavior, loggingBehavior,
-  cachingBehavior, lockBehavior, transactionBehavior, InProcessResourceLock,
+  cachingBehavior, lockBehavior, transactionBehavior, InProcessResourceLock, LockTimeoutError,
 } from 'tsentials/mediator';
 import type { Behavior, GenericBehavior, RequestHandler, RequestContext } from 'tsentials/mediator';
 ```
 
----
-
 ## Register and send
 
-```typescript
-import { Result } from 'tsentials/result';
+```ts
 import { Err } from 'tsentials/errors';
+import { createMediator, exceptionHandlingBehavior, validationBehavior } from 'tsentials/mediator';
+import { Result } from 'tsentials/result';
 
-type Requests = {
-  GetUser: { request: { id: number }; response: User };
-};
+type User = { id: number; name: string };
+type Requests = { GetUser: { request: { id: number }; response: User } };
 
-const mediator = createMediator<Requests>({ behaviors: [exceptionHandlingBehavior()] })
-  .register(
-    'GetUser',
-    ({ id }, ctx) =>
-      id > 0 ? Result.success(loadUser(id)) : Result.failure(Err.notFound('User.NotFound', 'No user')),
-    validationBehavior<{ id: number }>([
-      (req) => (req.id > 0 ? Result.ok() : Result.failure(Err.validation('Id.Invalid', 'bad'))),
-    ]),
-  );
+const users = new Map<number, User>([[1, { id: 1, name: 'Ada' }]]);
 
-const result = await mediator.send('GetUser', { id: 1 }, { signal });  // Promise<Result<User>>
-mediator.has('GetUser');                                               // true
+const mediator = createMediator<Requests>({ behaviors: [exceptionHandlingBehavior()] }).register(
+  'GetUser',
+  ({ id }) => {
+    const user = users.get(id);
+    return user ? Result.success(user) : Result.failure(Err.notFound('User.NotFound', 'No user'));
+  },
+  validationBehavior<{ id: number }>([
+    (req) => (req.id > 0 ? Result.ok() : Result.failure(Err.validation('Id.Invalid', 'Id must be positive'))),
+  ]),
+);
+
+const found = await mediator.send('GetUser', { id: 1 });
+console.log(found.ok && found.value.name); // Ada
+
+const invalid = await mediator.send('GetUser', { id: 0 });
+console.log(!invalid.ok && invalid.errors[0]?.code); // Id.Invalid
+
+console.log(mediator.has('GetUser')); // true
 ```
 
-- The `RequestMap` type maps request names to `{ request; response }`; `send` and `register` are fully typed from it.
-- Handlers may be sync or async and receive `(request, { requestName, signal })`.
-- `register` returns the mediator (chainable). Pipeline order, outermost first: mediator-wide behaviors, then the per-handler behaviors passed to `register`, then the handler.
+- The `RequestMap` type maps each request name to `{ request; response }`. `send` and `register` take their types from it.
+- A handler may be sync or async. It receives `(request, { requestName, signal })`.
+- `register` returns the mediator, so calls chain.
+- Pipeline order, outermost first: mediator-wide behaviors, then the behaviors passed to `register`, then the handler.
 
 ## Behaviors
 
-| Behavior | Purpose |
-|----------|---------|
-| `exceptionHandlingBehavior()` | thrown handler error becomes `Err.fromException(e)` (type `Failure`); a thrown `DomainError` becomes a failure with its carried errors as-is |
-| `validationBehavior(validators, { defaultMode, observers })` | run validators before the handler; modes `'enforce' \| 'logOnly' \| 'off'` (from `request.validationMode`); a `Rule<T>`, a function, an `{ order, validate }` object or a `Validator<T>` subclass instance is a valid validator; objects with `validateAsync` are called through it with the signal; lower `order` runs first |
-| `loggingBehavior({ logger })` | log request/response via a `MediatorLogger` |
-| `cachingBehavior({ cache })` | cache results by `request.cacheKey` (`CacheStore` get/set of strings); the key is caller-supplied, so include tenant/user in it for per-user data; an unreadable entry logs a warning and is treated as a miss (handler runs, entry is overwritten) |
-| `lockBehavior(new InProcessResourceLock())` | serialize requests with the same `request.lockKey` |
-| `transactionBehavior(runner)` | run requests with `transactional: true` in a `TransactionRunner`; commits unless the result fails |
+| Behavior | What it does |
+|----------|--------------|
+| `exceptionHandlingBehavior()` | A thrown error becomes `Err.fromException(e)` (type `Failure`). A thrown `DomainError` becomes a failure with its own errors. Abort errors are rethrown. |
+| `validationBehavior(validators, { defaultMode, observers })` | Runs validators before the handler. A validator is a function, a `Rule<T>`, an `{ order, validate }` object or a `Validator<T>` instance (its `validateAsync` gets the signal). Lower `order` runs first; the same order runs concurrently. A throwing validator gives code `Validator.Exception`. Mode comes from `request.validationMode`: `'enforce'` (default), `'logOnly'` or `'off'`. |
+| `loggingBehavior({ logger })` | Logs request and response through a `MediatorLogger` (`log(level, message, properties)`). |
+| `cachingBehavior({ cache })` | Caches results by `request.cacheKey` in a `CacheStore` (string `get`/`set`). Failures are not cached unless `cacheFailures: true`. An unreadable entry logs a warning and counts as a miss. |
+| `lockBehavior(new InProcessResourceLock())` | Serializes requests with the same `request.lockKey` (wait limit: `lockTimeoutMs`). A timeout throws `LockTimeoutError`. |
+| `transactionBehavior(runner)` | Runs requests with `transactional: true` through a `TransactionRunner`. It commits unless the result is a failure or the pipeline throws. |
 
-Custom behavior (a function; call `next()` to continue):
+A custom behavior is a function that calls `next()`:
 
-```typescript
-const timing: GenericBehavior = async (request, next, ctx) => {
-  const start = Date.now();
-  const result = await next();
-  console.log(ctx.requestName, Date.now() - start);
-  return result;
+```ts
+import { createMediator, type GenericBehavior } from 'tsentials/mediator';
+import { Result } from 'tsentials/result';
+
+const calls: string[] = [];
+const audit: GenericBehavior = async (_request, next, ctx) => {
+  calls.push(ctx.requestName);
+  return next();
 };
+
+const mediator = createMediator<{ Ping: { request: object; response: string } }>({ behaviors: [audit] })
+  .register('Ping', () => Result.success('pong'));
+
+const result = await mediator.send('Ping', {});
+console.log(result.ok && result.value, calls); // pong [ 'Ping' ]
 ```
 
-`pipeline(handler, ...behaviors)` composes a handler with behaviors without a mediator.
+`next(request?, signal?)` can replace the request or the signal for the rest of the pipeline. `pipeline(handler, ...behaviors)` composes a handler with behaviors without a mediator.
 
----
+## Gotchas
 
-## Patterns and pitfalls
+- `send` rejects when no handler is registered for the name. `register` throws `TypeError` on a duplicate name.
+- Pass `{ signal }` to `send`. A caller abort rejects with `signal.reason`; it never becomes a failure.
+- Put `exceptionHandlingBehavior()` first in the mediator-wide behaviors so it also covers the other behaviors.
+- `lockBehavior` before `transactionBehavior` gives a process-wide lock; after it gives a transaction-scoped lock.
+- `cacheKey` comes from the caller. Put the tenant or user in it for per-user data.
+- `InProcessResourceLock` works in one process only and is not reentrant.
+- Handlers return `Result<T>`, never bare values.
 
-- Import from `tsentials/mediator` — never from the root `tsentials` entry.
-- `send` **rejects** when no handler is registered for the name; `register` throws `TypeError` on a duplicate name.
-- **AbortSignal convention:** pass `{ signal }` to `send`; the caller's abort rejects with `signal.reason`. `exceptionHandlingBehavior()` never turns an abort-like error into a failure result.
-- Put `exceptionHandlingBehavior()` outermost in the global behaviors so it also covers other behaviors.
-- Place `lockBehavior` before `transactionBehavior` for process-wide locks, after it for transaction-scoped locks.
-- A failed lock acquisition throws `LockTimeoutError` (not a failure result).
-- Handlers return `Result<T>`; do not return bare values.
+## Related skills
+
+- `tsentials-result`: the `Result` type handlers return.
+- `tsentials-validation`: `Validator<T>` classes for `validationBehavior`.
+- `tsentials-idempotency`: `idempotencyBehavior()` for run-once requests.

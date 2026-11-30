@@ -127,9 +127,9 @@ function isInt32(n: number): boolean {
 }
 
 /**
- * Folds like C# `OrdinalIgnoreCase`: simple per-character upper-casing only.
+ * Ordinal case folding: simple per-character upper-casing only.
  * A character whose upper case is longer (`ß` to `SS`) stays as it is, and the
- * dotless `ı` and long `ſ` are not folded to `I` and `S`, as in .NET.
+ * dotless `ı` and long `ſ` are not folded to `I` and `S`.
  */
 function foldCase(s: string): string {
   if (/^[\x20-\x7e]*$/.test(s)) return s.toUpperCase();
@@ -208,7 +208,7 @@ function isNumericStart(c: string): boolean {
   return (c >= '0' && c <= '9') || c === '-' || c === '+' || c === '.';
 }
 
-// Same set as .NET char.IsWhiteSpace (JS \s also matches U+FEFF and misses U+0085).
+// Unicode White_Space set (JS \s also matches U+FEFF and misses U+0085).
 const WHITESPACE = /[\t-\r\u0085\p{Zs}\u2028\u2029]/u;
 
 /** Why a wire name or alias cannot be read back, or `undefined` when it is valid. */

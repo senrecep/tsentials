@@ -1,40 +1,53 @@
 ---
-title: "tsentials/eq — Skill"
+title: "tsentials/eq"
 ---
 
-Use when you need composable, type-safe equality checks.
+Use it to define what "equal" means for a type once and reuse it. `Eq<A>` is `{ equals(a, b): boolean }`.
 
-## API
-
-```typescript
-import { Eq } from 'tsentials/eq';
-
-// Primitive instances
-Eq.number.equals(1, 1);   // true
-Eq.number.equals(NaN, NaN); // true (consistent with Ord.number); 0 and -0 are equal
-Eq.string.equals('a', 'b'); // false
-Eq.boolean.equals(true, true); // true
-Eq.date.equals(new Date('2024-01-01'), new Date('2024-01-01')); // true
-
-// Strict reference equality (any type)
-Eq.strict.equals(obj1, obj2); // uses ===
-
-// Derive Eq for custom types
-interface User { readonly id: number; readonly name: string; }
-
-const eqUser = Eq.struct<User>({ id: Eq.number, name: Eq.string });
-eqUser.equals({ id: 1, name: 'A' }, { id: 1, name: 'A' }); // true
-
-// Project before comparing
-const eqByName = Eq.contramap(Eq.string, (u: User) => u.name);
-
-// Array equality
-const eqNumArray = Eq.getArrayEq(Eq.number);
-eqNumArray.equals([1, 2], [1, 2]); // true
+```ts
+import { Eq } from 'tsentials/eq'; // the Eq<A> interface and the Eq namespace share one name
 ```
 
-## Patterns
+## Primitive instances
 
-- Use `Eq.struct` for deep structural equality on plain objects.
-- Use `Eq.contramap` to compare complex objects by a single field.
-- Use `Eq.getArrayEq` for element-wise array comparison.
+`Eq.strict` (`===` for any type), `Eq.string`, `Eq.number`, `Eq.boolean` and `Eq.date` (same timestamp).
+
+```ts
+import { Eq } from 'tsentials/eq';
+
+console.log(Eq.number.equals(Number.NaN, Number.NaN)); // true
+console.log(Eq.number.equals(0, -0)); // true
+console.log(Eq.date.equals(new Date('2024-01-01'), new Date('2024-01-01'))); // true
+console.log(Eq.strict.equals({ a: 1 }, { a: 1 })); // false (different objects)
+```
+
+## Derive equality for your types
+
+```ts
+import { Eq } from 'tsentials/eq';
+
+interface User {
+  readonly id: number;
+  readonly name: string;
+}
+
+const eqUser = Eq.struct<User>({ id: Eq.number, name: Eq.string });
+console.log(eqUser.equals({ id: 1, name: 'A' }, { id: 1, name: 'A' })); // true
+
+const eqById = Eq.contramap(Eq.number, (u: User) => u.id);
+console.log(eqById.equals({ id: 1, name: 'A' }, { id: 1, name: 'B' })); // true
+
+const eqNumbers = Eq.getArrayEq(Eq.number);
+console.log(eqNumbers.equals([1, 2], [1, 2]), eqNumbers.equals([1, 2], [1])); // true false
+```
+
+## Gotchas
+
+- `Eq.number` treats `NaN` as equal to `NaN` (so it agrees with `Ord.number`) and `0` as equal to `-0`.
+- `Eq.struct` compares only the keys you list. Extra fields on the objects are ignored. It is not a deep comparison unless the field instances are.
+- `Eq.string` and `Eq.boolean` use `===`.
+
+## Related
+
+- `tsentials-ord`: adds `compare` on top of `Eq`.
+- `tsentials-result`: `Result.equals(a, b, eq?)` takes an `Eq` for the success value.

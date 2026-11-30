@@ -1,7 +1,7 @@
 import { isBlockedAddress } from '../../src/http/blocked-address.js';
 import { isBlockedAddress as fromIndex } from '../../src/http/index.js';
 
-// Rows from the CSharpEssentials SsrfAddressPolicyTests.
+// Blocked and allowed address rows.
 const blocked = [
   // IPv4 ranges
   '0.0.0.0',
