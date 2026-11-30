@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.1.0](https://github.com/senrecep/tsentials/compare/v5.0.0...v5.1.0) (2026-11-30)
+
+
+### Added
+
+* **result:** add TypedResult with a single typed error, a JSON envelope and test helpers ([13f49f5](https://github.com/senrecep/tsentials/commit/13f49f5fa1c9a3186f12c5806bce562cf5525568))
+
+
+### Fixed
+
+* **http:** read asctime dates in Retry-After and Date headers as GMT ([13f49f5](https://github.com/senrecep/tsentials/commit/13f49f5fa1c9a3186f12c5806bce562cf5525568))
+
 ## [5.0.0](https://github.com/senrecep/tsentials/compare/v4.4.0...v5.0.0) (2026-11-30)
 
 
