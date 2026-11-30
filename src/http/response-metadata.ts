@@ -31,10 +31,13 @@ export function parseRetryAfter(
   return date === undefined ? undefined : Math.max(0, date - now);
 }
 
+const ASCTIME = /^[A-Za-z]{3} [A-Za-z]{3} [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/;
+
 function parseHttpDate(value: string | null): number | undefined {
   // Every HTTP-date format starts with the day name; `Date.parse` alone would read '-1' as a year.
   if (value === null || !/^[A-Za-z]{3,9},?\s/.test(value.trim())) return undefined;
-  const date = Date.parse(value);
+  // The asctime form has no zone, so `Date.parse` would read it in local time; HTTP-dates are GMT.
+  const date = Date.parse(ASCTIME.test(value.trim()) ? `${value.trim()} GMT` : value);
   return Number.isNaN(date) ? undefined : date;
 }
 

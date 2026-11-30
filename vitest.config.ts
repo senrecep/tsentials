@@ -7,6 +7,9 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     exclude: [...configDefaults.exclude, 'examples/**'],
+    // Benchmarks import the built package (`tsentials/...` resolves to dist/); Node loads it
+    // as is, so the numbers do not include the module runner's export getters.
+    server: { deps: { external: [/\/dist\//] } },
     reporters: ['default', 'junit'],
     outputFile: {
       junit: 'test-report.junit.xml',

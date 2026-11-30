@@ -1,0 +1,29 @@
+{
+  "for": [
+    { "operation": "capture", "ids": ["order-42"], "key": "7:capture|8:order-42" },
+    {
+      "name": "a space and a non-ASCII character fall back to the hash",
+      "operation": "capture",
+      "ids": ["tenant 7", "çay"],
+      "key": "h:0cmwiy5F8n5iWTy_VvAf8kCnCrqhCjVMemlOEo_HdTE"
+    }
+  ],
+  "fromMessage": [
+    { "messageId": "msg-1", "consumer": "billing", "key": "7:message|7:billing|5:msg-1" }
+  ],
+  "storageKeys": [
+    {
+      "namespace": "capture",
+      "scope": "tenant:t1",
+      "key": "abc",
+      "storageKey": "idem:v3:7:capture|9:tenant:t1|3:abc"
+    },
+    {
+      "name": "lengths are UTF-8 bytes",
+      "namespace": "http",
+      "scope": "global",
+      "key": "ü",
+      "storageKey": "idem:v3:4:http|6:global|2:ü"
+    }
+  ]
+}

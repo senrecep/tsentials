@@ -80,7 +80,7 @@ console.log(claim.sql.startsWith('WITH due AS (SELECT TOP (@p1)'), claim.values[
 - Claimed rows come back from the database unordered; the store sorts them by `occurredAt`, then `id`. With `outboxClaimSql` alone, sort them yourself.
 - `add` inserts all messages in one statement. SQL Server allows 2 100 parameters, 5 per message: at most 400 messages per `add`. `release` sends one statement per 500 ids.
 - The database picks the batch in its collation order, the store re-sorts in JavaScript string order: with custom ids and equal `occurredAt` the two can differ. Lower-case UUIDv7 ids agree everywhere.
-- Only the SQLite dialect runs in the test suite; PostgreSQL and SQL Server statements are checked as text. Run `describeOutboxStoreContract` against your database.
+- The contract passes on SQLite (test suite), PostgreSQL 17 and SQL Server 2022 (CI, `examples/outbox-sql`). Run `describeOutboxStoreContract` against your own database version.
 - An aborted signal rejects before the statement runs; the signal is also passed to `query`.
 
 ## Gotchas

@@ -350,6 +350,42 @@ console.log(Result.equals(Result.success({ id: 1 }), Result.success({ id: 1 }), 
 console.log(Result.always(Result.failure(e1), (r) => (r.ok ? 'success' : 'failure'))); // failure
 ```
 
+### TypedResult: one typed error
+
+`TypedResult<T, E>` is `{ ok: true; value: T } | { ok: false; error: E }`. It holds ONE error, and `E` is a union told apart by its `type` string. `TypedResult.match` needs a handler for every `type`, so a new error kind is a compile error until you handle it. It is exported from `tsentials/result` only.
+
+```ts
+import { Err, type NotFoundError } from 'tsentials/errors';
+import { TypedResult } from 'tsentials/result';
+
+type OutOfStock = { type: 'OutOfStock'; sku: string };
+type PlaceError = NotFoundError | OutOfStock;
+
+const place = (sku: string): TypedResult<string, PlaceError> => {
+  if (sku === 'gone') return TypedResult.failure(Err.notFound('Product.NotFound', 'No such product'));
+  if (sku === 'empty') return TypedResult.failure({ type: 'OutOfStock', sku });
+  return TypedResult.success(`order-${sku}`);
+};
+
+const status = (sku: string) =>
+  TypedResult.match(place(sku), {
+    ok: () => 201,
+    NotFound: () => 404,
+    OutOfStock: () => 409,
+  });
+console.log(status('a1'), status('gone'), status('empty')); // 201 404 409
+
+// recover handles one kind; it leaves the error union.
+const backordered = TypedResult.recover(place('empty'), 'OutOfStock', (e) => TypedResult.success(`backorder-${e.sku}`));
+console.log(backordered); // { ok: true, value: 'backorder-empty' }
+
+// Collections stop at the first error (Result.and collects them all).
+console.log(TypedResult.traverse(['a', 'gone', 'empty'], place).ok); // false
+console.log(TypedResult.toJSON(place('empty'))); // { case: 'OutOfStockError', value: { type: 'OutOfStock', sku: 'empty' } }
+```
+
+See the `tsentials-result` skill for the full list: `then`, `ensure`, `mapError`, `try`, `combine`, `partition`, `traverseAsync`, `toResult`, `fromJSON` and `equals`.
+
 ---
 
 ## Maybe\<T\>

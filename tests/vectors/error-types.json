@@ -1,0 +1,52 @@
+{
+  "types": [
+    { "type": "Failure", "numericType": 0 },
+    { "type": "Unexpected", "numericType": 1 },
+    { "type": "Validation", "numericType": 2 },
+    { "type": "Conflict", "numericType": 3 },
+    { "type": "NotFound", "numericType": 4 },
+    { "type": "Unauthorized", "numericType": 5 },
+    { "type": "Forbidden", "numericType": 6 },
+    { "type": "Unknown", "numericType": 7 },
+    { "type": "Domain", "numericType": 8 }
+  ],
+  "toJSON": [
+    {
+      "error": {
+        "code": "Order.Closed",
+        "description": "The order is closed.",
+        "type": "Domain",
+        "metadata": { "field": "status", "attempt": 2 }
+      },
+      "json": {
+        "code": "Order.Closed",
+        "description": "The order is closed.",
+        "type": "Domain",
+        "numericType": 8,
+        "metadata": { "field": "status", "attempt": 2 }
+      }
+    }
+  ],
+  "fromJSON": [
+    {
+      "name": "numericType only",
+      "json": { "code": "X", "description": "x", "numericType": 7 },
+      "error": { "code": "X", "description": "x", "type": "Unknown", "numericType": 7 }
+    },
+    {
+      "name": "numeric type",
+      "json": { "code": "X", "description": "x", "type": 8 },
+      "error": { "code": "X", "description": "x", "type": "Domain", "numericType": 8 }
+    },
+    {
+      "name": "unrecognised type name",
+      "json": { "code": "X", "description": "x", "type": "Nope" },
+      "error": { "code": "X", "description": "x", "type": "Unknown", "numericType": 7 }
+    },
+    {
+      "name": "PascalCase keys and a lower-case type name",
+      "json": { "Code": "X", "Description": "x", "Type": "notfound" },
+      "error": { "code": "X", "description": "x", "type": "NotFound", "numericType": 4 }
+    }
+  ]
+}

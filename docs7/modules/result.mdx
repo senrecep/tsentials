@@ -21,6 +21,7 @@ npm install tsentials
 ```ts ignore
 import { Result, chain, ResultChain, fromAsync, ResultAsync, maybeToResult, resultToMaybe } from 'tsentials/result';
 import type { VoidResult } from 'tsentials/result';
+import { TypedResult, TypedResultUnwrapError } from 'tsentials/result';   // subpath only
 import { Err, ErrorType } from 'tsentials/errors';
 ```
 
@@ -217,6 +218,107 @@ console.log(Result.equals(revived, Result.success(3))); // true
 console.log(Result.firstError(Result.fromJSON(JSON.parse('{"value":3}'))).code); // Result.InvalidJson
 ```
 
+## TypedResult: one typed error
+
+`TypedResult<T, E>` is `{ ok: true; value: T } | { ok: false; error: E }`. It holds ONE error. `E` must have a string `type`; a union of such types is told apart by `type`. `AppError<K>` fits (`NotFoundError | ConflictError`), and so does a plain object like `{ type: 'OutOfStock'; sku: string }`. Use it when the caller must handle each known error kind. Use `Result<T>` when a failure can carry several errors (validation).
+
+`TypedResult` and `TypedResultUnwrapError` are exported from `tsentials/result` only, not from `tsentials`.
+
+```ts
+import { type ConflictError, Err, type NotFoundError } from 'tsentials/errors';
+import { Result, TypedResult } from 'tsentials/result';
+
+type OutOfStock = { type: 'OutOfStock'; sku: string };
+type OrderError = NotFoundError | ConflictError | OutOfStock;
+
+const place = (sku: string): TypedResult<string, OrderError> => {
+  if (sku === 'gone') return TypedResult.failure(Err.notFound('Product.NotFound', 'No such product'));
+  if (sku === 'dup') return TypedResult.failure(Err.conflict('Order.Duplicate', 'Already placed'));
+  if (sku === 'empty') return TypedResult.failure({ type: 'OutOfStock', sku });
+  return TypedResult.success(`order-${sku}`);
+};
+
+// match needs a handler for every error type; a missing one is a compile error.
+const status = (sku: string): number =>
+  TypedResult.match(place(sku), { ok: () => 201, NotFound: () => 404, Conflict: () => 409, OutOfStock: () => 409 });
+console.log(status('a1'), status('gone')); // 201 404
+
+// is / getError narrow to one kind.
+const r = place('empty');
+console.log(TypedResult.getError(r, 'OutOfStock')?.sku); // empty
+console.log(TypedResult.is(r, 'NotFound')); // false
+
+// then adds the step's errors to the union; recover removes the handled kind.
+const charged = TypedResult.then(place('a1'), (id) => TypedResult.success(`${id}-paid`));
+console.log(charged); // { ok: true, value: 'order-a1-paid' }
+const recovered = TypedResult.recover(r, 'OutOfStock', (e) => TypedResult.success(`backorder-${e.sku}`));
+// recovered: TypedResult<string, NotFoundError | ConflictError>
+console.log(recovered); // { ok: true, value: 'backorder-empty' }
+
+// ensure, mapError, tap, tapError, unwrapOr, unwrap
+const small = TypedResult.ensure(TypedResult.success<number, OutOfStock>(12), (n) => n < 10, { type: 'TooMany' as const });
+console.log(TypedResult.unwrapOr(small, 0)); // 0
+
+// try catches only the thrown values the guard accepts; everything else is rethrown.
+class StockError extends Error {
+  constructor(readonly sku: string) { super('out of stock'); }
+}
+const reserved = TypedResult.try(
+  () => { throw new StockError('b2'); },
+  (e): e is StockError => e instanceof StockError,
+  (e): OutOfStock => ({ type: 'OutOfStock', sku: e.sku }),
+);
+console.log(reserved); // { ok: false, error: { type: 'OutOfStock', sku: 'b2' } }
+
+// To a Result: an AppError is kept as is; other errors need a mapper.
+console.log(Result.firstError(TypedResult.toResult(place('gone'), (e) => (e.type === 'OutOfStock' ? Err.conflict('Stock', e.sku) : e))).code); // Product.NotFound
+```
+
+### Combine and async
+
+`combine`, `sequence`, `traverse` and `traverseAsync` stop at the FIRST error, because a `TypedResult` has one error. `Result.and`, `Result.combine` and `Result.traverse` collect every error. `partition` keeps them all.
+
+```ts
+import { TypedResult } from 'tsentials/result';
+
+type Bad = { type: 'Bad'; n: number };
+const check = (n: number): TypedResult<number, Bad> => (n > 0 ? TypedResult.success(n) : TypedResult.failure({ type: 'Bad', n }));
+
+console.log(TypedResult.combine(check(1), TypedResult.success('x'))); // { ok: true, value: [ 1, 'x' ] }
+console.log(TypedResult.traverse([1, -2, -3], check)); // { ok: false, error: { type: 'Bad', n: -2 } }
+console.log(TypedResult.partition([check(1), check(-2), check(-3)]).errors.length); // 2
+
+// Sequential by default; with concurrency, no new item starts after a failure, and the
+// answer is the failure of the earliest item. The caller's abort rejects with signal.reason.
+const all = await TypedResult.traverseAsync([1, 2, 3], async (n, signal) => check(n), { concurrency: 2 });
+console.log(all); // { ok: true, value: [ 1, 2, 3 ] }
+console.log(await TypedResult.mapAsync(check(2), async (n) => n * 10)); // { ok: true, value: 20 }
+```
+
+### JSON envelope and equality
+
+`toJSON(r, caseOf?)` writes `{ case, value }`: `{ case: 'Success', value }`, or for a failure `` `${error.type}Error` `` with the error as the value (an AppError goes through `Err.toJSON`). `fromJSON<T, E>(json, cases)` reads it back as `Result<TypedResult<T, E>>`. `cases.Success` decodes the value; every other key decodes the error of that case. Pass `T` and `E` explicitly.
+
+```ts
+import { Err, type NotFoundError } from 'tsentials/errors';
+import { Result, TypedResult } from 'tsentials/result';
+
+const r: TypedResult<number, NotFoundError> = TypedResult.failure(Err.notFound('User.NotFound', 'No user'));
+const text = JSON.stringify(TypedResult.toJSON(r));
+console.log(text); // {"case":"NotFoundError","value":{"code":"User.NotFound","description":"No user","type":"NotFound","numericType":4}}
+
+const back = TypedResult.fromJSON<number, NotFoundError>(JSON.parse(text), {
+  Success: (v) => (typeof v === 'number' ? Result.success(v) : Result.failure(Err.validation('Value.Invalid', 'Not a number'))),
+  NotFoundError: (v) => Result.map(Err.fromJSON(v), (e) => e as NotFoundError),
+});
+console.log(back.ok && TypedResult.equals(back.value, r)); // true
+console.log(Result.firstError(TypedResult.fromJSON({ case: 'Nope', value: 1 }, { Success: Result.success })).code); // TypedResult.UnknownCase
+```
+
+- Not an object with exactly the keys `case` (a string) and `value`: Validation failure `TypedResult.InvalidJson`. A case with no decoder: `TypedResult.UnknownCase`. A decoder failure is returned as is.
+- `JSON.stringify` drops an `undefined` value, so `TypedResult.success(undefined)` does not read back.
+- `equals(a, b, { value?, error? })`: values with the `Eq` or `===`; errors with the `Eq`, else `Err.equals` when both look like an AppError, else `===`.
+
 ## API reference
 
 ### Result: create and inspect
@@ -301,6 +403,27 @@ Entry: `chain(result)` or `ResultChain.of(result)`. `ResultChain.fromPromise(pro
 
 `jsonResultSerializer` turns a `Result` into JSON text and back (`ResultSerializer` is its interface). `deserialize` returns `undefined` when the text is not a serialized result, and revives errors the way `Err.fromJSON` reads them. It is exported from `tsentials/result`; `tsentials/mediator` re-exports it.
 
+### TypedResult
+
+| Function | Notes |
+|----------|-------|
+| `success(value)`, `failure(error)` | Frozen results |
+| `isSuccess(r)`, `isFailure(r)`, `is(r, type)` | Type guards; `is` narrows the error to that kind |
+| `getError(r, type)` | The error of that kind, else `undefined` |
+| `match(r, { ok, [type]: fn })` | A handler per error `type`, checked at compile time. The `type` values must be string literals. At run time an error type with no own handler throws `TypeError` |
+| `map`, `then`, `ensure(r, pred, err \| (v) => err)`, `mapError`, `tap`, `tapError` | `then` and `ensure` add their errors to the union |
+| `recover(r, type, fn)` | `fn` returns a `TypedResult`; the result type drops the handled kind and adds `fn`'s errors. A union or wide `type` drops nothing |
+| `try(fn, isError, toError?)` | Catches only thrown values that pass `isError`; rethrows the rest |
+| `unwrap(r)`, `unwrapOr(r, fallback)` | `unwrap` throws `TypedResultUnwrapError` (`error` holds the error; the message names its type) |
+| `combine(...rs)`, `sequence(rs)`, `traverse(items, fn)` | Stop at the first error |
+| `partition(rs)` | `{ values, errors }`, never fails |
+| `thenAsync`, `mapAsync`, `traverseAsync(items, fn, { concurrency?, signal? })` | `traverseAsync` keeps order, starts no new item after a failure, rejects with `signal.reason` on the caller's abort and `RangeError` on a bad `concurrency` |
+| `toResult(r, toAppError?)` | `Result<T>`; `toAppError` is required unless `E` is an AppError |
+| `toJSON(r, caseOf?)`, `fromJSON<T, E>(json, cases)` | `{ case, value }` envelope; `TypedResult.InvalidJson` (also when an error decoder returns no object with a string `type`), `TypedResult.UnknownCase` |
+| `equals(a, b, { value?, error? })` | `Eq` options; default `===`, `Err.equals` for two AppErrors |
+
+Types: `TypedError` (`{ type: string }`), `ErrorOfType<E, K>`, `TypedResultHandlers`, `TypedResultJson`, `TypedResultJsonCases`, `TypedResultEqualsOptions`. Test helpers: `expectSuccess(r)` and `expectFailureOf(r, type)` in `tsentials/testing`.
+
 ### Removed in 5.0
 
 These were deprecated in 4.3 and removed in 5.0, also from `ResultChain` and `ResultAsync`. See `docs/MIGRATION-5.md`.
@@ -319,6 +442,9 @@ These were deprecated in 4.3 and removed in 5.0, also from `ResultChain` and `Re
 
 ## Gotchas
 
+- `TypedResult` holds one `error`, not `errors`, and its collection functions stop at the first error. Do not pass a `TypedResult` to `Result.*` functions; convert with `TypedResult.toResult`.
+- `TypedResult.match` needs literal error `type` values. With `type: string`, or with an error type named `ok`, the handlers do not compile; use `TypedResult.is` or `isFailure` instead.
+- `TypedResult.sequence` takes results; `Result.sequence` takes promises. `TypedResult.traverse` passes `(item, index)` to `fn`; `traverseAsync` passes `(item, signal)`.
 - Bind has three names. `Result.then(r, fn)` (static), `ResultChain.bind(fn)`, `ResultAsync.andThen(fn)`. Never call `.then()` on a chain or a `ResultAsync` to bind.
 - Errors use `error.description`, not `.message`. With `noUncheckedIndexedAccess`, read `errors[0]?.code`.
 - `Result.try` exists. `Result.trySync` does not.

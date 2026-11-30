@@ -1,0 +1,17 @@
+{
+  "name": "OrderStatus",
+  "definition": {
+    "Pending": {},
+    "InProgress": { "aliases": ["started"] },
+    "HTTPError": {},
+    "Shipped": "sent",
+    "Unknown": { "value": 100, "fallback": true }
+  },
+  "members": [
+    { "name": "Pending", "wireName": "pending", "value": 0 },
+    { "name": "InProgress", "wireName": "in_progress", "value": 1 },
+    { "name": "HTTPError", "wireName": "http_error", "value": 2 },
+    { "name": "Shipped", "wireName": "sent", "value": 3 },
+    { "name": "Unknown", "wireName": "unknown", "value": 100 }
+  ]
+}

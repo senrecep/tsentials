@@ -40,6 +40,19 @@ describe('parseRetryAfter', () => {
     expect(parseRetryAfter('Wed, 21 Oct 2026 07:27:00 GMT', now)).toBe(0);
   });
 
+  it('reads the asctime form as GMT whatever the local time zone', () => {
+    const tz = process.env['TZ'];
+    process.env['TZ'] = 'Europe/Istanbul';
+    try {
+      const now = Date.parse('Wed, 21 Oct 2015 07:28:00 GMT');
+      expect(parseRetryAfter('Wed Oct 21 07:28:30 2015', now)).toBe(30_000);
+      expect(parseRetryAfter('Wed Oct  1 07:28:30 2015', now)).toBe(0);
+    } finally {
+      if (tz === undefined) delete process.env['TZ'];
+      else process.env['TZ'] = tz;
+    }
+  });
+
   it.each([null, '', '-1', '1.5', 'soon', 'Wed, not a date'])(
     'returns undefined for %s',
     (value) => {
