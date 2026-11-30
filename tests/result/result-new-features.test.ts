@@ -46,6 +46,13 @@ describe('Result.partition', () => {
     expect(p.err).toBe(p.errors);
   });
 
+  it('keeps the 5.1 shape for deep equality and JSON', () => {
+    const p = Result.partition([Result.success(1)]);
+    expect(Object.keys(p)).toEqual(['ok', 'err']);
+    expect(p).toStrictEqual({ ok: [1], err: [] });
+    expect(JSON.stringify(p)).toBe('{"ok":[1],"err":[]}');
+  });
+
   it('separates successes and failures', () => {
     const { ok, err } = Result.partition([
       Result.success(1),

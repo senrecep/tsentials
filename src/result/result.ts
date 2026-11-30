@@ -860,7 +860,11 @@ export const Result = {
       if (r.ok) values.push(r.value);
       else errors.push(...r.errors);
     }
-    return { values, errors, ok: values, err: errors };
+    // values/errors are non-enumerable until 6.0 so deep equality and JSON output stay as in 5.1.
+    return Object.defineProperties(
+      { ok: values, err: errors },
+      { values: { value: values }, errors: { value: errors } },
+    ) as ResultPartition<T>;
   },
 
   // ─── TRAVERSE ──────────────────────────────────────────────────────────────

@@ -562,7 +562,7 @@ assert.equal(Eq.strict.equals(items[0], 1), true);
 
 ## result: ok and err of partition
 
-Why: `TypedResult.partition` and `Maybe.partition` name the success values `values`. `Result.partition` and `ResultAsync.partition` now return `values` and `errors` too. `ok` and `err` are the same arrays under the old names.
+Why: `TypedResult.partition` and `Maybe.partition` name the success values `values`. `Result.partition` and `ResultAsync.partition` now return `values` and `errors` too. `ok` and `err` are the same arrays under the old names. In 5.x only `ok` and `err` are enumerable, so deep equality and `JSON.stringify` give the 5.1 output; 6.0 keeps only `values` and `errors`.
 
 ```ts ignore
 const { ok, err } = Result.partition(results);
