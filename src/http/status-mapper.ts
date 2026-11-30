@@ -1,5 +1,5 @@
 import type { AppError } from '../errors/app-error.js';
-import { Err } from '../errors/app-error.js';
+import { Err, resolveErrorType } from '../errors/app-error.js';
 import { ErrorMetadata } from '../errors/error-metadata.js';
 import { ErrorType } from '../errors/error-type.js';
 
@@ -86,18 +86,6 @@ export function httpStatusToError(status: number, description?: string): AppErro
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const errorTypes: readonly ErrorType[] = Object.values(ErrorType);
-
-/** Accepts `type` as an ErrorType name or as its numeric ordinal (`numericType`). */
-const toErrorType = (type: unknown, numericType: unknown, fallback: ErrorType): ErrorType => {
-  if (typeof type === 'string' && errorTypes.includes(type as ErrorType)) return type as ErrorType;
-  const ordinal = typeof type === 'number' ? type : numericType;
-  if (typeof ordinal === 'number' && Number.isInteger(ordinal) && errorTypes[ordinal]) {
-    return errorTypes[ordinal];
-  }
-  return fallback;
-};
-
 const problemDescription = (body: unknown): string | undefined => {
   if (!isRecord(body)) return undefined;
   if (typeof body['detail'] === 'string') return body['detail'];
@@ -110,7 +98,8 @@ const problemDescription = (body: unknown): string | undefined => {
  *
  * When the body has an `errors` extension, one AppError is produced per entry:
  * - list `[{ code, description, type?, numericType?, metadata? }]`: `type` is used when it
- *   is a valid ErrorType (name or numeric ordinal), otherwise `Validation`; plain-string
+ *   is an ErrorType name (any case) or numeric ordinal, otherwise `Validation` (an
+ *   unrecognised type is not read as `Unknown`, so a 400 stays non-retryable); plain-string
  *   entries use the `Http.{status}` code and `Validation`;
  * - dictionary `{ key: string[] | string }` (the common validation-problem shape), one error
  *   per message with `key` as the code and type `Validation`.
@@ -146,7 +135,7 @@ export function problemDetailsToErrors(status: number, body: unknown): AppError[
       if (typeof code !== 'string' || typeof description !== 'string') continue;
       parsed.push(
         createError(
-          toErrorType(type, numericType, untypedType),
+          resolveErrorType(type, numericType, untypedType) ?? untypedType,
           code,
           description,
           isRecord(metadata) ? ErrorMetadata.fromRecord(metadata) : undefined,

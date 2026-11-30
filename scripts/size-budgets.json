@@ -19,7 +19,7 @@
   "tsentials/tree": 990,
   "tsentials/record": 710,
   "tsentials/string": 440,
-  "tsentials/uuid": 490,
+  "tsentials/uuid": 1280,
   "tsentials/validation": 9210,
   "tsentials/resilience": 8610,
   "tsentials/pagination": 8750,

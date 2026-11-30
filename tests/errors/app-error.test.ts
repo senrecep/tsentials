@@ -515,14 +515,41 @@ describe('Err.fromJSON', () => {
     expect(r.ok && r.value.type).toBe(ErrorType.NotFound);
   });
 
+  it.each([
+    { type: 'Bogus' },
+    { type: 'Domain', numericType: 'x' },
+    { type: 9 },
+    { type: -1 },
+    { numericType: 42 },
+    { type: true, numericType: 8 },
+  ])('reads an unrecognised but well-formed type %o as Unknown', (type) => {
+    const r = Err.fromJSON({ code: 'X', description: 'x', ...type });
+    expect(r).toEqual({ ok: true, value: Err.unknown('X', 'x') });
+  });
+
+  it('falls back to numericType when type is not an integer', () => {
+    const r = Err.fromJSON({ code: 'X', description: 'x', type: 1.5, numericType: 2 });
+    expect(r.ok && r.value.type).toBe(ErrorType.Validation);
+  });
+
+  it('describes a missing or wrong-shaped type', () => {
+    const r = Err.fromJSON({ code: 'X', description: 'x', type: null });
+    expect(!r.ok && r.errors[0]?.description).toBe(
+      'error.type must be a string or integer ErrorType.',
+    );
+  });
+
   it('rejects bad shapes with the offending path', () => {
     expect(invalidPath(null)).toBe('error');
     expect(invalidPath([])).toBe('error');
     expect(invalidPath({ description: 'x', type: 'Failure' })).toBe('error.code');
     expect(invalidPath({ code: 'X', description: 1, type: 'Failure' })).toBe('error.description');
-    expect(invalidPath({ code: 'X', description: 'x', type: 'Bogus' })).toBe('error.type');
-    expect(invalidPath({ code: 'X', description: 'x', type: 9 })).toBe('error.type');
     expect(invalidPath({ code: 'X', description: 'x' })).toBe('error.type');
+    expect(invalidPath({ code: 'X', description: 'x', type: true })).toBe('error.type');
+    expect(invalidPath({ code: 'X', description: 'x', type: {} })).toBe('error.type');
+    expect(invalidPath({ code: 'X', description: 'x', type: 1.5 })).toBe('error.type');
+    expect(invalidPath({ code: 'X', description: 'x', type: '' })).toBe('error.type');
+    expect(invalidPath({ code: 'X', description: 'x', numericType: '2' })).toBe('error.type');
     expect(invalidPath({ code: 'X', description: 'x', type: 'Failure', metadata: [1] })).toBe(
       'error.metadata',
     );

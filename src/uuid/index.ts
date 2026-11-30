@@ -6,6 +6,9 @@
 const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
 // 12 bits of rand_a plus the 6 bits beside the variant, the counter layout of the C# Guider version 7.
 const MAX_SEQUENCE = 0x3ffff;
+const MAX_MS = 2 ** 48 - 1;
+
+export { createUuidv5, UuidNamespaces, uuidv5 } from './v5.js';
 
 let lastMs = -1;
 let sequence = 0;
@@ -27,9 +30,24 @@ function format(ms: number, b: Uint8Array): string {
   return s;
 }
 
-/** A new UUIDv7 string (lowercase, hyphenated) with the current time and 74 random bits. */
-export function uuidv7(): string {
-  return format(Date.now(), globalThis.crypto.getRandomValues(new Uint8Array(16)));
+/**
+ * A new UUIDv7 string (lowercase, hyphenated) with 74 random bits. The timestamp is the current
+ * time, or `at`: a `Date`, Unix milliseconds or a clock such as a `DateTimeProvider`.
+ * Throws `RangeError` when the (floored) milliseconds are NaN or outside 0..2^48 - 1.
+ * It never touches the {@link monotonicUuidv7} state.
+ */
+export function uuidv7(at?: Date | number | { utcNowMs(): number }): string {
+  const ms = Math.floor(
+    at === undefined
+      ? Date.now()
+      : typeof at === 'number'
+        ? at
+        : typeof (at as { utcNowMs?: unknown }).utcNowMs === 'function'
+          ? (at as { utcNowMs(): number }).utcNowMs()
+          : (at as Date).getTime(), // not instanceof: a Date from another realm must work too
+  );
+  if (!(ms >= 0 && ms <= MAX_MS)) throw new RangeError(`uuidv7: timestamp out of range: ${ms}`);
+  return format(ms, globalThis.crypto.getRandomValues(new Uint8Array(16)));
 }
 
 /**

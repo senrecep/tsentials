@@ -39,7 +39,7 @@ src/
   union/          — Union<T> discriminated union utility
   json/           — Json types, isJson/isJsonObject guards, safeJsonParse(), safeJsonStringify(), parseAndValidate()
   string/         — String case conversion (toPascalCase, toCamelCase, toKebabCase, toSnakeCase, toMacroCase, toTrainCase, toTitleCase, toUnderscoreCamelCase)
-  uuid/           - RFC 9562 UUIDv7 generators (uuidv7, monotonicUuidv7)
+  uuid/           — RFC 9562 UUIDv7 generators (uuidv7, uuidv7(at), monotonicUuidv7) and name-based UUIDv5 (uuidv5, createUuidv5, UuidNamespaces)
   function/       — pipe, flow, identity, constant, flip — function composition
   array/          — NonEmptyArray<T>, head/tail/last/init, isNonEmpty, asNonEmptyArray
   eq/             — Eq<T> equality type class (strict/string/number/boolean/date, contramap, struct, getArrayEq)
@@ -108,6 +108,7 @@ Result.and([r1, r2])                         // all succeed → Result<T[]>, col
 Result.or([r1, r2])                          // first success, else all errors
 Result.combine(r1, r2, r3)                   // heterogeneous → Result<[T1, T2, T3]>
 Result.flatten(Result.success(r))            // Result<Result<T>> → Result<T>
+Result.equals(a, b, eq?)                     // values with eq (default ===), errors in order with Err.equals
 Result.always(r, fn)                         // unconditional — returns fn result
 Result.traverse(items, fn)                   // A[] → (A → Result<B>) → Result<B[]>, collects ALL errors
 await Result.traverseAsync(items, async (item, signal) => ..., { concurrency: 4, signal })
@@ -303,7 +304,7 @@ await RequestBuilder.post('/users').json({ name: 'Alice' }).send<User>();
 // Status → ErrorType: 400/411/413-417/422→Validation, 401/407→Unauthorized, 403→Forbidden,
 //   404/410→NotFound, 409/412/429→Conflict, 408/≥500→Unexpected, other (402/405/406…)→Failure
 // ProblemDetails `errors` (list or dictionary) → one AppError per entry (problemDetailsToErrors);
-//   entries without a valid `type` are Validation (an untyped `errors` list carries validation errors)
+//   `type` is a name (any case) or ordinal; entries without a known `type` are Validation (an untyped `errors` list carries validation errors)
 // JSON 2xx with an empty/null body → NotFound (code 'NotFound'), except fetchResult.delete → success(undefined)
 
 import { HttpCodes } from 'tsentials/http';
@@ -318,7 +319,7 @@ HttpCodes.Unauthorized // 401
 HttpCodes.Forbidden    // 403
 HttpCodes.NotFound     // 404
 HttpCodes.Conflict     // 409
-// ... 21 total constants
+// ... 40 total constants (all CSharpEssentials HttpCodes)
 ```
 
 ### Union\<T\>
@@ -389,6 +390,20 @@ toTrainCase('hello_world')           // "Hello-World"
 toTitleCase('helloWorld')            // "Hello World"
 toUnderscoreCamelCase('helloWorld')  // "_helloWorld"
 ```
+
+### UUID
+
+```typescript
+import { uuidv7, monotonicUuidv7, uuidv5, createUuidv5, UuidNamespaces } from 'tsentials/uuid';
+
+uuidv7()                       // random UUIDv7, timestamp = Date.now()
+uuidv7(at)                     // at: Date | Unix ms | { utcNowMs() } (DateTimeProvider); RangeError if out of 0..2^48-1
+monotonicUuidv7()              // sorts after every earlier call in this process
+await uuidv5(UuidNamespaces.dns, 'python.org')  // Web Crypto SHA-1; bad namespace / lone surrogate → rejects TypeError
+createUuidv5((d) => createHash('sha1').update(d).digest())(UuidNamespaces.url, name)  // sync; throws TypeError
+```
+
+v5 ids are deterministic (anyone with namespace + name can compute them) and v7 ids leak their timestamp: never use either as a secret.
 
 ### Function (pipe & flow)
 
@@ -534,10 +549,14 @@ Err.fromException(e, ErrorType.Unexpected, 'Net.Failed') // explicit type + code
 Err.combine(e1, [e2, e3], e4)                            // flat array
 Err.equals(a, b)                                         // code + description + type + metadata (Object.is per key)
 JSON.stringify(err)                                      // toJSON: { code, description, type, numericType, metadata? }
+Err.fromJSON(json)                                       // Result<AppError>; a type name/ordinal it does not know → Unknown;
+                                                         // both type and numericType missing/wrong-shaped → 'AppError.InvalidJson'
 
 // Exception metadata keys: exceptionType, exceptionMessage, exceptionStackTrace (NOT exceptionStack),
 // plus nested innerException map when error.cause is an Error.
 ErrorMetadata.combine(base, extra)                       // first wins on key collision
+ErrorMetadata.forField('email')                          // Map { 'field' => 'email' } — key is ErrorMetadata.FIELD_KEY
+ErrorMetadata.getField(err.metadata)                     // string | undefined (missing or non-string → undefined)
 ```
 
 ### Time extensions
@@ -603,6 +622,10 @@ const policy = ResiliencePolicy.create()
   .withRetry({ maxAttempts: 3, delay: 200 })   // defaults: 3 retries, 1000 ms, exponential
   .withCircuitBreaker()                        // defaults: minimumThroughput 10, 60 s window, 30 s break, ratio 0.5
   .withTimeout(5_000);                         // per attempt; failure code 'Resilience.Timeout'
+
+ResiliencePolicy.create().withRetry({ maxAttempts: 5, delay: 200, useJitter: true, maxDelay: 5_000 });
+// useJitter (default false): each backoff delay is scaled by a random factor in [0.75, 1.25); Retry-After waits are not jittered
+// maxDelay (0 … 1 day, default none): caps the backoff delay after jitter
 
 const user = await policy.execute((signal) => fetchResult.get<User>('/users/42', { signal }), { signal });
 // open circuit → failure 'Resilience.CircuitBroken'
@@ -701,7 +724,7 @@ Codes: `Idempotency.InFlight` (Conflict, 409 + Retry-After), `Idempotency.KeyReu
 - `"sideEffects": false` in package.json for full tree-shaking
 
 ## Testing
-Vitest. `npm test` runs all 3114 tests across 82 test files (7 skipped by design: the store contract's `extend` scenarios for a store without `extend`).
+Vitest. `npm test` runs all 3680 tests across 96 test files (7 skipped by design: the store contract's `extend` scenarios for a store without `extend`).
 Test files mirror src/ structure under `tests/`.
 
 ## Publishing

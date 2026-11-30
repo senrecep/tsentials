@@ -7,6 +7,7 @@ import {
   idempotencyScopes,
   idempotent,
 } from '../../src/idempotency/index.js';
+import { jsonResultSerializer } from '../../src/mediator/index.js';
 import { Result } from '../../src/result/index.js';
 import { createFakeDateTimeProvider } from '../../src/time/index.js';
 
@@ -160,6 +161,22 @@ describe('idempotent', () => {
     expect(calls).toBe(3);
     const replayed = await capture(cmd);
     expect(!replayed.ok && replayed.errors[0]?.type).toBe(ErrorType.Validation);
+  });
+
+  it('replays a stored failure whose type this version does not know as Unknown', async () => {
+    const store = new InMemoryIdempotencyStore();
+    // A record written by a newer version, with an ErrorType this version lacks.
+    const serializer = {
+      serialize: (r: Result<unknown>) =>
+        JSON.stringify(r).replace('"Conflict","numericType":3', '"Domain","numericType":8'),
+      deserialize: jsonResultSerializer.deserialize,
+    };
+    const fn = vi.fn((_: Cmd) => Result.failure<number>(Err.conflict('Pay.Rule', 'rule')));
+    const capture = idempotent(fn, { ...options(store), serializer });
+    await capture(cmd);
+    const replayed = await capture(cmd);
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(replayed).toEqual(Result.failure(Err.unknown('Pay.Rule', 'rule')));
   });
 
   it('releases failures with storeFailures: false', async () => {

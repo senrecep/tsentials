@@ -1,16 +1,6 @@
-const encoder = new TextEncoder();
+import { toHex, utf8 } from '../uuid/v5.js';
 
-/** UTF-8 bytes of a string. */
-export function utf8(text: string): Uint8Array<ArrayBuffer> {
-  return encoder.encode(text);
-}
-
-/** Lowercase hex of the bytes. */
-export function toHex(bytes: Uint8Array): string {
-  let out = '';
-  for (const byte of bytes) out += byte.toString(16).padStart(2, '0');
-  return out;
-}
+export { isWellFormed, sha1, toHex, utf8 } from '../uuid/v5.js';
 
 /** Base64url without padding. */
 export function toBase64Url(bytes: Uint8Array): string {
@@ -36,30 +26,14 @@ export function fromBase64(text: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-async function digest(algorithm: 'SHA-1' | 'SHA-256', data: BufferSource): Promise<Uint8Array> {
-  return new Uint8Array(await globalThis.crypto.subtle.digest(algorithm, data));
-}
-
 /** SHA-256 through the global Web Crypto API. */
-export function sha256(data: BufferSource): Promise<Uint8Array> {
-  return digest('SHA-256', data);
-}
-
-/** SHA-1 through the global Web Crypto API (used only for UUIDv5). */
-export function sha1(data: BufferSource): Promise<Uint8Array> {
-  return digest('SHA-1', data);
+export async function sha256(data: BufferSource): Promise<Uint8Array> {
+  return new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', data));
 }
 
 /** Hex SHA-256 of the UTF-8 bytes of a string. */
 export async function sha256Hex(text: string): Promise<string> {
   return toHex(await sha256(utf8(text)));
-}
-
-const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
-
-/** True when the string has no lone surrogate, so its UTF-8 form is well defined. */
-export function isWellFormed(text: string): boolean {
-  return !LONE_SURROGATE.test(text);
 }
 
 /**

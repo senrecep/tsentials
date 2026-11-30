@@ -1,4 +1,13 @@
-import { monotonicUuidv7, uuidv7 } from '../../src/uuid/index.js';
+import { createHash } from 'node:crypto';
+import { runInNewContext } from 'node:vm';
+import { createFakeDateTimeProvider } from '../../src/time/index.js';
+import {
+  createUuidv5,
+  monotonicUuidv7,
+  UuidNamespaces,
+  uuidv5,
+  uuidv7,
+} from '../../src/uuid/index.js';
 
 const PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const timestampOf = (id: string) => Number.parseInt(id.replace(/-/g, '').slice(0, 12), 16);
@@ -84,5 +93,65 @@ describe('monotonicUuidv7', () => {
     expect(next > previous).toBe(true);
     expect(timestampOf(next)).toBe(2_100_000_000_001);
     expect(counterOf(next)).toBe(0);
+  });
+});
+
+describe('uuidv7(at)', () => {
+  it('encodes a Date, a number (floored) and a clock', () => {
+    expect(timestampOf(uuidv7(new Date(1_700_000_000_123)))).toBe(1_700_000_000_123);
+    expect(timestampOf(uuidv7(runInNewContext('new Date(1700000000123)')))).toBe(1_700_000_000_123);
+    expect(timestampOf(uuidv7(1_700_000_000_456.9))).toBe(1_700_000_000_456);
+    expect(timestampOf(uuidv7(createFakeDateTimeProvider(new Date(42))))).toBe(42);
+    expect(uuidv7(0)).toMatch(PATTERN);
+    expect(timestampOf(uuidv7(2 ** 48 - 1))).toBe(2 ** 48 - 1);
+  });
+
+  it.each([
+    ['NaN', Number.NaN],
+    ['an Invalid Date', new Date(Number.NaN)],
+    ['a negative value', -1],
+    ['2^48', 2 ** 48],
+    ['Infinity', Number.POSITIVE_INFINITY],
+  ])('throws RangeError for %s', (_, at) => {
+    expect(() => uuidv7(at)).toThrow(RangeError);
+  });
+
+  it('leaves the monotonic order untouched', async () => {
+    vi.resetModules();
+    const mod = await import('../../src/uuid/index.js');
+    vi.spyOn(Date, 'now').mockReturnValue(2_000_000_000_000);
+    const first = mod.monotonicUuidv7();
+    mod.uuidv7(2_500_000_000_000);
+    const second = mod.monotonicUuidv7();
+    expect(timestampOf(second)).toBe(2_000_000_000_000);
+    expect(counterOf(second)).toBe(counterOf(first) + 1);
+  });
+});
+
+describe('uuidv5', () => {
+  const sha1 = (d: Uint8Array) => createHash('sha1').update(d).digest();
+  const PYTHON_ORG = '886313e1-3b8a-5372-9b90-0c9aee199e5d';
+
+  it('matches the RFC namespace vector', async () => {
+    expect(await uuidv5(UuidNamespaces.dns, 'python.org')).toBe(PYTHON_ORG);
+    expect(createUuidv5(sha1)(UuidNamespaces.dns, 'python.org')).toBe(PYTHON_ORG);
+  });
+
+  it('hashes a string as UTF-8 and accepts raw bytes', async () => {
+    const bytes = new TextEncoder().encode('ğüş');
+    expect(await uuidv5(UuidNamespaces.url, bytes)).toBe(await uuidv5(UuidNamespaces.url, 'ğüş'));
+    expect(createUuidv5((d) => new Uint8Array(sha1(d)).buffer)(UuidNamespaces.oid, bytes)).toBe(
+      await uuidv5(UuidNamespaces.oid, bytes),
+    );
+  });
+
+  it('rejects (async) or throws (sync) TypeError for a bad namespace or a lone surrogate', async () => {
+    await expect(uuidv5('nope', 'x')).rejects.toThrow(TypeError);
+    await expect(uuidv5(UuidNamespaces.dns, '\uD83D')).rejects.toThrow(TypeError);
+    expect(() => createUuidv5(sha1)(UuidNamespaces.x500, '\uD83D')).toThrow(TypeError);
+  });
+
+  it('throws TypeError when the injected sha1 returns fewer than 16 bytes', () => {
+    expect(() => createUuidv5(() => new Uint8Array(8))(UuidNamespaces.dns, 'x')).toThrow(TypeError);
   });
 });

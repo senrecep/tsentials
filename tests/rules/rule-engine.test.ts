@@ -690,3 +690,43 @@ describe('RuleEngine.ifTypedAsync', () => {
     ).rejects.toThrow('stop');
   });
 });
+
+describe('RuleEngine.evaluate / evaluateAsync with typed rules', () => {
+  const priceErr = Err.validation('Price.Invalid', 'Price must be positive');
+  const price = (n: number) => (n > 0 ? Result.success(n * 2) : Result.failure<number>(priceErr));
+  const priceAsync = async (n: number, signal?: AbortSignal) => {
+    signal?.throwIfAborted();
+    return price(n);
+  };
+
+  it('evaluate returns the typed rule result', () => {
+    const r: Result<number> = RuleEngine.evaluate(price, 5);
+    expect(r).toEqual(Result.success(10));
+    expect(RuleEngine.evaluate(price, -1)).toEqual(Result.failure(priceErr));
+  });
+
+  it('evaluate turns a throwing typed rule into Rule.EvaluationFailed', () => {
+    const r = RuleEngine.evaluate((): Result<string> => {
+      throw new Error('boom');
+    }, 1);
+    expect(r.ok ? undefined : r.errors[0]?.code).toBe('Rule.EvaluationFailed');
+  });
+
+  it('evaluateAsync returns the typed rule result (sync or async rule)', async () => {
+    const r: Result<number> = await RuleEngine.evaluateAsync(priceAsync, 3);
+    expect(r).toEqual(Result.success(6));
+    expect(await RuleEngine.evaluateAsync(price, 4)).toEqual(Result.success(8));
+  });
+
+  it('evaluateAsync with a typed rule keeps the caller-abort and throw semantics', async () => {
+    const controller = new AbortController();
+    controller.abort(new Error('stop'));
+    await expect(
+      RuleEngine.evaluateAsync(priceAsync, 3, { signal: controller.signal }),
+    ).rejects.toThrow('stop');
+    const r = await RuleEngine.evaluateAsync(async (): Promise<Result<number>> => {
+      throw new Error('boom');
+    }, 1);
+    expect(r.ok ? undefined : r.errors[0]?.code).toBe('Rule.EvaluationFailed');
+  });
+});

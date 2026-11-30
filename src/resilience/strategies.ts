@@ -48,6 +48,13 @@ export interface RetryOptions {
    * `max(backoff, min(retryAfterMs, maxRetryAfterMs))`. 0 … 86 400 000 (1 day). Default 30 000.
    */
   readonly maxRetryAfterMs?: number | undefined;
+  /**
+   * `true` → each backoff delay is multiplied by a random factor in [0.75, 1.25) to spread
+   * concurrent retries. Default `false`. The `retryAfterMs` wait is not jittered.
+   */
+  readonly useJitter?: boolean | undefined;
+  /** Upper bound for the backoff delay (after jitter) in ms, 0 … 86 400 000 (1 day). Default none. */
+  readonly maxDelay?: number | undefined;
 }
 
 /** Timeout settings. */
@@ -62,6 +69,8 @@ export interface RetryConfig {
   readonly delay: number;
   readonly backoff: BackoffType;
   readonly maxRetryAfterMs: number;
+  readonly useJitter: boolean;
+  readonly maxDelay: number;
 }
 
 /** @internal */
@@ -83,10 +92,18 @@ export function resolveRetry(options: RetryOptions | undefined): RetryConfig {
   }
   assertDuration('delay', delay, 0, ONE_DAY_MS);
   assertDuration('maxRetryAfterMs', maxRetryAfterMs, 0, ONE_DAY_MS);
+  if (options?.maxDelay !== undefined) assertDuration('maxDelay', options.maxDelay, 0, ONE_DAY_MS);
   if (backoff !== 'constant' && backoff !== 'linear' && backoff !== 'exponential') {
     throw new RangeError(`backoff must be 'constant', 'linear' or 'exponential' (got ${backoff}).`);
   }
-  return { maxAttempts, delay, backoff, maxRetryAfterMs };
+  return {
+    maxAttempts,
+    delay,
+    backoff,
+    maxRetryAfterMs,
+    useJitter: options?.useJitter ?? false,
+    maxDelay: options?.maxDelay ?? MAX_DELAY_MS,
+  };
 }
 
 /** @internal */
@@ -96,7 +113,7 @@ export function resolveTimeout(timeout: number | TimeoutOptions): number {
   return ms;
 }
 
-/** @internal Computes the retry delay (no jitter). */
+/** @internal Computes the retry delay before jitter and `maxDelay`. */
 export function retryDelay(backoff: BackoffType, attempt: number, base: number): number {
   const delay =
     backoff === 'constant'
@@ -137,7 +154,11 @@ export function retryStrategy(
     };
     let outcome = await invoke(next, signal);
     for (let attempt = 0; retries(outcome, attempt); attempt++) {
-      const backoff = retryDelay(config.backoff, attempt, config.delay);
+      const base = retryDelay(config.backoff, attempt, config.delay);
+      const backoff = Math.min(
+        config.useJitter ? base * (0.75 + 0.5 * Math.random()) : base,
+        config.maxDelay,
+      );
       const retryAfter = retryAfterOf(outcome);
       const delay =
         retryAfter === undefined

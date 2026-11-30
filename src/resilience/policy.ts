@@ -126,9 +126,11 @@ export class ResiliencePolicy<T = never> {
   /**
    * Adds a retry strategy. Retries thrown values (except the caller's abort) and retryable
    * failures (or what `shouldRetry` accepts); defaults: 3 retries, 1000 ms, exponential (1 s, 2 s,
-   * 4 s). No jitter. A failure with `retryAfterMs` metadata waits at least that long, capped at
+   * 4 s). `useJitter` scales each backoff by a random factor in [0.75, 1.25); `maxDelay` caps it.
+   * A failure with `retryAfterMs` metadata waits at least that long, capped at
    * `maxRetryAfterMs` (default 30 s).
-   * @throws RangeError for `maxAttempts < 1`, or `delay` / `maxRetryAfterMs` outside 0 … 1 day.
+   * @throws RangeError for `maxAttempts < 1`, or `delay` / `maxRetryAfterMs` / `maxDelay` outside
+   * 0 … 1 day.
    */
   withRetry(options?: RetryOptions): ResiliencePolicy<T> {
     return this.add(

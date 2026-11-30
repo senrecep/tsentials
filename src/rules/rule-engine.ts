@@ -418,9 +418,13 @@ export const RuleEngine = {
 
   /**
    * Evaluates a rule against a context. A rule that throws becomes a failure with code
-   * `Rule.EvaluationFailed`; `evaluate` never throws.
+   * `Rule.EvaluationFailed`; `evaluate` never throws. A typed rule (`TypedRule<TContext, TResult>`)
+   * evaluates to its `Result<TResult>`; `TResult` defaults to `void`, so a plain `Rule` gives `VoidResult`.
    */
-  evaluate<TContext>(rule: Rule<TContext>, context: TContext): VoidResult {
+  evaluate<TContext, TResult = void>(
+    rule: TypedRule<TContext, TResult>,
+    context: TContext,
+  ): Result<TResult> {
     return guard(rule, context);
   },
 
@@ -433,16 +437,16 @@ export const RuleEngine = {
    * becoming a failure. An in-flight rule is awaited until it settles, never abandoned; a
    * rule that ignores the signal and resolves still yields its result. Any other thrown error
    * (including an abort-like error while the caller's signal is not aborted) becomes a
-   * `Rule.EvaluationFailed` failure.
+   * `Rule.EvaluationFailed` failure. A typed rule evaluates to its `Result<TResult>`.
    *
    * @example
    * await RuleEngine.evaluateAsync(rule, order, { signal: AbortSignal.timeout(5_000) });
    */
-  async evaluateAsync<TContext>(
-    rule: AsyncRule<TContext> | Rule<TContext>,
+  async evaluateAsync<TContext, TResult = void>(
+    rule: TypedAsyncRule<TContext, TResult> | TypedRule<TContext, TResult>,
     context: TContext,
     options?: AbortOptions,
-  ): Promise<VoidResult> {
+  ): Promise<Result<TResult>> {
     const signal = options?.signal;
     throwIfAborted(signal);
     return guardAsync(rule, context, signal);

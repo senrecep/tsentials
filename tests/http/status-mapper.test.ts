@@ -277,7 +277,10 @@ describe('problemDetailsToErrors', () => {
         { code: 'B', description: 'by ordinal', numericType: 4 },
         { code: 'C', description: 'numeric type field', type: 5 },
         { code: 'D', description: 'with meta', type: 'Forbidden', metadata: { field: 'x', n: 1 } },
-        { code: 'E', description: 'invalid type falls back', type: 'Nope', numericType: 99 },
+        { code: 'E', description: 'unrecognised type falls back', type: 'Nope', numericType: 99 },
+        { code: 'F', description: 'lowercase name', type: 'conflict' },
+        { code: 'G', description: 'wrong-shaped type falls back', type: true },
+        { code: 'H', description: 'explicit Unknown', type: 'unknown' },
       ],
     });
     expect(errors.map((e) => [e.code, e.type])).toEqual([
@@ -286,6 +289,9 @@ describe('problemDetailsToErrors', () => {
       ['C', ErrorType.Unauthorized],
       ['D', ErrorType.Forbidden],
       ['E', ErrorType.Validation],
+      ['F', ErrorType.Conflict],
+      ['G', ErrorType.Validation],
+      ['H', ErrorType.Unknown],
     ]);
     const d = errors[3]!;
     expect(d.metadata).toBeInstanceOf(Map);
@@ -316,7 +322,7 @@ describe('problemDetailsToErrors', () => {
     ]);
   });
 
-  it('untyped entries are Validation regardless of the status', () => {
+  it('untyped entries and unrecognised types are Validation regardless of the status', () => {
     const list = problemDetailsToErrors(404, {
       errors: [
         { code: 'A', description: 'no type' },

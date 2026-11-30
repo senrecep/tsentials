@@ -316,7 +316,7 @@ The error code format is `Http.{status}` (e.g., `Http.404`, `Http.500`).
 
 A ProblemDetails body overrides the code (`problemDetailsToErrors`):
 
-- `errors` extension: one `AppError` per entry (list `[{ code, description, type? }]` or dictionary `{ key: string[] }`); entries without a valid `type` are `Validation`.
+- `errors` extension: one `AppError` per entry (list `[{ code, description, type? }]` or dictionary `{ key: string[] }`); `type` is a name (any case) or an ordinal; an entry whose `type` is missing, wrong-shaped or names no `ErrorType` is `Validation`.
 - `errorCodes` extension (CSharpEssentials.AspNetCore writes it on every problem): the server's domain codes are kept, in that order. A code with entries in `errors` yields those entries; a code without one yields an error with that code, the status type and `detail` (then `title`) as the description.
 
 ```typescript

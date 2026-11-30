@@ -1,4 +1,5 @@
-import { type AppError, DomainError, Err, ErrorMetadata, ErrorType } from '../errors/index.js';
+import { decodeAppError } from '../errors/app-error.js';
+import { type AppError, DomainError, Err, ErrorType } from '../errors/index.js';
 import { safeString } from '../errors/safe-string.js';
 import { isAbortError, isCallerAbort, Result, throwIfAborted } from '../result/index.js';
 import type { GenericBehavior, NextHandler, RequestContext } from './mediator.js';
@@ -414,33 +415,10 @@ export interface ResultSerializer {
   deserialize(text: string): Result<unknown> | undefined;
 }
 
-const errorFactories: Readonly<
-  Record<ErrorType, (code: string, description: string, metadata?: ErrorMetadata) => AppError>
-> = {
-  Failure: Err.failure,
-  Unexpected: Err.unexpected,
-  Validation: Err.validation,
-  Conflict: Err.conflict,
-  NotFound: Err.notFound,
-  Unauthorized: Err.unauthorized,
-  Forbidden: Err.forbidden,
-  Unknown: Err.unknown,
-};
-
-function reviveError(raw: unknown): AppError | undefined {
-  if (typeof raw !== 'object' || raw === null) return undefined;
-  const { code, description, type, metadata } = raw as Record<string, unknown>;
-  if (typeof code !== 'string' || typeof description !== 'string') return undefined;
-  const factory = errorFactories[type as ErrorType];
-  if (factory === undefined) return undefined;
-  return typeof metadata === 'object' && metadata !== null
-    ? factory(code, description, ErrorMetadata.fromRecord(metadata as Record<string, unknown>))
-    : factory(code, description);
-}
-
 /**
  * Default serializer: JSON of `{ ok, value }` / `{ ok, errors }` (errors in the AppError wire
- * shape); errors are rebuilt with the `Err` factory of their type.
+ * shape); errors are revived as `Err.fromJSON` reads them, so a type name or ordinal this
+ * version does not know becomes `Unknown`.
  */
 export const jsonResultSerializer: ResultSerializer = {
   serialize: (result) => JSON.stringify(result),
@@ -450,9 +428,13 @@ export const jsonResultSerializer: ResultSerializer = {
     const { ok, value, errors } = parsed as Record<string, unknown>;
     if (ok === true) return Result.success(value);
     if (ok !== false || !Array.isArray(errors) || errors.length === 0) return undefined;
-    const revived = errors.map(reviveError);
-    if (revived.some((e) => e === undefined)) return undefined;
-    return Result.failureFrom(revived as AppError[]);
+    const revived: AppError[] = [];
+    for (const [i, raw] of errors.entries()) {
+      const error = decodeAppError(raw, `errors[${i}]`);
+      if (!error.ok) return undefined;
+      revived.push(error.value);
+    }
+    return Result.failureFrom(revived);
   },
 };
 

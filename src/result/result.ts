@@ -1,3 +1,4 @@
+import type { Eq } from '../eq/index.js';
 import type { AppError } from '../errors/app-error.js';
 import { decodeAppError, Err, isJsonRecord, readJsonKey } from '../errors/app-error.js';
 import { DomainError } from '../errors/domain-error.js';
@@ -682,6 +683,22 @@ export const Result = {
    */
   flatten<T>(result: Result<Result<T>>): Result<T> {
     return result.ok ? result.value : Result.failureFrom<T>(result.errors);
+  },
+
+  /**
+   * Structural equality of two results.
+   * Two successes compare their values with `eq` (default: strict `===`, as in `Maybe.equals`); two failures are equal when
+   * their error arrays have the same length and every pair matches in order under `Err.equals`;
+   * a success never equals a failure.
+   */
+  equals<T>(a: Result<T>, b: Result<T>, eq?: Eq<T>): boolean {
+    if (a.ok && b.ok) return eq ? eq.equals(a.value, b.value) : a.value === b.value;
+    if (a.ok || b.ok) return false;
+    const errorsB = b.errors;
+    return (
+      a.errors.length === errorsB.length &&
+      a.errors.every((e, i) => Err.equals(e, errorsB[i] as AppError))
+    );
   },
 
   // ─── ASYNC PIPELINE (continued) ──────────────────────────────────────────

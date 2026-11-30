@@ -395,6 +395,17 @@ describe('cachingBehavior', () => {
     expect(logger.entries.map((e) => e.message)).toEqual(['Cache hit for key user:1']);
   });
 
+  it('reads a cached failure whose type this version does not know as Unknown', async () => {
+    const { store } = memoryCache({
+      'user:1':
+        '{"ok":false,"errors":[{"code":"A","description":"a","type":"Domain","numericType":8}]}',
+    });
+    const handler = vi.fn(() => Result.success('fresh'));
+    const r = await cachingBehavior({ cache: store })(request, nextOf(handler), ctx());
+    expect(r).toEqual(Result.failure(Err.unknown('A', 'a')));
+    expect(handler).not.toHaveBeenCalled();
+  });
+
   it('calls the handler and stores the result on a miss', async () => {
     const { store, sets } = memoryCache();
     const logger = memoryLogger();
@@ -576,6 +587,28 @@ describe('jsonResultSerializer', () => {
     expect(jsonResultSerializer.deserialize(jsonResultSerializer.serialize(r))).toEqual(r);
   });
 
+  it('revives errors as Err.fromJSON does: any key case, ordinals, unknown types', () => {
+    const r = jsonResultSerializer.deserialize(
+      JSON.stringify({
+        ok: false,
+        errors: [
+          { code: 'A', description: 'a', type: 'Domain', metadata: { n: 1 } },
+          { Code: 'B', Description: 'b', Type: 'notfound' },
+          { code: 'C', description: 'c', type: 3 },
+          { code: 'D', description: 'd', type: 'constructor' },
+        ],
+      }),
+    );
+    expect(r).toEqual(
+      Result.failureFrom([
+        Err.unknown('A', 'a', ErrorMetadata.fromRecord({ n: 1 })),
+        Err.notFound('B', 'b'),
+        Err.conflict('C', 'c'),
+        Err.unknown('D', 'd'),
+      ]),
+    );
+  });
+
   it('rejects unknown shapes', () => {
     expect(jsonResultSerializer.deserialize('{"ok":false,"errors":[]}')).toBeUndefined();
     expect(jsonResultSerializer.deserialize('{"ok":false,"errors":[{"code":1}]}')).toBeUndefined();
@@ -584,8 +617,11 @@ describe('jsonResultSerializer', () => {
     expect(jsonResultSerializer.deserialize('{"ok":false,"errors":["E"]}')).toBeUndefined();
     expect(
       jsonResultSerializer.deserialize(
-        '{"ok":false,"errors":[{"code":"A","description":"a","type":"Bogus"}]}',
+        '{"ok":false,"errors":[{"code":"A","description":"a","type":true}]}',
       ),
+    ).toBeUndefined();
+    expect(
+      jsonResultSerializer.deserialize('{"ok":false,"errors":[{"code":"A","description":"a"}]}'),
     ).toBeUndefined();
     expect(() => jsonResultSerializer.deserialize('{bad')).toThrow(SyntaxError);
   });

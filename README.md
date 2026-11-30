@@ -60,7 +60,7 @@ Railway-oriented programming for TypeScript: `Result<T>`, `Maybe<T>`, Rule Engin
 - [Tree\<T\>](#treet)
 - [Record Utilities](#record-utilities)
 - [String Utilities](#string-utilities)
-- [UUIDv7](#uuidv7)
+- [UUID](#uuid)
 - [Validation](#validation)
 - [Resilience](#resilience)
 - [Pagination](#pagination)
@@ -101,7 +101,7 @@ npm install tsentials
 | `tsentials/tree` | `Tree<T>`, `map`, `filter`, `fold`, `drawTree` |
 | `tsentials/record` | `Record` utilities, `map`, `filter`, `pick`, `omit`, `reduce` |
 | `tsentials/string` | String case conversion utilities (Pascal, Camel, Kebab, Snake, Macro, Train, Title, _camelCase) |
-| `tsentials/uuid` | RFC 9562 UUIDv7 generators (`uuidv7`, `monotonicUuidv7`) |
+| `tsentials/uuid` | RFC 9562 UUIDv7 generators (`uuidv7`, `monotonicUuidv7`) and name-based UUIDv5 (`uuidv5`, `createUuidv5`, `UuidNamespaces`) |
 | `tsentials/validation` | `Validator<T>`, `RuleContext`, `RuleChain`, `CascadeMode` |
 | `tsentials/resilience` | `ResiliencePolicy`, `retryIfFailed` |
 | `tsentials/pagination` | `paginate`, `keysetOrdering`, `keysetPaginate`, cursor helpers |
@@ -326,6 +326,12 @@ Result.combine(Result.success(1), Result.success('hello'), Result.success(true))
 // Flatten nested Result
 Result.flatten(Result.success(Result.success(42))); // Result<number>
 
+import { Eq } from 'tsentials/eq';
+
+// Structural equality: values with === (or an Eq), errors in order with Err.equals
+Result.equals(Result.success(1), Result.success(1)); // true
+Result.equals(Result.success(user), Result.success(copy), Eq.contramap(Eq.number, (u: User) => u.id));
+
 // Always run cleanup regardless of outcome
 Result.always(result, r => {
   console.log(r.ok ? 'success' : 'failure');
@@ -525,6 +531,7 @@ RuleEngine.ifTypedAsync(hasCoupon, couponPrice, listPrice);
 // Evaluation — evaluate is synchronous and never throws
 const result = RuleEngine.evaluate(isAdult, user);                  // VoidResult
 const asyncResult = await RuleEngine.evaluateAsync(asyncRule, user, { signal }); // Promise<VoidResult>
+const priced = RuleEngine.evaluate(couponPrice, order);             // typed rule → Result<number>
 ```
 
 A rule that throws becomes a failure with code `Rule.EvaluationFailed` (`Unexpected`). Every combinator node is guarded the same way, so `or` can still succeed on a later child and `if` takes the else branch. With a `signal`, the caller's abort rejects the promise instead (see [Cancellation](#cancellation-abortsignal)). `AsyncRule<T>` is `(ctx, signal?) => Promise<VoidResult>`.
@@ -564,6 +571,7 @@ JSON.stringify(Err.validation('Field.Required', 'Name is required'));
 
 // Revive with validation: Result<AppError>, a Validation failure (AppError.InvalidJson) on a bad shape.
 // Also reads the CSharpEssentials Error shape (any key case, type as name or ordinal).
+// A type name or ordinal this version does not know (e.g. 'Domain') reads as ErrorType.Unknown.
 Err.fromJSON(JSON.parse(raw));
 
 // Copy with overrides: stays frozen and keeps toJSON, unlike { ...err }
@@ -596,6 +604,10 @@ const exceptionMeta = ErrorMetadata.fromException(new TypeError('fail'));
 
 // Capture the current call stack under `stackTrace`
 const traced = ErrorMetadata.combine(meta, ErrorMetadata.withStackTrace());
+
+// The field an error belongs to, under ErrorMetadata.FIELD_KEY ('field')
+const fieldErr = Err.validation('Email.Invalid', 'Invalid format', ErrorMetadata.forField('email'));
+ErrorMetadata.getField(fieldErr.metadata); // 'email'; undefined when missing or not a string
 ```
 
 ---
@@ -712,10 +724,11 @@ Supports `application/problem+json` (RFC 9457). An `errors` extension (list or d
 import { HttpCodes } from 'tsentials/http';
 import type { HttpCode } from 'tsentials/http';
 
-// Type-safe HTTP status constants (no magic numbers)
+// Type-safe HTTP status constants (no magic numbers): the 40 CSharpEssentials HttpCodes, 2xx to 5xx
 const status: HttpCode = HttpCodes.Ok;           // 200
 const notFound = HttpCodes.NotFound;             // 404
 const serverErr = HttpCodes.InternalServerError; // 500
+const tooEarly = HttpCodes.TooEarly;             // 425
 ```
 
 ### Conditional requests
@@ -1232,18 +1245,34 @@ toUnderscoreCamelCase('helloWorld') // '_helloWorld'
 
 All functions handle camelCase, PascalCase and mixed input in any script. Any character that is not a letter, combining mark or digit separates words, and a digit run is its own word: `toSnakeCase('Hello123World')` gives `'hello_123_world'`.
 
-## UUIDv7
+## UUID
 
 RFC 9562 version 7 ids: a 48-bit Unix millisecond timestamp, then random bits from `crypto.getRandomValues`. They sort by creation time, which keeps database indexes compact.
 
 ```typescript
 import { uuidv7, monotonicUuidv7 } from 'tsentials/uuid';
 
-uuidv7();          // '019a6f3c-8d2e-7b41-9f3a-1c2d3e4f5a6b'
-monotonicUuidv7(); // always sorts after the previous monotonicUuidv7() in this process
+uuidv7();                         // '019a6f3c-8d2e-7b41-9f3a-1c2d3e4f5a6b'
+uuidv7(new Date('2024-06-01'));   // timestamp from a Date, Unix ms or a clock ({ utcNowMs() }, e.g. a DateTimeProvider)
+monotonicUuidv7();                // always sorts after the previous monotonicUuidv7() in this process
 ```
 
+`uuidv7(at)` floors the milliseconds and throws `RangeError` when they are NaN (an Invalid Date included) or outside `0..2^48 - 1`. It does not touch the `monotonicUuidv7` state.
+
 `monotonicUuidv7` puts an 18-bit counter in `rand_a` and the 6 bits after the variant, as the CSharpEssentials `Guider` version 7 monotonic generator does. The counter restarts at zero on each new millisecond. When it overflows, or the clock goes back, the timestamp moves one millisecond ahead so order holds. Use `uuidv7` when ids only need to be unique and roughly ordered.
+
+Version 5 ids are deterministic: the same namespace and name always give the same id.
+
+```typescript
+import { uuidv5, createUuidv5, UuidNamespaces } from 'tsentials/uuid';
+import { createHash } from 'node:crypto';
+
+await uuidv5(UuidNamespaces.dns, 'python.org'); // '886313e1-3b8a-5372-9b90-0c9aee199e5d' (Web Crypto SHA-1)
+const uuidv5Sync = createUuidv5((d) => createHash('sha1').update(d).digest());
+uuidv5Sync(UuidNamespaces.url, 'https://example.com'); // string, no await
+```
+
+The name is a string (hashed as UTF-8) or a `Uint8Array`. An invalid namespace or a string with a lone surrogate makes `uuidv5` reject and `createUuidv5`'s function throw, both with `TypeError`. `UuidNamespaces` holds the RFC `dns`, `url`, `oid` and `x500` namespaces.
 
 ## Validation
 
@@ -1307,6 +1336,8 @@ await retryIfFailed((signal) => loadOrder(id, signal), { maxAttempts: 2, delay: 
 **Note:** `maxAttempts` counts RETRIES, so the action runs at most `maxAttempts + 1` times. `executeValue(fn)` wraps a plain value as success.
 
 `withRetry({ shouldRetry })` replaces the retryable check (a throwing predicate stops retrying). A failure with `retryAfterMs` metadata (set by `fetchResult` from a `Retry-After` header) waits at least that long, capped at `maxRetryAfterMs` (default 30 s).
+
+`useJitter: true` multiplies each backoff delay by `0.75 + 0.5 * Math.random()`, and `maxDelay` (0 … 1 day) caps the backoff after jitter. Neither applies to the `retryAfterMs` wait. Both work with `retryIfFailed` too.
 
 ---
 
