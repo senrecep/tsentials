@@ -534,7 +534,7 @@ These were deprecated in 4.3 and are gone in 5.0. Do not use them or add them ba
 
 ## Testing
 
-Vitest. `npm test` runs 3910 tests in 116 files: 3903 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis, PostgreSQL, and SQL Server for `outbox-sql`); the CI `examples` job runs them against Redis 7, PostgreSQL 17 and SQL Server 2022.
+Vitest. `npm test` runs 3912 tests in 117 files: 3905 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis, PostgreSQL, and SQL Server for `outbox-sql`); the CI `examples` job runs them against Redis 7, PostgreSQL 17 and SQL Server 2022.
 
 `tests/vectors/` holds golden wire vectors: JSON files with fixed inputs and the exact outputs other systems read (ErrorType values, `Err.toJSON`/`fromJSON`, HTTP status mapping, `Retry-After`, enum wire names, `uuidv5`, idempotency keys, problem+json bodies), checked by `tests/vectors/vectors.test.ts`. A vector change is a wire-format change and needs an entry in `docs/BEHAVIOUR-CHANGES.md`. `benchmarks/` imports `tsentials/...` through `benchmarks/tsconfig.json`; `vitest run` does not pick up `*.bench.ts` files.
 

@@ -139,7 +139,7 @@ export const Result = {
    */
   failureFrom<T = never>(errors: readonly AppError[]): Result<T> {
     if (errors.length === 0) {
-      throw new Error('Result.failure requires at least one error.');
+      throw new Error('Result.failureFrom requires at least one error.');
     }
     return Object.freeze({ ok: false, errors: Object.freeze([...errors]) }) as Result<T>;
   },
@@ -973,10 +973,10 @@ export const Result = {
 
 /** What {@link Result.partition} returns. `ok` and `err` are the same arrays as `values` and `errors`. */
 export interface ResultPartition<T> {
-  /** The success values, in input order. */
-  values: Array<T>;
-  /** The errors of every failure, in input order. */
-  errors: Array<AppError>;
+  /** The success values, in input order. Not enumerable until 6.0: a spread or clone drops it. */
+  readonly values: Array<T>;
+  /** The errors of every failure, in input order. Not enumerable until 6.0: a spread or clone drops it. */
+  readonly errors: Array<AppError>;
   /** @deprecated Use `values` (the same array). Removed in 6.0; see docs/MIGRATION-6.md. */
   ok: Array<T>;
   /** @deprecated Use `errors` (the same array). Removed in 6.0; see docs/MIGRATION-6.md. */

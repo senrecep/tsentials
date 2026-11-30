@@ -76,6 +76,8 @@ export function expectFailureOf<T, E extends TypedError, K extends E['type']>(
  * Returns the errors of a `Result` failure, or the one error of a `TypedResult` failure. Throws
  * {@link ResultAssertionError} on a success.
  */
+// Result first so an `any` argument keeps the 5.1 type; Result last again for point-free `map`.
+export function expectFailure<T>(result: Result<T>): readonly AppError[];
 export function expectFailure<T, E extends TypedError>(result: TypedResult<T, E>): E;
 export function expectFailure<T>(result: Result<T>): readonly AppError[];
 export function expectFailure<T>(
