@@ -81,6 +81,18 @@ describe('TypedResult.tryAsync', () => {
     );
     expect(r).toEqual({ ok: false, error: { type: 'Failed', name: 'AbortError' } });
   });
+
+  it('keeps the thrown error without toError, with options as the third argument', async () => {
+    const thrown = new OutOfStockError('B-2');
+    const r = await TypedResult.tryAsync(
+      async () => {
+        throw thrown;
+      },
+      isOutOfStock,
+      { signal: new AbortController().signal },
+    );
+    expect(r).toEqual({ ok: false, error: thrown });
+  });
 });
 
 describe('Result.toJSON', () => {
