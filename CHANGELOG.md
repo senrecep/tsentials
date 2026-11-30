@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.3.0](https://github.com/senrecep/tsentials/compare/v4.2.0...v4.3.0) (2026-11-30)
+
+
+### Added
+
+* **deprecations:** deprecate small helpers in function, ord, array, string, enums, rules, pagination and validation ([1483e0d](https://github.com/senrecep/tsentials/commit/1483e0de79876c0ba522970589b9f3c0213f19b7))
+* **deprecations:** deprecate the these, union, predicate, record and entity modules ([1483e0d](https://github.com/senrecep/tsentials/commit/1483e0de79876c0ba522970589b9f3c0213f19b7))
+* **deprecations:** deprecate time date helpers, the circuit breaker and mediator cache, lock and transaction behaviors ([1483e0d](https://github.com/senrecep/tsentials/commit/1483e0de79876c0ba522970589b9f3c0213f19b7))
+* **http:** add responseToResult and SSRF-guarded outbound requests ([1483e0d](https://github.com/senrecep/tsentials/commit/1483e0de79876c0ba522970589b9f3c0213f19b7))
+* **http:** add server helpers for problem responses, JSON bodies and conditional requests ([1483e0d](https://github.com/senrecep/tsentials/commit/1483e0de79876c0ba522970589b9f3c0213f19b7))
+* **json:** add defineDiscriminated for polymorphic JSON with a discriminator property ([1483e0d](https://github.com/senrecep/tsentials/commit/1483e0de79876c0ba522970589b9f3c0213f19b7))
+* **maybe:** deprecate redundant Maybe helpers and MaybeAsync, let getOrThrow take an error factory ([1483e0d](https://github.com/senrecep/tsentials/commit/1483e0de79876c0ba522970589b9f3c0213f19b7))
+* **result:** deprecate the duplicate Result combinators and move the result serializer ([1483e0d](https://github.com/senrecep/tsentials/commit/1483e0de79876c0ba522970589b9f3c0213f19b7))
+* **testing:** add tsentials/testing assertion helpers for Result, Maybe and problem responses ([1483e0d](https://github.com/senrecep/tsentials/commit/1483e0de79876c0ba522970589b9f3c0213f19b7))
+* **validation:** add a Standard Schema bridge for validation, json and enums ([1483e0d](https://github.com/senrecep/tsentials/commit/1483e0de79876c0ba522970589b9f3c0213f19b7))
+
 ## [4.2.0](https://github.com/senrecep/tsentials/compare/v4.1.0...v4.2.0) (2026-11-30)
 
 
