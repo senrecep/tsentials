@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.4.0](https://github.com/senrecep/tsentials/compare/v4.3.0...v4.4.0) (2026-11-30)
+
+
+### Added
+
+* **db:** add tsentials/db with after-commit callbacks, a transaction runner and SQLSTATE error translation ([d591aba](https://github.com/senrecep/tsentials/commit/d591abae579eb17c221c4a059d45c835dd013b4c))
+* **idempotency:** add executeIdempotent, processMessage and SqlIdempotencyStore ([d591aba](https://github.com/senrecep/tsentials/commit/d591abae579eb17c221c4a059d45c835dd013b4c))
+* **outbox:** add a SQL outbox store and claim statement for PostgreSQL, SQL Server and SQLite ([d591aba](https://github.com/senrecep/tsentials/commit/d591abae579eb17c221c4a059d45c835dd013b4c))
+* **outbox:** add tsentials/outbox to save events in the business transaction and publish them with a leased processor ([d591aba](https://github.com/senrecep/tsentials/commit/d591abae579eb17c221c4a059d45c835dd013b4c))
+* **uuid:** add sqlServerUuid and base64url conversion with uuidToBase64Url and uuidFromBase64Url ([d591aba](https://github.com/senrecep/tsentials/commit/d591abae579eb17c221c4a059d45c835dd013b4c))
+
 ## [4.3.0](https://github.com/senrecep/tsentials/compare/v4.2.0...v4.3.0) (2026-11-30)
 
 
