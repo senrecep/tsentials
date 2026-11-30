@@ -2,7 +2,7 @@
 title: "tsentials/result"
 ---
 
-`Result<T>` is `{ ok: true; value: T } | { ok: false; errors: readonly AppError[] }`. A failure always carries at least one `AppError`: `failure()` and `failureFrom([])` throw.
+`Result<T>` is `{ ok: true; value: T } | { ok: false; errors: readonly AppError[] }`. A failure always carries at least one `AppError`: `failure()` and `failure([])` throw.
 
 ## When to use
 
@@ -19,7 +19,7 @@ npm install tsentials
 ```
 
 ```ts ignore
-import { Result, fromAsync, ResultAsync, maybeToResult, resultToMaybe } from 'tsentials/result';
+import { Result, fromAsync, ResultAsync, resultToMaybe } from 'tsentials/result';
 import type { VoidResult } from 'tsentials/result';
 import { TypedResult, TypedResultUnwrapError } from 'tsentials/result';   // subpath only
 import { Err, ErrorType } from 'tsentials/errors';
@@ -82,7 +82,7 @@ console.log(Result.unwrap(Result.recover(missing, ErrorType.NotFound, () => Resu
 console.log(Result.unwrap(Result.else(missing, (errors) => `fallback after ${errors[0]?.code}`))); // fallback after User.NotFound
 
 try {
-  Result.unwrapOrThrow(missing, 'User must exist');
+  Result.unwrap(missing, 'User must exist');
 } catch (e) {
   console.log((e as Error).message); // User must exist
 }
@@ -159,13 +159,13 @@ const price = pipe(
 console.log(price); // $60.00
 ```
 
-`ResultChain` and `chain(r)` are deprecated and will be removed in 6.0. Do not use them in new code. `docs/MIGRATION-6.md` names the replacement for every method: the `Result.*` function of the same name (`bind` is `Result.then`), or the `ResultAsync` method on `ResultAsync.fromResult(r)`. `chain(r).unwrap()` returned the `Result`; `ResultAsync.unwrap()` resolves to the value and throws on a failure.
+`ResultChain` and `chain(r)` are deprecated and will be removed in 6.0. Do not use them in new code. `docs/MIGRATION-6.md` names the replacement for every method: the `Result.*` function of the same name (`bind` is `Result.then`), or the `ResultAsync` method on `ResultAsync.from(r)`. `chain(r).unwrap()` returned the `Result`; `ResultAsync.unwrap()` resolves to the value and throws on a failure.
 
 ## ResultAsync: async pipeline with one await
 
 `ResultAsync<T>` wraps a `Promise<Result<T>>` and is `PromiseLike<Result<T>>`. Every step returns a `ResultAsync` synchronously. Callbacks may be sync or async. Bind is `.andThen()`, because `.then()` is the `PromiseLike` method.
 
-`fromAsync` takes a `Promise<Result<T>>`. To start from a plain `Result`, use `ResultAsync.fromResult`.
+`fromAsync` takes a `Promise<Result<T>>`. `ResultAsync.from` takes a plain `Result` or a promise of one.
 
 ```ts
 import { Err } from 'tsentials/errors';
@@ -191,7 +191,7 @@ console.log(await greet(1)); // Hello, Ada
 console.log(await greet(2)); // User.Inactive
 console.log(await greet(3)); // User.NotFound
 
-const lifted = await ResultAsync.fromResult(Result.success(41)).andThen(async (n) => Result.success(n + 1));
+const lifted = await ResultAsync.from(Result.success(41)).andThen(async (n) => Result.success(n + 1));
 console.log(Result.unwrap(lifted)); // 42
 
 const [user, count] = await ResultAsync.combine(findUser(1), Promise.resolve(Result.success(7))).unwrap();
@@ -203,9 +203,9 @@ console.log(user.name, count); // Ada 7
 ```ts
 import { Err } from 'tsentials/errors';
 import { Maybe } from 'tsentials/maybe';
-import { maybeToResult, Result, resultToMaybe } from 'tsentials/result';
+import { Result, resultToMaybe } from 'tsentials/result';
 
-const found = maybeToResult(Maybe.from<string>(null), Err.notFound('User.NotFound', 'User not found'));
+const found = Maybe.toResult(Maybe.from<string>(null), Err.notFound('User.NotFound', 'User not found'));
 console.log(Result.firstError(found)?.code); // User.NotFound
 console.log(Maybe.getOrUndefined(resultToMaybe(Result.success(42)))); // 42
 console.log(Maybe.isNone(resultToMaybe(Result.ok()))); // true
@@ -322,12 +322,12 @@ console.log(Result.firstError(TypedResult.fromJSON({ case: 'Nope', value: 1 }, {
 
 | Function | Notes |
 |----------|-------|
-| `success(value)`, `ok()`, `failure(...errors)`, `failureFrom(errors)` | `fromValue` and `fromError` are aliases |
+| `success(value)`, `ok()`, `failure(...errors)`, `failure(errors)` | `failure` takes errors or one array. `fromValue`, `fromError` and `failureFrom` are deprecated aliases |
 | `successIf(cond, value, err)` | Conditional creation |
-| `try(fn, onError?)`, `tryAsync(fn, onError?, { signal }?)` | Thrown value → failure; `fn` gets the signal |
+| `try(fn, onError?)`, `tryAsync(fn, onError?, { signal }?)` | Thrown value → failure. `try` takes an `AppError` or `(thrown) => AppError`; `tryAsync` takes the function. `fn` gets the signal |
 | `fromJSON<T>(json)` | Accepts `{ ok, value }` / `{ ok: false, errors }` and also `{ isSuccess, isFailure, value, errors }` with keys in any case. A bad shape is a Validation failure `Result.InvalidJson` (`AppError.InvalidJson` per bad error entry). `value` is not validated |
 | `isSuccess(r)`, `isFailure(r)` | Type guards |
-| `firstError(r)`, `lastError(r)` | On a success they return a synthetic `Unexpected` error (`Result.NoFirstError` / `Result.NoLastError`) |
+| `firstError(r)`, `lastError(r)` | `AppError` on a narrowed failure. On a plain `Result`, read with `?.`: today a success gives a synthetic `Unexpected` error (`Result.NoFirstError` / `Result.NoLastError`), in 6.0 `undefined` |
 | `equals(a, b, eq?)` | Values with `eq` (default `===`); errors in order with `Err.equals`; success never equals failure |
 
 ### Result: sync pipeline
@@ -339,10 +339,10 @@ console.log(Result.firstError(TypedResult.fromJSON({ case: 'Nope', value: 1 }, {
 | `ensure(r, pred, err)` | Guard. `err` may be `(value) => AppError`, called only when the guard fails |
 | `thenEnsure(r, check)` | `check` returns a `Result`; keeps the original value, returns the check's errors on failure |
 | `ensureNotNull(r, err)` | Fails on `null`/`undefined`, narrows the type |
-| `tap`, `tapError`, `tapErrorFirst` | Side effects |
+| `tap`, `tapError` | Side effects. `tapErrorFirst` is deprecated: `tapError(r, ([first]) => ...)` |
 | `bindIf(r, cond, fn)` | `cond: boolean \| (value) => boolean` |
 | `mapError(r, fn)`, `mapEachError(r, fn)` | Transform the error array, or each error in order |
-| `tryCatch(r, fn, err?)` | Apply a throwing `fn` to the value |
+| `then(r, (v) => Result.try(() => fn(v), err))` | Apply a throwing `fn` to the value (`tryCatch` is deprecated) |
 | `match` | Exit with a value |
 | `always(r, fn)` | Returns `fn(result)` |
 
@@ -353,9 +353,8 @@ console.log(Result.firstError(TypedResult.fromJSON({ case: 'Nope', value: 1 }, {
 | `compensate(r, fn)` | `fn` gets all errors and returns a new `Result` |
 | `recover(r, match, fn)` | `match` is an `ErrorType` or a predicate. Scans ALL errors; the first match goes to `fn` |
 | `else(r, fallback)` | `fallback: T \| (errors) => T`, returns a success |
-| `unwrap(r)` | Value, or throws `ResultUnwrapError` (a `DomainError` carrying the errors) |
+| `unwrap(r, messageOrError?)` | Value, or throws `ResultUnwrapError` (a `DomainError` carrying the errors). A string becomes its message; an `Error` is thrown as is. `unwrapOrThrow` is a deprecated alias |
 | `unwrapOr(r, default)`, `unwrapOrElse(r, fn)` | Value or fallback |
-| `unwrapOrThrow(r, messageOrError?)` | A string becomes the `ResultUnwrapError` message; an `Error` is thrown as is |
 | `deconstruct(r)` | `[ok, value, errors]`; `null` for the missing parts |
 
 ### Result: combine
@@ -374,7 +373,7 @@ console.log(Result.firstError(TypedResult.fromJSON({ case: 'Nope', value: 1 }, {
 
 ### Result: async variants
 
-`thenAsync`, `mapAsync`, `ensureAsync`, `thenEnsureAsync`, `tapAsync`, `tapErrorAsync`, `mapErrorAsync`, `mapEachErrorAsync`, `compensateAsync`, `recoverAsync`, `bindIfAsync`, `alwaysAsync`, `tryCatchAsync`. Each takes a sync `Result` and an async callback and returns a `Promise<Result>` (`alwaysAsync` returns `Promise<U>`).
+`thenAsync`, `mapAsync`, `ensureAsync`, `thenEnsureAsync`, `tapAsync`, `tapErrorAsync`, `mapErrorAsync`, `mapEachErrorAsync`, `compensateAsync`, `recoverAsync`, `bindIfAsync`, `alwaysAsync` (`tryCatchAsync` is deprecated). Each takes a sync `Result` and an async callback and returns a `Promise<Result>` (`alwaysAsync` returns `Promise<U>`).
 
 ### ResultChain (deprecated)
 
@@ -384,9 +383,9 @@ console.log(Result.firstError(TypedResult.fromJSON({ case: 'Nope', value: 1 }, {
 
 | Kind | Members |
 |------|---------|
-| Factories | `fromAsync(promise)`, `ResultAsync.from(promise)`, `success`, `ok`, `failure`, `fromResult(result)`, `try(fn, onError?, { signal }?)`, `fromThrowable(fn, onError?)` (reusable wrapper) |
+| Factories | `fromAsync(promise)`, `ResultAsync.from(resultOrPromise)`, `success`, `ok`, `failure`, `try(fn, onError?, { signal }?)`, `fromThrowable(fn, onError?)` (reusable wrapper) |
 | Steps, return `ResultAsync` | `andThen`, `map`, `ensure`, `thenEnsure`, `ensureNotNull`, `tap`, `tapError`, `mapError`, `mapEachError`, `compensate`, `recover` (all errors), `else`, `bindIf` |
-| Exit, return a `Promise` | `match`, `always`, `unwrap`, `unwrapOr`, `unwrapOrElse`, `unwrapOrThrow`, `toResult()` (`Promise<Result<T>>`), or `await` it |
+| Exit, return a `Promise` | `match`, `always`, `unwrap(messageOrError?)`, `unwrapOr`, `unwrapOrElse`, `toResult()` (`Promise<Result<T>>`), or `await` it |
 | Static | `sequence(items, { signal }?)` → `ResultAsync<T[]>`, `partition(items, { signal }?)` → `Promise<{ ok, err }>`, `combine(...items)` → tuple |
 
 ### Serializer
@@ -439,11 +438,11 @@ These were deprecated in 4.3 and removed in 5.0, also from `ResultChain` and `Re
 - Errors use `error.description`, not `.message`. With `noUncheckedIndexedAccess`, read `errors[0]?.code`.
 - `Result.try` exists. `Result.trySync` does not.
 - `ResultAsync` has no `.getOrElse()`; use `.unwrapOr()` or `.unwrapOrElse()`.
-- `fromAsync(Result.success(1))` is a type error. Use `ResultAsync.fromResult(...)`.
+- `fromAsync(Result.success(1))` is a type error. Use `ResultAsync.from(...)`.
 - `else(fallback)` calls a function-typed `fallback` with the errors. To fall back to a function value, wrap it: `Result.else(r, () => fn)`.
 - `Result.and` collects every error, also for void results. Use `firstFailureOrSuccesses` to stop at the first failure.
 - `recover` scans all errors on `Result` and `ResultAsync`. To act on the first error only, use `compensate` and check `Result.firstError(r)`.
-- The sync `tap`, `tapError` and `tapErrorFirst` do not await `fn`. A returned promise is dropped, and its rejection surfaces as an unhandled `TypeError` that names the method, with the original error as `cause`. Use `tapAsync`, a `ResultAsync` chain, or `await Result.match(...)`.
+- The sync `tap` and `tapError` do not await `fn`. A returned promise is dropped, and its rejection surfaces as an unhandled `TypeError` that names the method, with the original error as `cause`. Use `tapAsync`, a `ResultAsync` chain, or `await Result.match(...)`.
 - `resultToMaybe` turns a `null`/`undefined` success, including `Result.ok()`, into None.
 
 ## Related skills

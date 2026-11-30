@@ -42,7 +42,7 @@ function assertSettled(state: ContextState): void {
 }
 
 function build<T>(instance: T, state: ContextState): Result<T> {
-  return state.errors.length > 0 ? Result.failureFrom<T>(state.errors) : Result.success(instance);
+  return state.errors.length > 0 ? Result.failure<T>(state.errors) : Result.success(instance);
 }
 
 function runSync<T>(instance: T, configure: Configure<T>): Result<T> {
@@ -72,7 +72,7 @@ async function runAsync<T>(
 }
 
 const toVoid = <T>(result: Result<T>): VoidResult =>
-  result.ok ? Result.ok() : Result.failureFrom<void>(result.errors);
+  result.ok ? Result.ok() : Result.failure<void>(result.errors);
 
 /**
  * Base class for reusable validators.

@@ -23,7 +23,7 @@ Getting these wrong breaks `await` or fails at runtime.
 | Static bind | `Result.bind(r, fn)` | `Result.then(r, fn)` | The static namespace is not awaited, so it uses `then` |
 | Error text | `error.message` | `error.description` | `AppError` has no `message` |
 | `Err` import | `from 'tsentials/result'` | `from 'tsentials/errors'` | `Err` lives in `errors` |
-| Fluent pipeline | `chain(r)` (deprecated, removed in 6.0) | `Result.*` calls or `pipe`; `ResultAsync.fromResult(r)` for a fluent form | See `docs/MIGRATION-6.md` |
+| Fluent pipeline | `chain(r)` (deprecated, removed in 6.0) | `Result.*` calls or `pipe`; `ResultAsync.from(r)` for a fluent form | See `docs/MIGRATION-6.md` |
 | `ResultAsync` fallback | `.getOrElse(v)` | `.unwrapOr(v)` / `.unwrapOrElse(fn)` | |
 | Sync try | `Result.trySync(fn)` | `Result.try(fn, onError?)` | There is no `trySync` |
 | `fromAsync` input | `fromAsync(Result.success(x))` | `fromAsync(Promise.resolve(Result.success(x)))` | It takes `Promise<Result<T>>` |

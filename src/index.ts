@@ -6,12 +6,11 @@ export {
   isNonEmpty,
   last,
   NonEmptyArray,
-  type NonEmptyArray as NonEmptyArrayType,
   type ReadonlyNonEmptyArray,
 } from './array/index.js';
 export type { Cloneable } from './clone/cloneable.js';
 export { cloneArray, deepClone } from './clone/cloneable.js';
-export { Eq, type Eq as EqType } from './eq/index.js';
+export { Eq } from './eq/index.js';
 export type {
   AppError,
   ConflictError,
@@ -68,7 +67,7 @@ export {
   tryFirst,
   tryLast,
 } from './maybe/index.js';
-export { Ord, type Ord as OrdType, type Ordering } from './ord/index.js';
+export { Ord, type Ordering } from './ord/index.js';
 export type { AbortOptions } from './result/abort.js';
 export {
   isAbortError,
@@ -88,4 +87,18 @@ export type { AsyncRule, Rule, TypedAsyncRule, TypedRule } from './rules/rule.js
 export { RuleEngine } from './rules/rule-engine.js';
 export type { DateTimeProvider } from './time/date-time-provider.js';
 export { createFakeDateTimeProvider, SystemDateTimeProvider } from './time/date-time-provider.js';
-export { drawTree, Tree, type Tree as TreeType } from './tree/index.js';
+export { drawTree, Tree } from './tree/index.js';
+
+import type { NonEmptyArray } from './array/index.js';
+import type { Eq } from './eq/index.js';
+import type { Ord } from './ord/index.js';
+import type { Tree } from './tree/index.js';
+
+/** @deprecated Use `NonEmptyArray`, which names the type and the namespace. Removed in 6.0; see docs/MIGRATION-6.md. */
+export type NonEmptyArrayType<T> = NonEmptyArray<T>;
+/** @deprecated Use `Eq`, which names the type and the namespace. Removed in 6.0; see docs/MIGRATION-6.md. */
+export type EqType<T> = Eq<T>;
+/** @deprecated Use `Ord`, which names the type and the namespace. Removed in 6.0; see docs/MIGRATION-6.md. */
+export type OrdType<T> = Ord<T>;
+/** @deprecated Use `Tree`, which names the type and the namespace. Removed in 6.0; see docs/MIGRATION-6.md. */
+export type TreeType<T> = Tree<T>;

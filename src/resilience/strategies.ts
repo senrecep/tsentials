@@ -35,10 +35,16 @@ export interface RetryOptions {
   readonly maxAttempts?: number | undefined;
   /** Delay before the first retry in ms, 0 … 86 400 000 (1 day). Default 1000. */
   readonly delay?: number | undefined;
-  /** `true` (default) → exponential backoff, `false` → constant delay. */
+  /**
+   * `true` (default) → exponential backoff, `false` → constant delay.
+   *
+   * @deprecated Use `backoff: 'exponential'` or `backoff: 'constant'`. Removed in 6.0; see
+   * docs/MIGRATION-6.md.
+   */
   readonly exponentialBackoff?: boolean | undefined;
   /**
-   * Explicit backoff type; overrides `exponentialBackoff` when set.
+   * How the delay grows between retries. Default `'exponential'`. Overrides `exponentialBackoff`
+   * when set.
    */
   readonly backoff?: BackoffType | undefined;
   /**

@@ -3,7 +3,7 @@ import type { AppError } from './app-error.js';
 /**
  * An `Error` that carries one or more AppError values, for code that has to throw
  * (a constructor, a callback, a deep call chain) but wants to keep its typed errors.
- * `Result.try`, `Result.tryAsync`, `Result.tryCatch`, `Result.tryCatchAsync` and the
+ * `Result.try`, `Result.tryAsync` and the
  * mediator's `exceptionHandlingBehavior` turn it back into a failure with these errors as-is.
  *
  * The message defaults to the first error's description.

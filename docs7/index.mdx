@@ -63,7 +63,7 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. The package is ESM onl
 
 | Import | Contents |
 |--------|----------|
-| `tsentials/result` | `Result<T>`, `ResultAsync<T>`, `fromAsync`, `ResultChain<T>` (deprecated), `maybeToResult`, `resultToMaybe`, abort helpers |
+| `tsentials/result` | `Result<T>`, `ResultAsync<T>`, `fromAsync`, `ResultChain<T>` (deprecated), `resultToMaybe`, abort helpers |
 | `tsentials/maybe` | `Maybe<T>`, `tryFirst`, `tryLast`, `tryFind`, `choose`, `asMaybe` |
 | `tsentials/errors` | `AppError`, `ErrorType`, `Err`, `ErrorMetadata`, `DomainError` |
 | `tsentials/rules` | `Rule<T>`, `RuleEngine` |
@@ -133,7 +133,7 @@ console.log(parsed.ok); // false
 console.log(Result.ok()); // { ok: true, value: undefined }
 ```
 
-`Result.failureFrom(errors)` builds a failure from an array of at least one error.
+`Result.failure(errors)` also takes an array of at least one error.
 
 ### Sync pipeline
 
@@ -167,7 +167,7 @@ Result.tapError(small, (errs) => console.log('failed', errs[0]?.code)); // faile
 console.log(Result.match(doubled, (v) => `ok ${v}`, (errs) => `${errs.length} errors`)); // ok 8
 ```
 
-The sync `tap`, `tapError` and `tapErrorFirst` methods do not await their callback. A promise returned to them is dropped, and if it rejects, the unhandled rejection is a `TypeError` that names the method and carries the original error as `cause`. For async work use `Result.tapAsync`, `Result.tapErrorAsync` or a `ResultAsync` chain. The typescript-eslint rule [`no-misused-promises`](https://typescript-eslint.io/rules/no-misused-promises/) catches this at lint time.
+The sync `tap` and `tapError` methods do not await their callback. A promise returned to them is dropped, and if it rejects, the unhandled rejection is a `TypeError` that names the method and carries the original error as `cause`. For async work use `Result.tapAsync`, `Result.tapErrorAsync` or a `ResultAsync` chain. The typescript-eslint rule [`no-misused-promises`](https://typescript-eslint.io/rules/no-misused-promises/) catches this at lint time.
 
 ### Conditional steps
 
@@ -200,12 +200,12 @@ const missing = Err.notFound('User.NotFound', 'No user');
 
 // compensate recovers from any failure and receives all errors.
 console.log(Result.compensate(Result.failure<number>(invalid), () => Result.success(-1))); // { ok: true, value: -1 }
-const both = Result.failureFrom<string>([invalid, missing]);
+const both = Result.failure<string>([invalid, missing]);
 console.log(Result.compensate(both, () => Result.success(Result.firstError(both)?.code)));
 // { ok: true, value: 'Name.Empty' }
 
 // recover scans ALL errors; the first error matching the ErrorType or predicate goes to fn.
-const guest = Result.recover(Result.failureFrom<string>([invalid, missing]), ErrorType.NotFound, () => Result.success('guest'));
+const guest = Result.recover(Result.failure<string>([invalid, missing]), ErrorType.NotFound, () => Result.success('guest'));
 console.log(guest); // { ok: true, value: 'guest' }
 
 // mapEachError maps every error in order; mapError maps the whole array.
@@ -224,13 +224,13 @@ const [isOk, value, errors] = Result.deconstruct(Result.success(42));
 console.log(isOk, value, errors); // true 42 null
 
 try {
-  Result.unwrapOrThrow(Result.failure(missing), 'Config must load before startup');
+  Result.unwrap(Result.failure(missing), 'Config must load before startup');
 } catch (e) {
   console.log((e as Error).name, (e as Error).message); // ResultUnwrapError Config must load before startup
 }
 ```
 
-`Result.unwrap(r)` throws a `ResultUnwrapError` carrying the errors when `r` is a failure. `unwrapOrThrow` takes your own message or your own `Error` instance, which it throws as is.
+`Result.unwrap(r)` throws a `ResultUnwrapError` carrying the errors when `r` is a failure. `Result.unwrap(r, messageOrError)` takes your own message or your own `Error` instance, which it throws as is.
 
 ### Removed Result methods
 
@@ -292,7 +292,7 @@ The namespace also has `mapAsync`, `ensureAsync`, `thenEnsureAsync`, `tapAsync`,
 
 ### Fluent pipelines
 
-For sync code, call the `Result.*` functions one step at a time, or pass the result through `pipe` from `tsentials/function`. For a fluent pipeline, use `ResultAsync`: `fromAsync(promise)` wraps a `Promise<Result<T>>` and `ResultAsync.fromResult(r)` lifts a plain `Result`. Every method returns a `ResultAsync`, and one `await` at the end gives a plain `Result<T>`.
+For sync code, call the `Result.*` functions one step at a time, or pass the result through `pipe` from `tsentials/function`. For a fluent pipeline, use `ResultAsync`: `fromAsync(promise)` wraps a `Promise<Result<T>>` and `ResultAsync.from(r)` lifts a plain `Result` (or a promise of one). Every method returns a `ResultAsync`, and one `await` at the end gives a plain `Result<T>`.
 
 ```ts
 import { Result, ResultAsync } from 'tsentials/result';
@@ -307,7 +307,7 @@ const r = pipe(
 );
 console.log(r); // { ok: true, value: 'value: 10' }
 
-const doubled = await ResultAsync.fromResult(Result.success(2)).map(async (n) => n + 1).map((n) => n * 2);
+const doubled = await ResultAsync.from(Result.success(2)).map(async (n) => n + 1).map((n) => n * 2);
 console.log(doubled); // { ok: true, value: 6 }
 ```
 
@@ -532,15 +532,15 @@ console.log(Maybe.getOrUndefined(asMaybe('x'))); // x
 ## Result and Maybe bridge
 
 ```ts
-import { Result, maybeToResult, resultToMaybe } from 'tsentials/result';
+import { Result, resultToMaybe } from 'tsentials/result';
 import { Maybe } from 'tsentials/maybe';
 import { Err } from 'tsentials/errors';
 
 const missing = Err.notFound('User.NotFound', 'Missing');
 
-// Maybe → Result (same as Maybe.toResult)
-console.log(maybeToResult(Maybe.some('Alice'), missing)); // { ok: true, value: 'Alice' }
-console.log(maybeToResult(Maybe.none<string>(), missing).ok); // false
+// Maybe → Result
+console.log(Maybe.toResult(Maybe.some('Alice'), missing)); // { ok: true, value: 'Alice' }
+console.log(Maybe.toResult(Maybe.none<string>(), missing).ok); // false
 
 // Result → Maybe: errors are dropped
 console.log(Maybe.getOrUndefined(resultToMaybe(Result.success(42)))); // 42
@@ -654,7 +654,7 @@ console.log(Err.fromJSON({ nope: 1 }).ok); // false
 // Revive a whole Result. A bad shape is a 'Result.InvalidJson' failure; the value is not validated.
 console.log(Result.fromJSON<number>({ ok: true, value: 5 })); // { ok: true, value: 5 }
 
-// Throw a typed error when you must throw. Result.try, tryAsync, tryCatch, tryCatchAsync and
+// Throw a typed error when you must throw. Result.try, Result.tryAsync and
 // the mediator's exceptionHandlingBehavior return the carried errors as they are.
 const r = Result.try(() => {
   throw new DomainError(Err.conflict('Order.Shipped', 'Order is already shipped'));

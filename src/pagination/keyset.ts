@@ -545,7 +545,7 @@ export function planKeysetPage<T>(
       direction,
       resolved,
     );
-    if (!decoded.ok) return Result.failureFrom(decoded.errors);
+    if (!decoded.ok) return Result.failure(decoded.errors);
     cursor = decoded.value;
   }
   return Result.success({
@@ -629,7 +629,7 @@ export function keysetPaginate<T>(
   options: KeysetPaginationOptions = {},
 ): Result<KeysetPaginationResponse<T>> {
   const plan = planKeysetPage(request, ordering, options);
-  if (!plan.ok) return Result.failureFrom(plan.errors);
+  if (!plan.ok) return Result.failure(plan.errors);
   const { cursor, reverse, take } = plan.value;
 
   const keyed = items.map((item) => ({ item, keys: keyValues(ordering, item) }));

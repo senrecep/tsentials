@@ -74,7 +74,7 @@ export function standardIssuesToErrors(issues: ReadonlyArray<StandardSchemaV1Iss
 
 function toResult<T>(outcome: StandardSchemaV1Result<T>): Result<T> {
   return outcome.issues
-    ? Result.failureFrom<T>(standardIssuesToErrors(outcome.issues))
+    ? Result.failure<T>(standardIssuesToErrors(outcome.issues))
     : Result.success(outcome.value);
 }
 

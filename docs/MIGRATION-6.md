@@ -11,25 +11,35 @@ Each "before" block shows the old call, which will not compile on 6.0. Each "aft
 - [result: firstError and lastError on a success](#result-firsterror-and-lasterror-on-a-success)
 - [rules: andTyped and andTypedAsync](#rules-andtyped-and-andtypedasync)
 - [resilience: maxAttempts](#resilience-maxattempts)
+- [result: fromValue, fromError and failureFrom](#result-fromvalue-fromerror-and-failurefrom)
+- [result: unwrapOrThrow](#result-unwraporthrow)
+- [result: tapErrorFirst](#result-taperrorfirst)
+- [result: tryCatch and tryCatchAsync](#result-trycatch-and-trycatchasync)
+- [result: ResultAsync.fromResult](#result-resultasyncfromresult)
+- [result: maybeToResult](#result-maybetoresult)
+- [result: observe](#result-observe)
+- [resilience: exponentialBackoff](#resilience-exponentialbackoff)
+- [root: EqType, OrdType, TreeType and NonEmptyArrayType](#root-eqtype-ordtype-treetype-and-nonemptyarraytype)
 
 ## result: ResultChain and chain
 
 Why: `ResultChain` is a second way to write what the `Result.*` functions and `ResultAsync` already do. Every `ResultChain` method calls a `Result.*` function, and every async method returns a `ResultAsync`.
 
-The trade-off: the fluent, dotted form is now `ResultAsync` only, and it is async. Sync code calls the `Result.*` functions one step at a time, or passes the result through `pipe` from `tsentials/function`. To use the fluent form on a plain `Result`, lift it with `ResultAsync.fromResult(r)` and `await` the end of the pipeline.
+The trade-off: the fluent, dotted form is now `ResultAsync` only, and it is async. Sync code calls the `Result.*` functions one step at a time, or passes the result through `pipe` from `tsentials/function`. To use the fluent form on a plain `Result`, lift it with `ResultAsync.from(r)` and `await` the end of the pipeline.
 
 ### Method table
 
-| `ResultChain` | Sync replacement | Async replacement (`ra = ResultAsync.fromResult(r)`) |
+| `ResultChain` | Sync replacement | Async replacement (`ra = ResultAsync.from(r)`) |
 |---------------|------------------|-------------------------------------------------------|
-| `chain(r)`, `ResultChain.of(r)` | use `r` itself | `ResultAsync.fromResult(r)` |
+| `chain(r)`, `ResultChain.of(r)` | use `r` itself | `ResultAsync.from(r)` |
 | `ResultChain.fromPromise(p)` | `await p` | `fromAsync(p)` |
 | `.unwrap()` | use `r` itself | `await ra` or `ra.toResult()` |
 | `.bind(fn)` | `Result.then(r, fn)` | `ra.andThen(fn)` |
 | `.map`, `.ensure`, `.thenEnsure`, `.tap`, `.tapError`, `.mapError`, `.mapEachError`, `.else`, `.compensate`, `.bindIf`, `.recover` | `Result.<same name>(r, ...)` | `ra.<same name>(...)` |
 | `.match`, `.always` | `Result.match(r, ...)`, `Result.always(r, fn)` | `await ra.match(...)`, `await ra.always(fn)` |
-| `.unwrapOr`, `.unwrapOrElse`, `.unwrapOrThrow` | `Result.<same name>(r, ...)` | `await ra.<same name>(...)` |
-| `.toAsync()` | | `ResultAsync.fromResult(r)` |
+| `.unwrapOr`, `.unwrapOrElse` | `Result.<same name>(r, ...)` | `await ra.<same name>(...)` |
+| `.unwrapOrThrow(messageOrError)` | `Result.unwrap(r, messageOrError)` | `await ra.unwrap(messageOrError)` |
+| `.toAsync()` | | `ResultAsync.from(r)` |
 | `.thenAsync(fn)` | `await Result.thenAsync(r, fn)` | `ra.andThen(fn)` |
 | `.mapAsync`, `.ensureAsync`, `.thenEnsureAsync`, `.tapAsync`, `.tapErrorAsync`, `.compensateAsync`, `.mapErrorAsync`, `.mapEachErrorAsync`, `.bindIfAsync`, `.recoverAsync`, `.alwaysAsync` | `await Result.<same name>(r, ...)` | `ra.<name without Async>(...)` |
 | `.elseAsync(fallback)` | | `ra.else(fallback)` |
@@ -88,7 +98,7 @@ import assert from 'node:assert/strict';
 import { Err } from 'tsentials/errors';
 import { Result, ResultAsync } from 'tsentials/result';
 
-const r = await ResultAsync.fromResult(Result.success(5))
+const r = await ResultAsync.from(Result.success(5))
   .andThen((n) => Result.success(n * 2))
   .ensure((n) => n > 5, Err.validation('Value.TooSmall', 'Too small'))
   .map((n) => `value: ${n}`);
@@ -179,7 +189,7 @@ assert.equal(Result.match(result, (n) => `ok ${n}`, (errors) => errors[0]?.code)
 assert.equal(Result.always(result, (r) => (r.ok ? 1 : 0)), 0);
 assert.equal(Result.unwrapOr(result, 0), 0);
 assert.equal(Result.unwrapOrElse(result, (errors) => errors.length), 1);
-assert.throws(() => Result.unwrapOrThrow(result, 'Config must load'), /Config must load/);
+assert.throws(() => Result.unwrap(result, 'Config must load'), /Config must load/);
 ```
 
 ### `toAsync`, `fromPromise` and the `*Async` methods
@@ -199,11 +209,11 @@ import { fromAsync, Result, ResultAsync } from 'tsentials/result';
 const err = Err.validation('N.Negative', 'Negative');
 const load = async () => Result.success(2);
 
-const a = await ResultAsync.fromResult(Result.success(2)).map((n) => n + 1);
-const b = await ResultAsync.fromResult(Result.success(2))
+const a = await ResultAsync.from(Result.success(2)).map((n) => n + 1);
+const b = await ResultAsync.from(Result.success(2))
   .andThen(async (n) => Result.success(n + 1))
   .map((n) => n * 2);
-const c = await ResultAsync.fromResult(Result.success(2))
+const c = await ResultAsync.from(Result.success(2))
   .map(async (n) => n + 1)
   .ensure(async (n) => n > 0, err);
 const d = await fromAsync(load()).map((n) => n + 1);
@@ -238,10 +248,10 @@ import { Result, ResultAsync } from 'tsentials/result';
 
 const failed = Result.failure<number>(Err.notFound('Item.NotFound', 'No item'));
 
-const a = await ResultAsync.fromResult(failed).else(async (errors) => errors.length);
+const a = await ResultAsync.from(failed).else(async (errors) => errors.length);
 assert.deepEqual(a, { ok: true, value: 1 });
 
-const b = await ResultAsync.fromResult(failed).match(
+const b = await ResultAsync.from(failed).match(
   async (n) => `ok ${n}`,
   async (errors) => errors[0]?.code,
 );
@@ -357,4 +367,216 @@ assert.equal(runs, 3); // the first run and 2 retries
 runs = 0;
 await retryIfFailed(load, { maxRetries: 2, delay: 10 });
 assert.equal(runs, 3);
+```
+
+## result: fromValue, fromError and failureFrom
+
+Why: each is a second name for a factory. `Result.failure` now takes one array as well as separate errors, so it covers `failureFrom`. Like `failureFrom`, it throws on an empty array.
+
+```ts ignore
+const a = Result.fromValue(5);
+const b = Result.fromError<number>(notFound);
+const c = Result.failureFrom<number>(validation.errors);
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err } from 'tsentials/errors';
+import { Result } from 'tsentials/result';
+
+const notFound = Err.notFound('Item.NotFound', 'No item');
+const errors = [Err.validation('name.NotEmpty', 'Name is required'), notFound];
+
+const a = Result.success(5);
+const b = Result.failure<number>(notFound);
+const c = Result.failure<number>(errors);
+
+assert.deepEqual(a, { ok: true, value: 5 });
+assert.deepEqual(b, { ok: false, errors: [notFound] });
+assert.deepEqual(c, Result.failure(errors[0]!, notFound));
+assert.throws(() => Result.failure([]), /at least one error/);
+```
+
+## result: unwrapOrThrow
+
+Why: `Result.unwrap` now takes the same optional message or `Error`. A string becomes the message of the `ResultUnwrapError`, which still carries the errors. An `Error` instance is thrown as is. `ResultAsync.unwrap` takes it too.
+
+Watch point-free calls: `results.map(Result.unwrap)` passes the array index as the second argument, so it no longer type-checks. Write `results.map((r) => Result.unwrap(r))`.
+
+```ts ignore
+const config = Result.unwrapOrThrow(configResult, 'Config must load');
+const user = await fromAsync(loadUser()).unwrapOrThrow(new Error('No user'));
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err } from 'tsentials/errors';
+import { fromAsync, Result } from 'tsentials/result';
+
+const configResult = Result.failure<string>(Err.notFound('Config.Missing', 'No config'));
+const loadUser = async () => Result.failure<string>(Err.notFound('User.NotFound', 'No user'));
+
+assert.throws(() => Result.unwrap(configResult, 'Config must load'), /Config must load/);
+await assert.rejects(fromAsync(loadUser()).unwrap(new Error('No user')), /No user/);
+assert.equal(Result.unwrap(Result.success('ok'), 'never thrown'), 'ok');
+```
+
+## result: tapErrorFirst
+
+Why: `tapError` gets every error. Take the first one from the array.
+
+```ts ignore
+const r = Result.tapErrorFirst(result, (first) => log.push(first.code));
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err } from 'tsentials/errors';
+import { Result } from 'tsentials/result';
+
+const log: string[] = [];
+const result = Result.failure<number>(Err.notFound('A', 'a'), Err.notFound('B', 'b'));
+
+const r = Result.tapError(result, ([first]) => {
+  if (first) log.push(first.code);
+});
+
+assert.equal(r, result);
+assert.deepEqual(log, ['A']);
+```
+
+## result: tryCatch and tryCatchAsync
+
+Why: they are `then` plus `try`. `Result.try` now takes a fixed `AppError` as well as a function of the thrown value. A thrown `DomainError` still keeps its own errors.
+
+`Result.tryAsync` keeps its two forms: a function `(thrown) => AppError`, or `{ signal }`. Wrap a fixed error in a function: `() => error`.
+
+```ts ignore
+const parsed = Result.tryCatch(raw, (text) => JSON.parse(text), Err.validation('Json.Invalid', 'Bad JSON'));
+const loaded = await Result.tryCatchAsync(id, (n) => load(n), Err.unexpected('Load.Failed', 'Load failed'));
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err } from 'tsentials/errors';
+import { Result } from 'tsentials/result';
+
+const invalid = Err.validation('Json.Invalid', 'Bad JSON');
+const failed = Err.unexpected('Load.Failed', 'Load failed');
+const raw = Result.success('{bad');
+const id = Result.success(7);
+const load = async (n: number): Promise<number> => {
+  throw new Error(`cannot load ${n}`);
+};
+
+const parsed = Result.then(raw, (text) => Result.try(() => JSON.parse(text) as unknown, invalid));
+const loaded = await Result.thenAsync(id, (n) => Result.tryAsync(() => load(n), () => failed));
+
+assert.deepEqual(parsed, { ok: false, errors: [invalid] });
+assert.deepEqual(loaded, { ok: false, errors: [failed] });
+```
+
+## result: ResultAsync.fromResult
+
+Why: `ResultAsync.from` now takes a plain `Result` as well as a promise of one.
+
+```ts ignore
+const r = await ResultAsync.fromResult(Result.success(2)).map((n) => n * 2);
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Result, ResultAsync } from 'tsentials/result';
+
+const r = await ResultAsync.from(Result.success(2)).map((n) => n * 2);
+const p = await ResultAsync.from(Promise.resolve(Result.success(3))).map((n) => n * 2);
+
+assert.deepEqual([r, p], [
+  { ok: true, value: 4 },
+  { ok: true, value: 6 },
+]);
+```
+
+## result: maybeToResult
+
+Why: it is a second name for `Maybe.toResult`. `resultToMaybe` stays.
+
+```ts ignore
+const r = maybeToResult(Maybe.from(user), Err.notFound('User.NotFound', 'No user'));
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err } from 'tsentials/errors';
+import { Maybe } from 'tsentials/maybe';
+
+const user: string | null = null;
+const r = Maybe.toResult(Maybe.from(user), Err.notFound('User.NotFound', 'No user'));
+
+assert.equal(r.ok, false);
+```
+
+## result: observe
+
+Why: `observe` is an internal helper that `tsentials/result` exported by mistake. 6.0 removes the export with no replacement. Attach a rejection handler yourself.
+
+```ts ignore
+observe(promise);
+```
+
+```ts
+import assert from 'node:assert/strict';
+
+const promise = Promise.reject(new Error('ignored'));
+promise.then(undefined, () => {}); // marks the rejection as handled
+
+await assert.rejects(promise, /ignored/);
+```
+
+## resilience: exponentialBackoff
+
+Why: `backoff` names every strategy (`'constant'`, `'linear'`, `'exponential'`); the boolean covers two of them. `exponentialBackoff: true` is `backoff: 'exponential'` (the default), and `false` is `backoff: 'constant'`.
+
+```ts ignore
+const policy = ResiliencePolicy.create<number>().withRetry({ maxRetries: 2, delay: 10, exponentialBackoff: false });
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err } from 'tsentials/errors';
+import { ResiliencePolicy } from 'tsentials/resilience';
+import { Result } from 'tsentials/result';
+
+let runs = 0;
+const policy = ResiliencePolicy.create<number>().withRetry({ maxRetries: 2, delay: 10, backoff: 'constant' });
+const r = await policy.execute(async () => {
+  runs++;
+  return Result.failure<number>(Err.unexpected('Load.Failed', 'Load failed'));
+});
+
+assert.equal(r.ok, false);
+assert.equal(runs, 3);
+```
+
+## root: EqType, OrdType, TreeType and NonEmptyArrayType
+
+Why: the root `tsentials` entry exports `Eq`, `Ord`, `Tree` and `NonEmptyArray` as a type and a value under one name. The `...Type` aliases repeat them.
+
+```ts ignore
+import type { EqType, NonEmptyArrayType, OrdType, TreeType } from 'tsentials';
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Eq, type NonEmptyArray, Ord, Tree } from 'tsentials';
+
+const byLength: Eq<string> = { equals: (a, b) => a.length === b.length };
+const numbers: Ord<number> = Ord.number;
+const tree: Tree<number> = Tree.leaf(1);
+const items: NonEmptyArray<number> = [1, 2];
+
+assert.equal(byLength.equals('ab', 'cd'), true);
+assert.equal(numbers.compare(1, 2), -1);
+assert.equal(tree.value, 1);
+assert.equal(Eq.strict.equals(items[0], 1), true);
 ```

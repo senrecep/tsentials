@@ -43,14 +43,14 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
   // ─── FACTORIES ────────────────────────────────────────────────────────────
 
   /**
-   * Wraps a Promise<Result<T>> into a ResultAsync pipeline.
-   * Primary entry point when you have an existing async operation.
+   * Starts a ResultAsync pipeline from a Result, or from a promise of one.
    *
    * @example
    * ResultAsync.from(fetchUser(id)).map(u => u.name)
+   * ResultAsync.from(Result.success(5)).map(n => n * 2)
    */
-  static from<T>(promise: Promise<Result<T>>): ResultAsync<T> {
-    return new ResultAsync(promise);
+  static from<T>(result: Result<T> | PromiseLike<Result<T>>): ResultAsync<T> {
+    return new ResultAsync(Promise.resolve(result));
   }
 
   /**
@@ -76,6 +76,9 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
 
   /**
    * Lifts a sync Result<T> into a ResultAsync<T> for pipeline entry.
+   *
+   * @deprecated Use {@link ResultAsync.from}, which also takes a plain Result:
+   * `ResultAsync.from(result)`. Removed in 6.0; see docs/MIGRATION-6.md.
    */
   static fromResult<T>(result: Result<T>): ResultAsync<T> {
     return new ResultAsync(Promise.resolve(result));
@@ -129,7 +132,7 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
   andThen<U>(fn: (value: T) => Result<U> | ResultAsync<U> | Promise<Result<U>>): ResultAsync<U> {
     return new ResultAsync(
       this._promise.then((r) => {
-        if (!r.ok) return Promise.resolve(Result.failureFrom<U>(r.errors));
+        if (!r.ok) return Promise.resolve(Result.failure<U>(r.errors));
         const next = fn(r.value);
         if (next instanceof ResultAsync) return (next as ResultAsync<U>)._promise;
         if (next instanceof Promise) return next;
@@ -144,7 +147,7 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
   map<U>(fn: (value: T) => U | Promise<U>): ResultAsync<U> {
     return new ResultAsync(
       this._promise.then(async (r) =>
-        r.ok ? Result.success(await fn(r.value)) : Result.failureFrom<U>(r.errors),
+        r.ok ? Result.success(await fn(r.value)) : Result.failure<U>(r.errors),
       ),
     );
   }
@@ -176,7 +179,7 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
       this._promise.then(async (r) => {
         if (!r.ok) return r;
         const check = await validator(r.value);
-        return check.ok ? r : Result.failureFrom<T>(check.errors);
+        return check.ok ? r : Result.failure<T>(check.errors);
       }),
     );
   }
@@ -221,7 +224,7 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
     return new ResultAsync(
       this._promise.then(async (r) => {
         if (r.ok) return r;
-        return Result.failureFrom<T>(await fn(r.errors));
+        return Result.failure<T>(await fn(r.errors));
       }),
     );
   }
@@ -325,18 +328,22 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
   }
 
   /**
-   * Throws ResultUnwrapError if failed. Returns the value on success.
+   * Resolves to the value, or rejects on a failure. See {@link Result.unwrap}: the optional
+   * string becomes the ResultUnwrapError message; an Error instance is thrown as-is.
    * Use match() for safe extraction without exceptions.
    */
-  async unwrap(): Promise<T> {
-    return Result.unwrap(await this._promise);
+  async unwrap(messageOrError?: string | Error): Promise<T> {
+    return Result.unwrap(await this._promise, messageOrError);
   }
 
   /**
-   * Resolves to the value, or rejects with your message or Error. See {@link Result.unwrapOrThrow}.
+   * Resolves to the value, or rejects with your message or Error.
+   *
+   * @deprecated Use {@link ResultAsync.unwrap}, which takes the same optional message or Error.
+   * Removed in 6.0; see docs/MIGRATION-6.md.
    */
   async unwrapOrThrow(messageOrError?: string | Error): Promise<T> {
-    return Result.unwrapOrThrow(await this._promise, messageOrError);
+    return Result.unwrap(await this._promise, messageOrError);
   }
 
   /**

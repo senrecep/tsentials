@@ -159,3 +159,44 @@ describe('ErrorMetadata.withStackTrace', () => {
     expect(meta.get('stackTrace')).toEqual(expect.stringContaining('result-conveniences.test'));
   });
 });
+
+describe('5.2 replacements for deprecated aliases', () => {
+  const a = Err.validation('A', 'a');
+  const b = Err.validation('B', 'b');
+
+  it('Result.failure takes an array as well as rest arguments', () => {
+    expect(Result.failure([a, b])).toEqual(Result.failure(a, b));
+    expect(Result.failure<number>([a])).toEqual({ ok: false, errors: [a] });
+    expect(() => Result.failure([])).toThrow('Result.failure requires at least one error.');
+  });
+
+  it('Result.unwrap takes an optional message or Error', () => {
+    const r = Result.failure<number>(a);
+    expect(Result.unwrap(Result.success(1), 'never')).toBe(1);
+    expect(() => Result.unwrap(r, 'Config must load')).toThrow('Config must load');
+    const custom = new Error('custom');
+    expect(() => Result.unwrap(r, custom)).toThrow(custom);
+    expect(Result.try(() => Result.unwrap(r, 'msg'))).toEqual(r);
+  });
+
+  it('ResultAsync.unwrap takes an optional message or Error', async () => {
+    await expect(ResultAsync.from(Result.failure<number>(a)).unwrap('boom')).rejects.toThrow(
+      'boom',
+    );
+    expect(await ResultAsync.from(Result.success(3)).unwrap('never')).toBe(3);
+  });
+
+  it('Result.try takes a fixed AppError', () => {
+    const r = Result.try(() => {
+      throw new Error('x');
+    }, a);
+    expect(r).toEqual({ ok: false, errors: [a] });
+  });
+
+  it('ResultAsync.from takes a plain Result or a promise of one', async () => {
+    expect(await ResultAsync.from(Result.success(2)).map((n) => n * 2)).toEqual(Result.success(4));
+    expect(await ResultAsync.from(Promise.resolve(Result.failure<number>(b)))).toEqual(
+      Result.failure(b),
+    );
+  });
+});

@@ -187,7 +187,7 @@ The `Maybe.*Async` functions take no `signal`. Pass your signal into your own ca
 
 ## Related skills
 
-- `tsentials-result`: failures with errors; `maybeToResult` and `resultToMaybe`.
+- `tsentials-result`: failures with errors; `Maybe.toResult` and `resultToMaybe`.
 - `tsentials-errors`: the `AppError` passed to `toResult`.
 - `tsentials-eq`: `Eq<T>` instances for `Maybe.equals`.
 - `tsentials-array`: `asNonEmptyArray` returns a Maybe.

@@ -85,7 +85,7 @@ import assert from 'node:assert/strict';
 import { Err } from 'tsentials/errors';
 import { Result } from 'tsentials/result';
 
-const result = Result.failureFrom<number>([Err.validation('A', 'a'), Err.validation('B', 'b')]);
+const result = Result.failure<number>([Err.validation('A', 'a'), Err.validation('B', 'b')]);
 const first = Result.match(result, (n) => `ok ${n}`, () => Result.firstError(result)?.code);
 const last = Result.match(result, (n) => `ok ${n}`, () => Result.lastError(result)?.code);
 
@@ -524,7 +524,7 @@ Do not switch to `tsentials/string` for wire names. Its words split differently 
 
 ## rules: linear and linearAsync
 
-Why: `RuleEngine.linear` and `RuleEngine.and` do exactly the same, and so do `linearAsync` and `andAsync`. `linearTyped` and `linearTypedAsync` stay, because they differ from `andTyped`.
+Why: `RuleEngine.linear` and `RuleEngine.and` do exactly the same, and so do `linearAsync` and `andAsync`. `linearTyped` and `linearTypedAsync` stay, because they differ from `andAllTyped` (named `andTyped` before 5.2).
 
 ```ts ignore
 RuleEngine.linear(isActive, isAdult);

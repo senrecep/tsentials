@@ -303,7 +303,7 @@ export const Maybe = {
   /**
    * Converts a Maybe into a Result: Some(v) → success(v), None → failure(error).
    * Default error: `NotFound` `Maybe.Result`: "The 'Maybe' has no value.".
-   * `maybeToResult` (from `tsentials/result`) is an alias of this function.
+   * `maybeToResult` (from `tsentials/result`) is a deprecated alias of this function.
    */
   toResult<T>(maybe: Maybe<T>, error?: AppError): Result<T> {
     return maybe.hasValue

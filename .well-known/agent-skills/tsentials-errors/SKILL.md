@@ -225,7 +225,7 @@ When code has to throw (a constructor, a callback, a deep call chain), throw a `
 - `new DomainError(errorOrErrors, message?)`. The message defaults to the first error's description.
 - It carries errors of any type. It has nothing to do with `ErrorType.Domain`: throwing `new DomainError(Err.notFound())` gives back a `NotFound` error.
 - `e.errors` is a frozen copy of the errors and `e.error` is the first one.
-- `Result.try`, `Result.tryAsync`, `Result.tryCatch`, `Result.tryCatchAsync` and the mediator's `exceptionHandlingBehavior` return the carried errors as they are, even when you pass an `onError` mapper or a fixed error. Abort errors still propagate. A `DomainError` with no errors is converted like any other exception.
+- `Result.try`, `Result.tryAsync` and the mediator's `exceptionHandlingBehavior` return the carried errors as they are, even when you pass an `onError` mapper or a fixed error. Abort errors still propagate. A `DomainError` with no errors is converted like any other exception.
 - `ResultUnwrapError` (thrown by `Result.unwrap`) is a `DomainError`, so `Result.try(() => Result.unwrap(r))` keeps `r`'s errors.
 
 ```ts

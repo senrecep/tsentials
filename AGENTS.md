@@ -11,7 +11,7 @@ This file is the guide for coding agents working in this repository. For depth o
 - Every TypeScript example in README.md, `docs/`, `examples/*/README.md` and the agent skills must type-check and run. `npm run check:docs` checks them against the built package. Use ```` ```ts no-run ```` for code that needs a network or a database (type-checked only) and ```` ```ts ignore ```` for fragments and signatures.
 - `docs7/` is generated. Never edit it by hand. Run `npm run docs7` after changing README.md, `docs/`, an example README or a skill.
 - Do not bump the version or edit CHANGELOG.md by hand. release-please does both.
-- Deprecated APIs: 5.x deprecates `ResultChain` and `chain()`, `Result.sequence`, `RuleEngine.andTyped(Async)` and the resilience `maxAttempts` option; 6.0 removes them. Do not use them in new code, docs or examples; `docs/MIGRATION-6.md` names the replacement for each. Do not bring back an API removed in 5.0 (see [Removed in 5.0](#removed-in-50)). Use its replacement from that list or from `docs/MIGRATION-5.md`. When you deprecate something, add a `@deprecated` JSDoc tag that names the replacement, and add before and after code to the migration guide of the next major version.
+- Deprecated APIs: 5.x deprecates `ResultChain` and `chain()`, `Result.sequence` (use `sequenceAsync`; in 6.0 `sequence` becomes sync), `RuleEngine.andTyped(Async)`, the resilience `maxAttempts` and `exponentialBackoff` options, and the aliases `Result.fromValue`, `fromError`, `failureFrom`, `unwrapOrThrow`, `tapErrorFirst`, `tryCatch(Async)`, `ResultAsync.fromResult`, `ResultAsync.unwrapOrThrow`, `maybeToResult`, `observe` (from `tsentials/result`) and the root types `EqType`, `OrdType`, `TreeType`, `NonEmptyArrayType`; 6.0 removes them (except `Result.sequence`). Do not use them in new code, docs or examples; `docs/MIGRATION-6.md` names the replacement for each. Do not bring back an API removed in 5.0 (see [Removed in 5.0](#removed-in-50)). Use its replacement from that list or from `docs/MIGRATION-5.md`. When you deprecate something, add a `@deprecated` JSDoc tag that names the replacement, and add before and after code to the migration guide of the next major version.
 
 ## Commands
 
@@ -80,7 +80,7 @@ These names are deliberate. Getting them wrong compiles in some cases and breaks
 
 - `AppError` has `description`, not `message`.
 - `fromAsync` takes `Promise<Result<T>>`, not `Promise<T>`.
-- `ResultAsync.fromResult(r)` lifts a plain `Result` into a fluent pipeline; `await` gives a plain `Result<T>`.
+- `ResultAsync.from(r)` lifts a plain `Result` (or a promise of one) into a fluent pipeline; `await` gives a plain `Result<T>`.
 - Error codes are dotted strings: `'User.NotFound'`, `'name.NotEmpty'`.
 
 ## AbortSignal convention
@@ -108,9 +108,9 @@ Signatures only. These blocks are not run; see the skills for runnable examples.
 import { Result, ResultAsync, fromAsync } from 'tsentials/result';
 
 // Create
-Result.success(value); Result.ok(); Result.failure(err | errs)
+Result.success(value); Result.ok(); Result.failure(e1, e2) or Result.failure(errors)
 Result.successIf(cond, value, err)
-Result.try(() => JSON.parse(raw), (e) => Err.validation('Json.Invalid', 'Bad JSON'))
+Result.try(() => JSON.parse(raw), Err.validation('Json.Invalid', 'Bad JSON'))   // an AppError or (thrown) => AppError
 await Result.tryAsync((signal) => load(signal), { signal })
 Result.fromJSON<T>(json)   // { ok, value } | { ok, errors } or { isSuccess/isFailure, value, errors }; bad shape → 'Result.InvalidJson'
 
@@ -133,7 +133,7 @@ Result.recover(r, ErrorType | pred, fn)       // first matching error among ALL 
 Result.mapError(r, fn); Result.mapEachError(r, (e) => e2); Result.else(r, fallback)
 
 // Extract
-Result.unwrap(r)            // throws ResultUnwrapError on failure
+Result.unwrap(r, messageOrError?)   // throws ResultUnwrapError on failure (your message), or your Error as is
 Result.unwrapOr(r, d); Result.unwrapOrElse(r, (errs) => d); Result.deconstruct(r)   // [ok, value, errors]
 
 // Combine
@@ -146,11 +146,11 @@ Result.always(r, fn)
 
 // Fluent (async only; sync code uses the Result.* calls above, or pipe from tsentials/function)
 await fromAsync(promiseOfResult).andThen(fn).map(fn).tap(fn).match(onOk, onErr)
-await ResultAsync.fromResult(r).andThen(fn).map(fn).match(onOk, onErr)
+await ResultAsync.from(r).andThen(fn).map(fn).match(onOk, onErr)
 // Deprecated, removed in 6.0 (docs/MIGRATION-6.md): chain(r).bind(fn).map(fn).unwrap()
 ```
 
-`maybeToResult(m, err)` and `resultToMaybe(r)` bridge to `Maybe`. `jsonResultSerializer` (`serialize(r)` → string, `deserialize(text)` → `Result | undefined`) and the `ResultSerializer` type live in `tsentials/result` (`src/result/serializer.ts`); `tsentials/mediator` re-exports them and idempotency imports them from there.
+`Maybe.toResult(m, err)` and `resultToMaybe(r)` bridge to `Maybe` (`maybeToResult` is deprecated). `jsonResultSerializer` (`serialize(r)` → string, `deserialize(text)` → `Result | undefined`) and the `ResultSerializer` type live in `tsentials/result` (`src/result/serializer.ts`); `tsentials/mediator` re-exports them and idempotency imports them from there.
 
 ### TypedResult (`tsentials-result`, `tsentials/result` only)
 
@@ -531,7 +531,7 @@ These were deprecated in 4.3 and are gone in 5.0. Do not use them or add them ba
 
 ## Testing
 
-Vitest. `npm test` runs 3886 tests in 115 files: 3879 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis, PostgreSQL, and SQL Server for `outbox-sql`); the CI `examples` job runs them against Redis 7, PostgreSQL 17 and SQL Server 2022.
+Vitest. `npm test` runs 3891 tests in 115 files: 3884 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis, PostgreSQL, and SQL Server for `outbox-sql`); the CI `examples` job runs them against Redis 7, PostgreSQL 17 and SQL Server 2022.
 
 `tests/vectors/` holds golden wire vectors: JSON files with fixed inputs and the exact outputs other systems read (ErrorType values, `Err.toJSON`/`fromJSON`, HTTP status mapping, `Retry-After`, enum wire names, `uuidv5`, idempotency keys, problem+json bodies), checked by `tests/vectors/vectors.test.ts`. A vector change is a wire-format change and needs an entry in `docs/BEHAVIOUR-CHANGES.md`. `benchmarks/` imports `tsentials/...` through `benchmarks/tsconfig.json`; `vitest run` does not pick up `*.bench.ts` files.
 

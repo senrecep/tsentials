@@ -83,7 +83,7 @@ export const RuleEngine = {
         const result = guard(rule, context);
         if (!result.ok) errors.push(...result.errors);
       }
-      return errors.length > 0 ? Result.failureFrom(errors) : Result.ok();
+      return errors.length > 0 ? Result.failure(errors) : Result.ok();
     };
   },
 
@@ -99,7 +99,7 @@ export const RuleEngine = {
         const result = await guardAsync(rule, context, signal);
         if (!result.ok) errors.push(...result.errors);
       }
-      return errors.length > 0 ? Result.failureFrom(errors) : Result.ok();
+      return errors.length > 0 ? Result.failure(errors) : Result.ok();
     };
   },
 
@@ -115,7 +115,7 @@ export const RuleEngine = {
         if (result.ok) return result;
         errors.push(...result.errors);
       }
-      return Result.failureFrom(errors);
+      return Result.failure(errors);
     };
   },
 
@@ -132,7 +132,7 @@ export const RuleEngine = {
         if (result.ok) return result;
         errors.push(...result.errors);
       }
-      return Result.failureFrom(errors);
+      return Result.failure(errors);
     };
   },
 
@@ -203,7 +203,7 @@ export const RuleEngine = {
         }
       }
       return errors.length > 0
-        ? Result.failureFrom<TResult>(errors)
+        ? Result.failure<TResult>(errors)
         : Result.success(firstValue as TResult);
     };
   },
@@ -230,7 +230,7 @@ export const RuleEngine = {
         }
       }
       return errors.length > 0
-        ? Result.failureFrom<TResult>(errors)
+        ? Result.failure<TResult>(errors)
         : Result.success(firstValue as TResult);
     };
   },
@@ -274,7 +274,7 @@ export const RuleEngine = {
         if (result.ok) return result;
         errors.push(...result.errors);
       }
-      return Result.failureFrom<TResult>(errors);
+      return Result.failure<TResult>(errors);
     };
   },
 
@@ -293,7 +293,7 @@ export const RuleEngine = {
         if (result.ok) return result;
         errors.push(...result.errors);
       }
-      return Result.failureFrom<TResult>(errors);
+      return Result.failure<TResult>(errors);
     };
   },
 

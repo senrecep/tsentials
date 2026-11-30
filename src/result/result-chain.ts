@@ -22,7 +22,7 @@ import { ResultAsync } from './result-async.js';
  *   );
  *
  * @deprecated Use the `Result.*` static functions (step by step, or through `pipe` from
- * `tsentials/function`) for sync code, and `ResultAsync` (`fromAsync`, `ResultAsync.fromResult`)
+ * `tsentials/function`) for sync code, and `ResultAsync` (`fromAsync`, `ResultAsync.from`)
  * for a fluent async pipeline. Removed in 6.0; see docs/MIGRATION-6.md.
  */
 export class ResultChain<T> {
@@ -32,7 +32,7 @@ export class ResultChain<T> {
    * Wraps a Result<T> in a ResultChain<T>.
    *
    * @deprecated Call the `Result.*` functions on the result directly, or use
-   * `ResultAsync.fromResult(result)` for a fluent async pipeline. Removed in 6.0; see docs/MIGRATION-6.md.
+   * `ResultAsync.from(result)` for a fluent async pipeline. Removed in 6.0; see docs/MIGRATION-6.md.
    */
   static of<T>(result: Result<T>): ResultChain<T> {
     return new ResultChain(result);
@@ -133,7 +133,7 @@ export class ResultChain<T> {
 
   /** Lifts this chain into a {@link ResultAsync} pipeline. */
   toAsync(): ResultAsync<T> {
-    return ResultAsync.fromResult(this._result);
+    return ResultAsync.from(this._result);
   }
 
   thenAsync<U>(fn: (value: T) => Promise<Result<U>>): ResultAsync<U> {
@@ -177,7 +177,7 @@ export class ResultChain<T> {
   }
 
   elseAsync(fallback: T | ((errors: readonly AppError[]) => Promise<T>)): ResultAsync<T> {
-    return ResultAsync.fromResult(this._result).else(fallback);
+    return ResultAsync.from(this._result).else(fallback);
   }
 
   async matchAsync<U>(
@@ -195,9 +195,9 @@ export class ResultChain<T> {
     return Result.unwrapOrElse(this._result, fn);
   }
 
-  /** Returns the value or throws. See {@link Result.unwrapOrThrow}. */
+  /** Returns the value or throws. See {@link Result.unwrap}. */
   unwrapOrThrow(messageOrError?: string | Error): T {
-    return Result.unwrapOrThrow(this._result, messageOrError);
+    return Result.unwrap(this._result, messageOrError);
   }
 
   /**
@@ -221,7 +221,7 @@ export class ResultChain<T> {
  *   .unwrap();
  *
  * @deprecated Use the `Result.*` static functions (step by step, or through `pipe` from
- * `tsentials/function`) for sync code, and `fromAsync` / `ResultAsync.fromResult(result)` for a
+ * `tsentials/function`) for sync code, and `fromAsync` / `ResultAsync.from(result)` for a
  * fluent async pipeline. Removed in 6.0; see docs/MIGRATION-6.md.
  */
 export const chain = <T>(result: Result<T>): ResultChain<T> => ResultChain.of(result);
