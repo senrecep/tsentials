@@ -224,13 +224,13 @@ const [isOk, value, errors] = Result.deconstruct(Result.success(42));
 console.log(isOk, value, errors); // true 42 null
 
 try {
-  Result.unwrap(Result.failure(missing), 'Config must load before startup');
+  Result.unwrapOrThrow(Result.failure(missing), 'Config must load before startup');
 } catch (e) {
   console.log((e as Error).name, (e as Error).message); // ResultUnwrapError Config must load before startup
 }
 ```
 
-`Result.unwrap(r)` throws a `ResultUnwrapError` carrying the errors when `r` is a failure. `Result.unwrap(r, messageOrError)` takes your own message or your own `Error` instance, which it throws as is.
+`Result.unwrap(r)` throws a `ResultUnwrapError` carrying the errors when `r` is a failure. `Result.unwrapOrThrow(r, messageOrError)` takes your own message or your own `Error` instance, which it throws as is. `Result.unwrap` takes one argument, so `results.map(Result.unwrap)` works.
 
 ### Removed Result methods
 

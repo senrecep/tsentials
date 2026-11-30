@@ -170,20 +170,10 @@ describe('5.2 replacements for deprecated aliases', () => {
     expect(() => Result.failure([])).toThrow('Result.failure requires at least one error.');
   });
 
-  it('Result.unwrap takes an optional message or Error', () => {
-    const r = Result.failure<number>(a);
-    expect(Result.unwrap(Result.success(1), 'never')).toBe(1);
-    expect(() => Result.unwrap(r, 'Config must load')).toThrow('Config must load');
-    const custom = new Error('custom');
-    expect(() => Result.unwrap(r, custom)).toThrow(custom);
-    expect(Result.try(() => Result.unwrap(r, 'msg'))).toEqual(r);
-  });
-
-  it('ResultAsync.unwrap takes an optional message or Error', async () => {
-    await expect(ResultAsync.from(Result.failure<number>(a)).unwrap('boom')).rejects.toThrow(
-      'boom',
-    );
-    expect(await ResultAsync.from(Result.success(3)).unwrap('never')).toBe(3);
+  it('Result.unwrap stays single-argument, so it works point-free', () => {
+    const results = [Result.success(1), Result.success(2)];
+    expect(results.map(Result.unwrap)).toEqual([1, 2]);
+    expect(Result.unwrap.length).toBe(1);
   });
 
   it('Result.try takes a fixed AppError', () => {

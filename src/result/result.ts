@@ -460,29 +460,29 @@ export const Result = {
   },
 
   /**
-   * Returns the value, or throws on a failure. Use sparingly: prefer match/then for safe
-   * pipelines.
-   *
-   * On a failure it throws a ResultUnwrapError that carries the errors. A string
-   * `messageOrError` becomes that error's message; an Error instance is thrown as-is.
-   *
-   * @example
-   * Result.unwrap(configResult, 'Config must load before startup');
+   * Returns the value, or throws a ResultUnwrapError that carries the errors.
+   * Use sparingly: prefer match/then for safe pipelines. To pass your own message or Error,
+   * use {@link Result.unwrapOrThrow}.
    */
-  unwrap<T>(result: Result<T>, messageOrError?: string | Error): T {
-    if (result.ok) return result.value;
-    if (messageOrError instanceof Error) throw messageOrError;
-    throw new ResultUnwrapError(result.errors, messageOrError);
+  unwrap<T>(result: Result<T>): T {
+    if (!result.ok) {
+      throw new ResultUnwrapError(result.errors);
+    }
+    return result.value;
   },
 
   /**
-   * Same as {@link Result.unwrap} with a message or Error.
+   * Like {@link Result.unwrap}, but on failure throws with your message.
+   * A string becomes the message of the thrown ResultUnwrapError, which still carries the
+   * errors; an Error instance is thrown as-is.
    *
-   * @deprecated Use {@link Result.unwrap}, which takes the same optional message or Error:
-   * `Result.unwrap(r, 'message')`. Removed in 6.0; see docs/MIGRATION-6.md.
+   * @example
+   * Result.unwrapOrThrow(configResult, 'Config must load before startup');
    */
   unwrapOrThrow<T>(result: Result<T>, messageOrError?: string | Error): T {
-    return Result.unwrap(result, messageOrError);
+    if (result.ok) return result.value;
+    if (messageOrError instanceof Error) throw messageOrError;
+    throw new ResultUnwrapError(result.errors, messageOrError);
   },
 
   /**

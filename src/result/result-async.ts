@@ -328,22 +328,18 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
   }
 
   /**
-   * Resolves to the value, or rejects on a failure. See {@link Result.unwrap}: the optional
-   * string becomes the ResultUnwrapError message; an Error instance is thrown as-is.
+   * Throws ResultUnwrapError if failed. Returns the value on success.
    * Use match() for safe extraction without exceptions.
    */
-  async unwrap(messageOrError?: string | Error): Promise<T> {
-    return Result.unwrap(await this._promise, messageOrError);
+  async unwrap(): Promise<T> {
+    return Result.unwrap(await this._promise);
   }
 
   /**
-   * Resolves to the value, or rejects with your message or Error.
-   *
-   * @deprecated Use {@link ResultAsync.unwrap}, which takes the same optional message or Error.
-   * Removed in 6.0; see docs/MIGRATION-6.md.
+   * Resolves to the value, or rejects with your message or Error. See {@link Result.unwrapOrThrow}.
    */
   async unwrapOrThrow(messageOrError?: string | Error): Promise<T> {
-    return Result.unwrap(await this._promise, messageOrError);
+    return Result.unwrapOrThrow(await this._promise, messageOrError);
   }
 
   /**

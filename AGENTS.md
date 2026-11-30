@@ -11,7 +11,7 @@ This file is the guide for coding agents working in this repository. For depth o
 - Every TypeScript example in README.md, `docs/`, `examples/*/README.md` and the agent skills must type-check and run. `npm run check:docs` checks them against the built package. Use ```` ```ts no-run ```` for code that needs a network or a database (type-checked only) and ```` ```ts ignore ```` for fragments and signatures.
 - `docs7/` is generated. Never edit it by hand. Run `npm run docs7` after changing README.md, `docs/`, an example README or a skill.
 - Do not bump the version or edit CHANGELOG.md by hand. release-please does both.
-- Deprecated APIs: 5.x deprecates `ResultChain` and `chain()`, `Result.sequence` (use `sequenceAsync`; in 6.0 `sequence` becomes sync), `RuleEngine.andTyped(Async)`, the resilience `maxAttempts` and `exponentialBackoff` options, and the aliases `Result.fromValue`, `fromError`, `failureFrom`, `unwrapOrThrow`, `tapErrorFirst`, `tryCatch(Async)`, `ResultAsync.fromResult`, `ResultAsync.unwrapOrThrow`, `maybeToResult`, `observe` (from `tsentials/result`) and the root types `EqType`, `OrdType`, `TreeType`, `NonEmptyArrayType`; 6.0 removes them (except `Result.sequence`). Do not use them in new code, docs or examples; `docs/MIGRATION-6.md` names the replacement for each. Do not bring back an API removed in 5.0 (see [Removed in 5.0](#removed-in-50)). Use its replacement from that list or from `docs/MIGRATION-5.md`. When you deprecate something, add a `@deprecated` JSDoc tag that names the replacement, and add before and after code to the migration guide of the next major version.
+- Deprecated APIs: 5.x deprecates `ResultChain` and `chain()`, `Result.sequence` (use `sequenceAsync`; in 6.0 `sequence` becomes sync), `RuleEngine.andTyped(Async)`, the resilience `maxAttempts` and `exponentialBackoff` options, and the aliases `Result.fromValue`, `fromError`, `failureFrom`, `tapErrorFirst`, `tryCatch(Async)`, `ResultAsync.fromResult`, `maybeToResult`, `observe` (from `tsentials/result`) and the root types `EqType`, `OrdType`, `TreeType`, `NonEmptyArrayType`; 6.0 removes them (except `Result.sequence`). Do not use them in new code, docs or examples; `docs/MIGRATION-6.md` names the replacement for each. Do not bring back an API removed in 5.0 (see [Removed in 5.0](#removed-in-50)). Use its replacement from that list or from `docs/MIGRATION-5.md`. When you deprecate something, add a `@deprecated` JSDoc tag that names the replacement, and add before and after code to the migration guide of the next major version.
 
 ## Commands
 
@@ -133,7 +133,8 @@ Result.recover(r, ErrorType | pred, fn)       // first matching error among ALL 
 Result.mapError(r, fn); Result.mapEachError(r, (e) => e2); Result.else(r, fallback)
 
 // Extract
-Result.unwrap(r, messageOrError?)   // throws ResultUnwrapError on failure (your message), or your Error as is
+Result.unwrap(r)            // throws ResultUnwrapError on failure; one argument, safe point-free
+Result.unwrapOrThrow(r, messageOrError?)   // your message on the ResultUnwrapError, or your Error as is
 Result.unwrapOr(r, d); Result.unwrapOrElse(r, (errs) => d); Result.deconstruct(r)   // [ok, value, errors]
 
 // Combine
@@ -531,7 +532,7 @@ These were deprecated in 4.3 and are gone in 5.0. Do not use them or add them ba
 
 ## Testing
 
-Vitest. `npm test` runs 3891 tests in 115 files: 3884 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis, PostgreSQL, and SQL Server for `outbox-sql`); the CI `examples` job runs them against Redis 7, PostgreSQL 17 and SQL Server 2022.
+Vitest. `npm test` runs 3890 tests in 115 files: 3883 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis, PostgreSQL, and SQL Server for `outbox-sql`); the CI `examples` job runs them against Redis 7, PostgreSQL 17 and SQL Server 2022.
 
 `tests/vectors/` holds golden wire vectors: JSON files with fixed inputs and the exact outputs other systems read (ErrorType values, `Err.toJSON`/`fromJSON`, HTTP status mapping, `Retry-After`, enum wire names, `uuidv5`, idempotency keys, problem+json bodies), checked by `tests/vectors/vectors.test.ts`. A vector change is a wire-format change and needs an entry in `docs/BEHAVIOUR-CHANGES.md`. `benchmarks/` imports `tsentials/...` through `benchmarks/tsconfig.json`; `vitest run` does not pick up `*.bench.ts` files.
 

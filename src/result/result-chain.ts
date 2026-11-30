@@ -195,9 +195,9 @@ export class ResultChain<T> {
     return Result.unwrapOrElse(this._result, fn);
   }
 
-  /** Returns the value or throws. See {@link Result.unwrap}. */
+  /** Returns the value or throws. See {@link Result.unwrapOrThrow}. */
   unwrapOrThrow(messageOrError?: string | Error): T {
-    return Result.unwrap(this._result, messageOrError);
+    return Result.unwrapOrThrow(this._result, messageOrError);
   }
 
   /**

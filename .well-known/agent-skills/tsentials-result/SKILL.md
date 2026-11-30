@@ -85,7 +85,7 @@ console.log(Result.unwrap(Result.recover(missing, ErrorType.NotFound, () => Resu
 console.log(Result.unwrap(Result.else(missing, (errors) => `fallback after ${errors[0]?.code}`))); // fallback after User.NotFound
 
 try {
-  Result.unwrap(missing, 'User must exist');
+  Result.unwrapOrThrow(missing, 'User must exist');
 } catch (e) {
   console.log((e as Error).message); // User must exist
 }
@@ -356,7 +356,8 @@ console.log(Result.firstError(TypedResult.fromJSON({ case: 'Nope', value: 1 }, {
 | `compensate(r, fn)` | `fn` gets all errors and returns a new `Result` |
 | `recover(r, match, fn)` | `match` is an `ErrorType` or a predicate. Scans ALL errors; the first match goes to `fn` |
 | `else(r, fallback)` | `fallback: T \| (errors) => T`, returns a success |
-| `unwrap(r, messageOrError?)` | Value, or throws `ResultUnwrapError` (a `DomainError` carrying the errors). A string becomes its message; an `Error` is thrown as is. `unwrapOrThrow` is a deprecated alias |
+| `unwrap(r)` | Value, or throws `ResultUnwrapError` (a `DomainError` carrying the errors). One argument, so `rs.map(Result.unwrap)` works |
+| `unwrapOrThrow(r, messageOrError?)` | Like `unwrap`; a string becomes the `ResultUnwrapError` message, an `Error` is thrown as is |
 | `unwrapOr(r, default)`, `unwrapOrElse(r, fn)` | Value or fallback |
 | `deconstruct(r)` | `[ok, value, errors]`; `null` for the missing parts |
 
