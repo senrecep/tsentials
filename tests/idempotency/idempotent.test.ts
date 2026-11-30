@@ -168,7 +168,7 @@ describe('idempotent', () => {
     // A record written by a newer version, with an ErrorType this version lacks.
     const serializer = {
       serialize: (r: Result<unknown>) =>
-        JSON.stringify(r).replace('"Conflict","numericType":3', '"Domain","numericType":8'),
+        JSON.stringify(r).replace('"Conflict","numericType":3', '"Quota","numericType":9'),
       deserialize: jsonResultSerializer.deserialize,
     };
     const fn = vi.fn((_: Cmd) => Result.failure<number>(Err.conflict('Pay.Rule', 'rule')));

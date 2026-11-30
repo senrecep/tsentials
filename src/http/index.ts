@@ -41,6 +41,8 @@ export { CLIENT_CLOSED_REQUEST, withProblemDetails } from './problem-handler.js'
 export type {
   ProblemDetails,
   ProblemDetailsOptions,
+  ProblemErrorEntry,
+  ProblemErrorFields,
   ProblemResponseOptions,
   ResultResponseOptions,
 } from './problem-response.js';
@@ -50,6 +52,7 @@ export {
   resultToNoContent,
   resultToResponse,
   rfc9110TypeUri,
+  SERVER_ERROR_DETAIL,
   toProblemDetails,
   toProblemResponse,
 } from './problem-response.js';

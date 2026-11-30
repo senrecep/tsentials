@@ -157,7 +157,7 @@ await running;
 | `store.add(messages)` outside the transaction | `store.add(messages, { tx })` in the same transaction | Otherwise a rollback keeps the messages, or a crash loses them |
 | A handler that is not idempotent | Deduplicate by `eventId` downstream | Delivery is at least once |
 | `import { saveWithOutbox } from 'tsentials'` | `from 'tsentials/outbox'` | Subpath-only module |
-| `tsentials/entity` for events | Plain fields and `pullEvents() { return this.events.splice(0); }` | `entity` is deprecated |
+| `tsentials/entity` for events | Plain fields and `pullEvents() { return this.events.splice(0); }` | `tsentials/entity` was removed in 5.0 |
 | Awaiting `runOutboxProcessor` without a `catch` | Catch and ignore `isCallerAbort(e, signal)` | It only settles by rejecting |
 
 ## Related skills

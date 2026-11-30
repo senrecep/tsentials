@@ -7,7 +7,7 @@ description: Use when converting string casing with toPascalCase/toCamelCase/toK
 
 Use it to convert names between conventions. Every function takes one string, accepts any input casing, and returns a new string.
 
-Import from `tsentials/string`. The same functions exported from the root `tsentials` entry are deprecated and will be removed in 5.0.
+Import from `tsentials/string`. The root `tsentials` entry does not export them.
 
 ## API
 

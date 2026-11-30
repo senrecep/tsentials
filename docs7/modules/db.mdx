@@ -153,7 +153,7 @@ console.log(out.ok, calls); // true 2
 - One runner per request. Concurrent `execute` calls on one runner are not supported; nested calls from inside `work` are, when awaited one at a time (not in `Promise.all`).
 - An adapter may call `fn` again only for transient database errors (deadlock, serialization failure). It must not retry other errors, including the value the runner throws to roll back, and must reject with the thrown value unchanged.
 - Without `nested`, an inner unit cannot roll back alone. When it throws or `shouldCommit` is false, the whole transaction rolls back and the outermost `execute` rejects, even if the outer `work` caught the inner error.
-- Do not use the deprecated mediator `transactionBehavior` for new code. Call `runner.execute` from your handler or a small `GenericBehavior`.
+- tsentials/mediator has no transaction behavior. Call `runner.execute` from your handler or a small `GenericBehavior`.
 
 ## Related skills
 

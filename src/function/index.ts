@@ -291,17 +291,3 @@ export function identity<A>(a: A): A {
 export function constant<A>(a: A): () => A {
   return () => a;
 }
-
-/**
- * flip: reverses the argument order of a binary function.
- *
- * @example
- * const subtract = (a: number, b: number) => a - b;
- * const rSubtract = flip(subtract);
- * rSubtract(3, 10); // 7
- *
- * @deprecated Write the swap inline, such as `(b, a) => f(a, b)`. Removed in 5.0.
- */
-export function flip<A, B, C>(f: (a: A, b: B) => C): (b: B, a: A) => C {
-  return (b, a) => f(a, b);
-}

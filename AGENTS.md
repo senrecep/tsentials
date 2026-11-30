@@ -11,7 +11,7 @@ This file is the guide for coding agents working in this repository. For depth o
 - Every TypeScript example in README.md, `docs/`, `examples/*/README.md` and the agent skills must type-check and run. `npm run check:docs` checks them against the built package. Use ```` ```ts no-run ```` for code that needs a network or a database (type-checked only) and ```` ```ts ignore ```` for fragments and signatures.
 - `docs7/` is generated. Never edit it by hand. Run `npm run docs7` after changing README.md, `docs/`, an example README or a skill.
 - Do not bump the version or edit CHANGELOG.md by hand. release-please does both.
-- Do not write new code, examples or docs with an API deprecated in 4.3 (see [Deprecated in 4.3](#deprecated-in-43-removed-in-50)). Use the replacement in its `@deprecated` tag or in `docs/MIGRATION-5.md`. When you deprecate or un-deprecate something, update that guide too.
+- No deprecated APIs remain. Do not bring back an API removed in 5.0 (see [Removed in 5.0](#removed-in-50)). Use its replacement from that list or from `docs/MIGRATION-5.md`. When you deprecate something, add a `@deprecated` JSDoc tag that names the replacement, and add before and after code to the migration guide of the next major version.
 
 ## Commands
 
@@ -44,8 +44,8 @@ src/
   time/         DateTimeProvider, SystemDateTimeProvider, createFakeDateTimeProvider
   clone/        deepClone, cloneArray, Cloneable<T>
   json/         safeJsonParse, safeJsonStringify, parseAndValidate, defineDiscriminated, Json types and guards
-  string/       case conversion (toPascalCase, toCamelCase, toKebabCase, ...)
-  uuid/         uuidv7, monotonicUuidv7, uuidv5, createUuidv5, UuidNamespaces, sqlServerUuid, uuidToBase64Url, uuidFromBase64Url
+  string/       case conversion (toPascalCase, toCamelCase, toKebabCase, ...)   (subpath-only)
+  uuid/         uuidv7, monotonicUuidv7, uuidv5, createUuidv5, UuidNamespaces, sqlServerUuid, uuidToBase64Url, uuidFromBase64Url   (subpath-only)
   function/     pipe, flow, identity, constant
   array/        NonEmptyArray<T>, head, last, isNonEmpty, asNonEmptyArray
   eq/           Eq<T> equality type class
@@ -61,11 +61,9 @@ src/
   outbox-sql/   createSqlOutboxStore, outboxClaimSql: SQL OutboxStore for PostgreSQL, SQL Server, SQLite   (subpath-only)
   db/           createTransactionRunner, createCommitCallbacks, tryDb, translateSqlState, SqlState, isTransientDbError   (subpath-only)
   testing/      expectSuccess/Failure/Error, expectSome/None, expectProblem, expectValidationProblem   (subpath-only)
-
-  Deprecated in 4.3, removed in 5.0: entity/, union/, predicate/, these/, record/
 ```
 
-**Subpath-only policy.** `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `outbox`, `outbox-sql`, `db` and `testing` are not re-exported from the root `tsentials` entry. From `http`, the root has only `fetchResult`, `responseToResult`, `RequestBuilder`, `HttpCodes` and the status mappers; the server helpers and the SSRF checks are in `tsentials/http` only. `jsonResultSerializer` is in `tsentials/result` only (`tsentials/mediator` re-exports it). The deprecated time helpers are exported from `tsentials/time` only. Everything else is also available from `tsentials`. Keep this split when adding exports; `npm run size` enforces the budgets.
+**Subpath-only policy.** `string`, `uuid`, `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `outbox`, `outbox-sql`, `db` and `testing` are not re-exported from the root `tsentials` entry. From `http`, the root has only `fetchResult`, `responseToResult`, `RequestBuilder`, `HttpCodes` and the status mappers; the server helpers and the SSRF checks are in `tsentials/http` only. `groupErrorsByField` is in `tsentials/errors` only. `jsonResultSerializer` is in `tsentials/result` only (`tsentials/mediator` re-exports it). Everything else is also available from `tsentials`. Keep this split when adding exports; `npm run size` enforces the budgets.
 
 ## Naming rules
 
@@ -153,22 +151,28 @@ await fromAsync(promiseOfResult).andThen(fn).map(fn).tap(fn).match(onOk, onErr)
 ### Errors (`tsentials-errors`)
 
 ```ts ignore
-import { Err, ErrorType, ErrorMetadata, DomainError, errorTypeToHttpStatus } from 'tsentials/errors';
+import { Err, ErrorType, ErrorMetadata, DomainError, errorTypeToHttpStatus, groupErrorsByField, type AppError } from 'tsentials/errors';
 
-// AppError = { code, description, type: ErrorType, metadata?: Map<string, unknown> }
-Err.failure / unexpected / validation / conflict / notFound / unauthorized / forbidden / unknown(code?, description?, metadata?)
+// AppError<K extends ErrorType = ErrorType> = { code, description, type: K, metadata?: Map<string, unknown> }
+Err.failure / unexpected / validation / conflict / notFound / unauthorized / forbidden / domain / unknown(code?, description?, metadata?)
+// Each factory returns a narrowed alias: FailureError, UnexpectedError, ValidationError, ConflictError, NotFoundError,
+// UnauthorizedError, ForbiddenError, UnknownError, DomainKindError. Err.with and Err.combine return a plain AppError.
+// Annotate a variable `AppError` when it may hold errors of several types.
+Err.domain()                                       // a business rule rejected a valid request; 422; not retried. Not the DomainError class
+Err.is(e, ErrorType.NotFound); Err.isAnyOf(e, ErrorType.Validation, ErrorType.Domain)   // type guards
 Err.notFound()                                     // code defaults to the type name: 'NotFound'
-Err.fromException(e, ErrorType.Unexpected?, code?) // default type Failure, code 'Error'
+Err.fromException(e, type?, code? | { code?, description? }, metadata?)   // default type Unexpected; code is the constructor name
 Err.combine(e1, [e2, e3]); Err.equals(a, b); Err.with(e, patch)
 Err.toJSON(e)   // { code, description, type, numericType, metadata? }; JSON.stringify(e) gives the same
 Err.fromJSON(j) // an unrecognised type reads as Unknown
 
-// ErrorType: Failure, Unexpected, Validation, Conflict, NotFound, Unauthorized, Forbidden, Unknown (numericType 7)
-errorTypeToHttpStatus(t)   // Validation 400, Unauthorized 401, Forbidden 403, NotFound 404, Conflict 409, Failure/Unexpected/Unknown 500
+// ErrorType: Failure, Unexpected, Validation, Conflict, NotFound, Unauthorized, Forbidden, Unknown (numericType 7), Domain (numericType 8)
+errorTypeToHttpStatus(t)   // Validation 400, Unauthorized 401, Forbidden 403, NotFound 404, Conflict 409, Domain 422, Failure/Unexpected/Unknown 500
 
 ErrorMetadata.FIELD_KEY                        // 'field'
 ErrorMetadata.forField('address.city')         // Map { field → 'address.city' }
 ErrorMetadata.getField(err.metadata)           // string | undefined
+groupErrorsByField(errors, { naming? })        // { [field or code]: description[] }; naming renames each path segment, keeps [i]
 ErrorMetadata.fromRecord(obj); ErrorMetadata.toRecord(m); ErrorMetadata.combine(base, extra)  // first wins on key collision
 // Exception metadata keys: exceptionType, exceptionMessage, exceptionStackTrace, innerException (from error.cause),
 // innerExceptions (AggregateError.errors, keyed by index), plus the error's own enumerable string/number/boolean
@@ -239,20 +243,21 @@ export const PUT = withProblemDetails(async (req) => {
   if (!body.ok) return body;                                    // a Result goes through resultToResponse
   const pre = ifMatches(req, current, { required: true });      // VoidResult (412 / 428 / 400)
   return Result.then(pre, () => save(body.value));
-}, { statusOf: defaultErrorStatus, mappers: [], onError: (e, req) => log(e) });
+}, { mappers: [], onError: (e, req) => log(e) });
 resultToResponse(r, { success: { status, headers } }); resultToCreated(r, (v) => location); resultToNoContent(r)
 toProblemDetails(errors, options); toProblemResponse(errors, options)
 notModified(req, current) ?? withValidators(res, current)   // 304, or the response with ETag / Last-Modified
 ```
 
 - Network, HTTP and parse errors become failures. A caller abort rejects. Default timeout 30 s (`timeout: 0` or `Infinity` disables) gives `Http.Timeout` (Unexpected).
-- Status to ErrorType: 400/411/413-417/422 Validation; 401/407 Unauthorized; 403 Forbidden; 404/410 NotFound; 409/412/429 Conflict; 408 and 5xx Unexpected; other 4xx Failure. ProblemDetails `errors` become one AppError each.
+- Status to ErrorType: 400/411/413-417/422 Validation; 401/407 Unauthorized; 403 Forbidden; 404/410 NotFound; 409/412/429 Conflict; 408 and 5xx Unexpected; other 4xx Failure. ProblemDetails `errors` become one AppError each. A dictionary key that `errorCodes` does not list gets `field` metadata. No incoming status maps to Domain: a 422 reads as Validation, and only an `errors` entry with `type: 'Domain'` reads as Domain.
 - A JSON 2xx with an empty body is a NotFound failure, except `fetchResult.delete`, which succeeds with `undefined`.
 - `fetchResult` sets `retryAfterMs` metadata from `Retry-After`; `ResiliencePolicy` retries honour it.
 - `responseToResult` applies the `fetchResult` rules (status mapping, ProblemDetails, response metadata, body reading) to a `Response` from `fetch` or another client. Pass it unread.
-- Problem options: `status`, `statusOf` (default `errorTypeToHttpStatus(e.type)`; pass `defaultErrorStatus` for 412/428/415/413 and the idempotency codes), `title`, `detail`, `typeUri`, `extensions`, `request` (adds `instance`, the path or `'methodAndPath'`, and `traceId` from a valid `traceparent`; the query is never written). An `Idempotency.*` primary error adds a top-level `code`.
-- `withProblemDetails(handler, { mappers, onError, ...problemOptions })`: a returned `Response` passes through; a `Result` goes to `resultToResponse`; the request's own abort gives 499 (`CLIENT_CLOSED_REQUEST`); then `onError`, the mappers, a `DomainError`'s errors, else 500 `An unexpected error occurred.` The thrown message is never written.
-- `readJsonBody<T = Json>(req, { maxBytes /* 1 MiB; 0 = no limit */, guard, signal })` fails with `Http.UnsupportedMediaType`, `Http.PayloadTooLarge` or `$` `The value is invalid.`, all Validation (415/413/400 with `defaultErrorStatus`).
+- Problem options: `status`, `statusOf` (default `defaultErrorStatus`: 412/428/415/413 and the idempotency codes, else `errorTypeToHttpStatus(e.type)`), `title`, `detail`, `typeUri`, `extensions`, `request` (adds `instance`, the path or `'methodAndPath'`, and `traceId` from a valid `traceparent`; the query is never written), `errorsShape: 'list' | 'dictionary' | 'byField'` (default `'list'`; `fieldName` renames each field path segment, `'byField'` only), `errorFields: { codes, validationErrors, messages, allErrors }` (`allErrors` writes `Err.toJSON` entries), `exposeExceptionDetails` (default false). An `Idempotency.*` primary error adds a top-level `code`. In `'byField'`, `errorCodes` leaves out the codes of field-keyed Validation errors.
+- A body with status >= 500 (after `status`) has `detail` `SERVER_ERROR_DETAIL` (`An unexpected error occurred.`) and no `exception*`, `innerException(s)` or `stackTrace` extensions. Every error whose status is 500 or more (Failure included) loses its description and metadata in `messages` and `allErrors`. Map business failures to a 4xx with `statusOf`; `exposeExceptionDetails: true` keeps everything (development only). Narrow `ProblemDetails.errors` with `Array.isArray`.
+- `withProblemDetails(handler, { mappers, onError, ...problemOptions })`: a returned `Response` passes through; a `Result` goes to `resultToResponse`; the request's own abort gives 499 (`CLIENT_CLOSED_REQUEST`); then `onError`, the mappers, a `DomainError`'s errors, else 500 `SERVER_ERROR_DETAIL`. The thrown message is never written.
+- `readJsonBody<T = Json>(req, { maxBytes /* 1 MiB; 0 = no limit */, guard, signal })` fails with `Http.UnsupportedMediaType`, `Http.PayloadTooLarge` or `$` `The value is invalid.`, all Validation (415/413/400 by default).
 - Conditional: `computeETag`, `formatETag`, `etagFromVersion(v)` (`Promise<string | undefined>`), `ifMatchVersion(req)`, `ifMatches(req, current, { required })` (a `ConditionalErrors` failure), `checkIfMatch` (a Response or undefined), `notModified` (304), `withValidators`. 204, 205 and 304 never have a body.
 - SSRF: a refusal is a Forbidden failure `Http.SsrfBlocked` with metadata `reason`: `RequestNotAllowed` | `HostNotAllowed` | `AddressNotAllowed` | `RedirectLimitExceeded`. Without `resolve`, any host name is refused. `allowedHosts` lists exceptions; it is not an allowlist. An invalid CIDR throws `TypeError`. `guardedFetch` follows redirects by hand and checks every hop; a cross-origin hop drops `Authorization`, `Cookie` and `Proxy-Authorization`. Its `timeout` (default 30 s, `0` or `Infinity` disables) gives `Http.Timeout`; a network error is an Unexpected failure. DNS rebinding is not prevented.
 - `HttpCodes` has 40 named status constants (`HttpCodes.Ok`, `HttpCodes.TooManyRequests`, ...); `HttpCode` is their union type.
@@ -284,6 +289,8 @@ fromStandardSchema(schema, value)                          // Result<Output>; ea
 await fromStandardSchemaAsync(schema, value, { signal })   // sync or async schemas; the sync form throws TypeError on an async schema
 ```
 
+Field metadata: failures a chain builds itself (built-ins with the default or a string message, `must`, `mustAsync`, `chain.addError(code, description)`) carry `ErrorMetadata.forField(<path>)`, for example `'address.city'` or `'items[0].sku'`. `setValidator` / `setValidatorAsync` set a nested error's field to `<path>.<nested field>`, or `<path>` when it has none, and keep its other metadata. `addError(error)`, an `AppError` passed as the message, `satisfies` and `addFailure` add no field. A test that compares a whole validation error must expect the field.
+
 Other rules: `must`, `notNull`, `length`, `minLength`, `maxLength`, `matches`, `equal`, `notEqual`, `greaterThan`, `inclusiveBetween`, `minCount`, `isDefinedEnum`, `isOneOf`, `setValidator`, `satisfies(rule)`. `validate()` throws `TypeError` if `configure` returns a promise.
 
 ### Resilience (`tsentials-resilience`, subpath-only)
@@ -304,7 +311,7 @@ await retryIfFailed((signal) => loadOrder(id, signal), { maxAttempts: 2, delay: 
 - `maxAttempts` counts retries (default 3), so the action runs at most `maxAttempts + 1` times. `delay` default 1000 ms. `backoff`: `'constant' | 'linear' | 'exponential'` (default exponential).
 - `useJitter` (default false) multiplies each backoff by a random factor in [0.75, 1.25). `maxDelay` caps the delay after jitter.
 - A failure with `retryAfterMs` metadata waits `max(backoff, min(retryAfterMs, maxRetryAfterMs))`; `maxRetryAfterMs` default 30 000. That wait is not jittered.
-- Retryable: a failure whose first error is not Validation, NotFound, Unauthorized or Forbidden, and any thrown value.
+- Retryable: a failure whose first error is not Validation, NotFound, Unauthorized, Forbidden or Domain, and any thrown value.
 
 ### Pagination (`tsentials-pagination`, subpath-only)
 
@@ -450,27 +457,26 @@ No test framework is imported; any runner reports the thrown `ResultAssertionErr
 
 | Module | Main API | Notes |
 |--------|----------|-------|
-| `time` | `DateTimeProvider` (`utcNow`, `utcNowDate`, `utcNowMs`), `SystemDateTimeProvider`, `createFakeDateTimeProvider(date)` (`advance`, `setTime`) | The UTC calendar helpers are deprecated; use date-fns or `Temporal`. |
-| `uuid` | `uuidv7(at?)`, `monotonicUuidv7()`, `await uuidv5(ns, name)`, `createUuidv5(sha1)`, `UuidNamespaces`, `sqlServerUuid()`, `uuidToBase64Url(uuid, { byteOrder? })`, `uuidFromBase64Url(text, { byteOrder? })` | `at` is a `Date`, epoch ms, or a `DateTimeProvider`. `uuidv5` is async (Web Crypto SHA-1); `createUuidv5((d) => createHash('sha1').update(d).digest())` gives a sync version. Namespaces: `dns`, `url`, `oid`, `x500`. `sqlServerUuid()` gives version 8 ids that sort in SQL Server `uniqueidentifier` order, not string order. `byteOrder` is `'guid'` (default) or `'rfc'` (hex order); read with the order you wrote. `uuidToBase64Url` throws `TypeError` for anything but the hyphenated 36-character form. `uuidFromBase64Url` returns `Result<string>`; a bad string is the Validation failure `Uuid.InvalidBase64Url`. |
+| `time` | `DateTimeProvider` (`utcNow`, `utcNowDate`, `utcNowMs`), `SystemDateTimeProvider`, `createFakeDateTimeProvider(date)` (`advance`, `setTime`) | No calendar helpers; use date-fns or `Temporal`. |
+| `uuid` | `uuidv7(at?)`, `monotonicUuidv7()`, `await uuidv5(ns, name)`, `createUuidv5(sha1)`, `UuidNamespaces`, `sqlServerUuid()`, `uuidToBase64Url(uuid, { byteOrder? })`, `uuidFromBase64Url(text, { byteOrder? })` | Subpath-only: import from `tsentials/uuid`. `at` is a `Date`, epoch ms, or a `DateTimeProvider`. `uuidv5` is async (Web Crypto SHA-1); `createUuidv5((d) => createHash('sha1').update(d).digest())` gives a sync version. Namespaces: `dns`, `url`, `oid`, `x500`. `sqlServerUuid()` gives version 8 ids that sort in SQL Server `uniqueidentifier` order, not string order. `byteOrder` is `'guid'` (default) or `'rfc'` (hex order); read with the order you wrote. `uuidToBase64Url` throws `TypeError` for anything but the hyphenated 36-character form. `uuidFromBase64Url` returns `Result<string>`; a bad string is the Validation failure `Uuid.InvalidBase64Url`. |
 | `clone` | `deepClone(v)`, `cloneArray(xs)`, `Cloneable<T>` | Own recursive code, never `structuredClone`. Keeps Error subclasses, clones URL/URLSearchParams, handles cycles; Blob/File/Promise/functions by reference; Symbol becomes `undefined`; a `__proto__` own key is dropped. |
 | `json` | `safeJsonParse`, `safeJsonStringify`, `parseAndValidate(raw, guard \| standardSchema)`, `isJson`, `isJsonObject`, `isJsonArray`, `isJsonPrimitive`, `defineDiscriminated<T>({ name, property?, variants })` | Codes `Json.SyntaxError`, `Json.ValidationError` (a number that parses to ±Infinity), `Json.StringifyFailed`, `Json.TypeValidationError`; Standard Schema issues are `<path>.Invalid`. `isJsonObject` accepts plain objects only. `defineDiscriminated` gives `{ name, property, wireNames, decode, parse, encode }`; the discriminator defaults to `'$type'`; each variant has `decode(fields) => Result`, plus optional `wire`, `aliases` and `encode`. It decodes to `{ type: K } & T[K]` per variant. Failures (Validation): `Json.NotAnObject`, `Json.MissingDiscriminator`, `Json.UnknownDiscriminator`. Matching is case-sensitive. A repeated wire name or alias, or no variants, throws `TypeError`. Pass `T` explicitly. |
-| `string` | `toPascalCase`, `toCamelCase`, `toKebabCase`, `toSnakeCase`, `toMacroCase`, `toTrainCase`, `toTitleCase`, `toUnderscoreCamelCase` | Import from `tsentials/string`. Unicode-aware word splitting; handles runs like `XMLParser`. |
+| `string` | `toPascalCase`, `toCamelCase`, `toKebabCase`, `toSnakeCase`, `toMacroCase`, `toTrainCase`, `toTitleCase`, `toUnderscoreCamelCase` | Subpath-only: import from `tsentials/string`. Unicode-aware word splitting; handles runs like `XMLParser`. |
 | `function` | `pipe(v, ...fns)`, `flow(...fns)`, `identity`, `constant` | `pipe` is typed for up to 15 functions, `flow` for up to 9. |
 | `array` | `NonEmptyArray<T>`, `ReadonlyNonEmptyArray<T>`, `head`, `last`, `isNonEmpty`, `asNonEmptyArray` (Maybe) | `isNonEmpty` narrows a readonly array to `ReadonlyNonEmptyArray<T>`. Use native array methods, then `isNonEmpty` to narrow again. |
 | `eq` | `Eq.strict/string/number/boolean/date`, `Eq.struct`, `Eq.contramap`, `Eq.getArrayEq` | `Eq.number` treats `NaN` as equal to `NaN`. |
 | `ord` | `Ord.number/string/boolean/date`, `Ord.contramap`, `Ord.struct`, `reverse` | `compare` returns -1, 0 or 1. Sort with `[...xs].sort(ord.compare)`. |
 | `tree` | `Tree.of`, `leaf`, `map`, `filter`, `find`, `findAll`, `fold`, `toArray`, `toArrayWithDepth`, `size`, `drawTree` | `Tree<T> = { value; forest }`. Pre-order traversal; safe on deep trees. |
 
-## Deprecated in 4.3 (removed in 5.0)
+## Removed in 5.0
 
-Do not use these in new code. They still work in 4.x. Each carries a `@deprecated` JSDoc tag with its replacement, and `docs/MIGRATION-5.md` shows before and after code for every one.
+These were deprecated in 4.3 and are gone in 5.0. Do not use them or add them back. `docs/MIGRATION-5.md` shows before and after code for every one.
 
 - **result** (also on `ResultChain` and `ResultAsync`): `tryGet` → `deconstruct`; `switch`, `switchFirst`, `switchLast` → `match`; `matchFirst`, `matchLast` → `match` with `firstError`/`lastError`; `compensateFirst(Async)` → `compensate(Async)` with `firstError`; `recoverFirst(Async)` → `recover(Async)`; `elseWith` → `unwrapOrElse`; `failIf(c, v, e)` → `successIf(!c, v, e)`; `failWhen` → `ensure` with the negated predicate; `tapIf`, `tapErrorIf` → `tap`/`tapError` with the condition inside.
 - **maybe**: `switch` → `match`; `tryGet` → `deconstruct`; `getOrThrowFactory` → `getOrThrow(m, () => err)`; `flatten` → `bind(mm, (m) => m)`; `fromNullable(m)` → `m ?? Maybe.none()`; `mapIf`/`bindIf` → `map`/`bind` with a ternary; `tapNone` → `if (Maybe.isNone(m))`; `format` → `match` or `getOrUndefined`; `equalsValue(m, v, eq)` → `equals(m, Maybe.from(v), eq)`; `MaybeAsync` → `Maybe.fromTryAsync` plus the `Maybe.*Async` functions. `tapNoneAsync` stays.
 - **function**: `flip` → `(b, a) => f(a, b)`.
 - **ord** (exports and `Ord.*`): `sortBy`, `min`, `max`, `clamp`, `between`, `betweenExclusive` → `ord.compare`.
 - **array** (exports and `NonEmptyArray.*`): `tail`, `init`, `prepend`, `append`, `toArray`, `map`, `filter`, `reverse`, `sort` → native array methods, then `isNonEmpty`.
-- **string**: the case converters from the root `tsentials` entry → import from `tsentials/string`.
 - **enums**: `convertEnumName`, `toCamelCaseName`, `toSeparated` → `defineEnum({ naming })`, `format`, `wireNames`.
 - **rules**: `RuleEngine.linear`, `linearAsync` → `and`, `andAsync` (identical). `linearTyped` stays.
 - **pagination**: `CursorPaginationRequest`, `NormalizedCursorPaginationRequest`, `normalizeCursorRequest` → keyset paging.
@@ -478,18 +484,19 @@ Do not use these in new code. They still work in 4.x. Each carries a `@deprecate
 - **time**: `nextDayOfWeek`, `previousDayOfWeek`, `DayOfWeek`, `getAge`, `toDateOnly`, `toTimeOnly`, `TimeOnly`, `msToDate` → date-fns or `Temporal`; `msToDate(ms)` → `Maybe.map(Maybe.from(ms), (n) => new Date(n))`.
 - **resilience**: `withCircuitBreaker`, `CircuitBreakerOptions`, the `circuitBreaker` option → a circuit breaker library such as cockatiel, mapping its open-circuit error to `ResilienceErrorCode.CircuitBroken`.
 - **mediator**: `cachingBehavior`, `lockBehavior`, `transactionBehavior`, their types (`CacheSettings`, `CacheStore`, `LockSettings`, `TransactionRunner`, the `*BehaviorOptions`), and every `resource-lock.ts` export (`InProcessResourceLock`, `ResourceLock`, `LockHandle`, `LockTimeoutError`, `formatDuration`) → a small `GenericBehavior` (`docs/MEDIATOR-RECIPES.md`).
-- **Whole modules**: `these` → `Result<{ value: T; warnings: AppError[] }>`; `union` → a native discriminated union with `switch` and a `never` check; `predicate` → plain functions and type guards, `RuleEngine.fromPredicate`; `record` → `Object.*`, spread and rest; `entity` → plain class fields (`readonly events: DomainEvent[] = []`, `pullEvents() { return this.events.splice(0); }`) and ORM audit and soft delete.
+- **Whole modules**: `these`, `union`, `predicate`, `record`, `entity` (subpaths and root re-exports).
+- **Root entry**: the `string` re-exports → `tsentials/string`. The `uuid` re-exports also left the root in 5.0 (with no 4.3 deprecation) → `tsentials/uuid`.
 
 ## TypeScript configuration
 
 - `strict`, `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess` are on. With `exactOptionalPropertyTypes`, optional properties are typed `?: T | undefined` when `undefined` may be passed.
 - ESM only (`"type": "module"`), `moduleResolution: "bundler"`, `.js` suffixes in relative imports.
 - `"sideEffects": false`: modules must not run code at import time.
-- `removeComments: true` strips comments from the JS output. The build then runs `tsc --emitDeclarationOnly --removeComments false`, so JSDoc (and every `@deprecated` tag) reaches `dist/*.d.ts`. `npm run check:package` fails if the packed declarations lose their `@deprecated` tags.
+- `removeComments: true` strips comments from the JS output. The build then runs `tsc --emitDeclarationOnly --removeComments false`, so JSDoc reaches `dist/*.d.ts`. `npm run check:package` fails if the packed declarations lose their JSDoc.
 
 ## Testing
 
-Vitest. `npm test` runs 4163 tests in 120 files: 4156 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis or PostgreSQL).
+Vitest. `npm test` runs 3783 tests in 112 files: 3776 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis or PostgreSQL).
 
 ## Publishing
 

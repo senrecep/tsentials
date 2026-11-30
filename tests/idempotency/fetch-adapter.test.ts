@@ -1,6 +1,8 @@
+import { ErrorType } from '../../src/errors/error-type.js';
 import {
   fetchResult,
   idempotentRetryClassifier,
+  responseToResult,
   withIdempotencyKey,
 } from '../../src/http/index.js';
 import {
@@ -585,6 +587,18 @@ describe('withIdempotency', () => {
       const response = await s.handler(second);
       expect(response.status).toBe(422);
       expect(await problemOf(response)).toMatchObject({ code: IdempotencyErrorCodes.KeyReused });
+    });
+
+    it('reads a KeyReused answer back as a 422 Validation error', async () => {
+      const s = setup((_req, run) => created(run));
+      await s.handler(post('k'));
+      const response = await s.handler(post('k', '{"sku":"b"}'));
+      const r = await responseToResult(response);
+      expect(r.ok || r.errors[0]).toMatchObject({
+        code: IdempotencyErrorCodes.KeyReused,
+        type: ErrorType.Validation,
+      });
+      expect(r.ok || r.errors[0]?.metadata?.get('httpStatus')).toBe(422);
     });
 
     it('leaves the request body readable by the handler', async () => {

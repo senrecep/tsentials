@@ -66,16 +66,38 @@ describe('isEmptyIterable', () => {
 });
 
 describe('prefixError', () => {
-  it('qualifies the quoted property name and keeps type and metadata', () => {
+  it('keeps the Domain type', () => {
+    const error = prefixError(Err.domain('city.Rule', "'city' x"), 'address.', 'address');
+    expect(error).toEqual(
+      Err.domain('address.city.Rule', "'address.city' x", ErrorMetadata.forField('address')),
+    );
+  });
+
+  it('qualifies the quoted property name, keeps the type and other metadata', () => {
     const metadata = ErrorMetadata.fromRecord({ limit: 3 });
     const error = prefixError(
       Err.conflict('city.NotEmpty', "'city' must not be empty.", metadata),
       'address.',
+      'address',
     );
     expect(error.code).toBe('address.city.NotEmpty');
     expect(error.description).toBe("'address.city' must not be empty.");
     expect(error.type).toBe(ErrorType.Conflict);
-    expect(error.metadata).toEqual(metadata);
+    expect(error.metadata).toEqual(ErrorMetadata.fromRecord({ limit: 3, field: 'address' }));
+  });
+
+  it('prefixes the field of the nested error', () => {
+    const error = prefixError(
+      Err.validation('city.NotEmpty', "'city' must not be empty.", ErrorMetadata.forField('city')),
+      'address.',
+      'address',
+    );
+    expect(ErrorMetadata.getField(error.metadata)).toBe('address.city');
+  });
+
+  it('uses the parent path when the nested error has no field', () => {
+    const error = prefixError(Err.validation('Custom', 'x'), 'address.', 'address');
+    expect(error.metadata).toEqual(ErrorMetadata.forField('address'));
   });
 
   it('falls back to a Validation error for an unknown error type', () => {
@@ -85,20 +107,28 @@ describe('prefixError', () => {
       type: 'Bogus',
       metadata: undefined,
     } as unknown as AppError;
-    const error = prefixError(foreign, 'address.');
+    const error = prefixError(foreign, 'address.', 'address');
     expect(error.type).toBe(ErrorType.Validation);
     expect(error.code).toBe('address.city.X');
     expect(error.description).toBe("'address.city' x");
   });
 
   it('leaves the description alone when the code has no property part', () => {
-    const error = prefixError(Err.validation('Custom', "'Custom' failed."), 'items[0].');
+    const error = prefixError(
+      Err.validation('Custom', "'Custom' failed."),
+      'items[0].',
+      'items[0]',
+    );
     expect(error.code).toBe('items[0].Custom');
     expect(error.description).toBe("'Custom' failed.");
   });
 
   it('leaves the description alone when it does not quote the property name', () => {
-    const error = prefixError(Err.validation('city.NotEmpty', 'Fill in a city.'), 'address.');
+    const error = prefixError(
+      Err.validation('city.NotEmpty', 'Fill in a city.'),
+      'address.',
+      'address',
+    );
     expect(error.description).toBe('Fill in a city.');
   });
 });

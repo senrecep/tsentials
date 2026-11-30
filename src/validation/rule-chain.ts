@@ -1,6 +1,7 @@
 import type { EnumDefinition } from '../enums/enum-definition.js';
 import type { AppError } from '../errors/app-error.js';
 import { Err } from '../errors/app-error.js';
+import { ErrorMetadata } from '../errors/error-metadata.js';
 import type { AbortOptions } from '../result/abort.js';
 import { observe, throwIfAborted, withAbort } from '../result/abort.js';
 import type { AsyncRule, Rule } from '../rules/rule.js';
@@ -56,18 +57,6 @@ export interface MustOptions {
    * the message matters.
    */
   readonly expression?: string;
-}
-
-const MAX_EMAIL_LENGTH = 254;
-const WHITESPACE = /\s/;
-
-// Linear-time `local@domain.tld` check (no backtracking regex, safe on hostile input).
-function isEmailShaped(value: string): boolean {
-  if (value.length > MAX_EMAIL_LENGTH || WHITESPACE.test(value)) return false;
-  const at = value.indexOf('@');
-  if (at < 1 || value.indexOf('@', at + 1) !== -1) return false;
-  const lastDot = value.lastIndexOf('.');
-  return lastDot > at + 1 && lastDot < value.length - 1;
 }
 
 // Unbounded: only pass a known, finite set of string patterns.
@@ -149,29 +138,41 @@ export class RuleChain<TProp> {
   }
 
   /**
-   * Records `error` and marks the chain as failed. In Stop mode only the first error is
+   * Records an error and marks the chain as failed. In Stop mode only the first error is
    * recorded; in Continue mode every call records. Use it in custom validators.
+   *
+   * - `addError(error)` records the {@link AppError} as-is (no `field` metadata is added).
+   * - `addError(code, description)` records a Validation error whose `field` metadata is
+   *   {@link propertyName}.
    */
-  addError(error: AppError): this {
+  addError(error: AppError): this;
+  addError(code: string, description: string): this;
+  addError(errorOrCode: AppError | string, description?: string): this {
     if (!this.hasFailed) {
-      this.#state.errors.push(error);
+      this.#state.errors.push(
+        typeof errorOrCode === 'string'
+          ? Err.validation(errorOrCode, description, ErrorMetadata.forField(this.propertyName))
+          : errorOrCode,
+      );
       this.#hasError = true;
     }
     return this;
   }
 
   #fail(rule: string, message: ValidationMessage | undefined, defaultMessage: () => string): void {
-    this.addError(
-      typeof message === 'object'
-        ? message
-        : Err.validation(`${this.propertyName}.${rule}`, message ?? defaultMessage()),
-    );
+    if (typeof message === 'object') this.addError(message);
+    else this.addError(`${this.propertyName}.${rule}`, message ?? defaultMessage());
   }
 
-  /** Appends every error, bypassing the cascade guard, then marks the chain failed. */
-  #propagate(errors: readonly AppError[], prefix?: string): void {
+  /**
+   * Appends every error, bypassing the cascade guard, then marks the chain failed. With a
+   * `parentPath`, each error is re-created under it (see `prefixError`).
+   */
+  #propagate(errors: readonly AppError[], parentPath?: string): void {
     for (const error of errors) {
-      this.#state.errors.push(prefix === undefined ? error : prefixError(error, prefix));
+      this.#state.errors.push(
+        parentPath === undefined ? error : prefixError(error, `${parentPath}.`, parentPath),
+      );
     }
     this.#hasError = true;
   }
@@ -187,6 +188,8 @@ export class RuleChain<TProp> {
    *
    * - `must(pred)` → `<path>.Must`, `'<path>' did not satisfy the condition: <expression>.`
    * - `must(pred, code, message)` → the given code and message, used as-is (no path prefix).
+   *
+   * Both record a Validation error with `field` metadata set to {@link propertyName}.
    *
    * Throws a TypeError when the predicate returns a promise, use {@link mustAsync}.
    */
@@ -205,14 +208,12 @@ export class RuleChain<TProp> {
     }
     if (passed) return this;
     if (typeof codeOrOptions === 'string') {
-      return this.addError(Err.validation(codeOrOptions, errorMessage));
+      return this.addError(codeOrOptions, errorMessage as string);
     }
     const expression = codeOrOptions?.expression ?? predicate.toString();
     return this.addError(
-      Err.validation(
-        `${this.propertyName}.Must`,
-        `'${this.propertyName}' did not satisfy the condition: ${expression}.`,
-      ),
+      `${this.propertyName}.Must`,
+      `'${this.propertyName}' did not satisfy the condition: ${expression}.`,
     );
   }
 
@@ -238,7 +239,7 @@ export class RuleChain<TProp> {
         Promise.resolve().then(() => predicate(this.value, signal)),
         signal,
       );
-      if (!passed) this.addError(Err.validation(errorCode, errorMessage));
+      if (!passed) this.addError(errorCode, errorMessage);
       return this;
     });
   }
@@ -285,13 +286,14 @@ export class RuleChain<TProp> {
   /**
    * Runs a nested validator on the value (skipped when the chain failed or the value is
    * null). Each nested error is re-created under this path: code `<path>.<code>`, the quoted
-   * property name in the description qualified the same way, type and metadata preserved.
-   * The chain is marked failed afterwards.
+   * property name in the description qualified the same way, type preserved. The `field`
+   * metadata is qualified too (`<path>.<field>`), or set to `<path>` when the nested error had
+   * none; other metadata is kept. The chain is marked failed afterwards.
    */
   setValidator(validator: SyncValidator<NonNullable<TProp>>): this {
     if (this.hasFailed || isNullish(this.value)) return this;
     const result = validator.validate(this.value as NonNullable<TProp>);
-    if (!result.ok) this.#propagate(result.errors, `${this.propertyName}.`);
+    if (!result.ok) this.#propagate(result.errors, this.propertyName);
     return this;
   }
 
@@ -307,7 +309,7 @@ export class RuleChain<TProp> {
         this.value as NonNullable<TProp>,
         signal === undefined ? undefined : { signal },
       );
-      if (!result.ok) this.#propagate(result.errors, `${this.propertyName}.`);
+      if (!result.ok) this.#propagate(result.errors, this.propertyName);
       return this;
     });
   }
@@ -413,26 +415,6 @@ export class RuleChain<TProp> {
   }
 
   // ─── STRING FORMAT ──────────────────────────────────────────────────────────
-
-  /**
-   * Fails when the string is not `local@domain.tld` shaped → `<path>.EmailAddress`.
-   *
-   * @deprecated Check the shape with `matches(pattern)` or `must(predicate, code, message)`, and confirm the address by sending mail to it. Removed in 5.0.
-   */
-  emailAddress<S extends string | null | undefined>(
-    this: RuleChain<S>,
-    message?: ValidationMessage,
-  ): RuleChain<S> {
-    const value = this.value;
-    if (!this.hasFailed && !isNullish(value) && !isEmailShaped(value)) {
-      this.#fail(
-        'EmailAddress',
-        message,
-        () => `'${this.propertyName}' is not a valid email address.`,
-      );
-    }
-    return this;
-  }
 
   /**
    * Fails when the string does not match `pattern` (searched, not anchored, add `^…$`

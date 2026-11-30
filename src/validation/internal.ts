@@ -1,6 +1,6 @@
 import type { AppError } from '../errors/app-error.js';
 import { Err } from '../errors/app-error.js';
-import type { ErrorMetadata } from '../errors/error-metadata.js';
+import { ErrorMetadata } from '../errors/error-metadata.js';
 import type { ErrorType } from '../errors/error-type.js';
 
 /**
@@ -115,16 +115,21 @@ const factories: Readonly<Record<ErrorType, ErrorFactory>> = {
   Unauthorized: Err.unauthorized,
   Forbidden: Err.forbidden,
   Unknown: Err.unknown,
+  Domain: Err.domain,
 };
 
 /**
  * Re-creates `error` under a parent property path:
  * the code gets `prefix`, the quoted property name inside the description is qualified,
- * and type + metadata are preserved.
+ * and the type is preserved. The `field` metadata becomes `prefix` + the child's field, or
+ * `parentPath` when the child had none; other metadata keys are kept.
  */
-export function prefixError(error: AppError, prefix: string): AppError {
+export function prefixError(error: AppError, prefix: string, parentPath: string): AppError {
   const factory = factories[error.type] ?? Err.validation;
-  return factory(prefix + error.code, prefixDescription(error, prefix), error.metadata);
+  const childField = ErrorMetadata.getField(error.metadata);
+  const metadata = new Map(error.metadata);
+  metadata.set(ErrorMetadata.FIELD_KEY, childField ? prefix + childField : parentPath);
+  return factory(prefix + error.code, prefixDescription(error, prefix), metadata);
 }
 
 /**

@@ -30,10 +30,6 @@
       "types": "./dist/http/index.d.ts",
       "import": "./dist/http/index.js"
     },
-    "./entity": {
-      "types": "./dist/entity/index.d.ts",
-      "import": "./dist/entity/index.js"
-    },
     "./time": {
       "types": "./dist/time/index.d.ts",
       "import": "./dist/time/index.js"
@@ -41,10 +37,6 @@
     "./clone": {
       "types": "./dist/clone/index.d.ts",
       "import": "./dist/clone/index.js"
-    },
-    "./union": {
-      "types": "./dist/union/index.d.ts",
-      "import": "./dist/union/index.js"
     },
     "./json": {
       "types": "./dist/json/index.d.ts",
@@ -58,10 +50,6 @@
       "types": "./dist/eq/index.d.ts",
       "import": "./dist/eq/index.js"
     },
-    "./predicate": {
-      "types": "./dist/predicate/index.d.ts",
-      "import": "./dist/predicate/index.js"
-    },
     "./array": {
       "types": "./dist/array/index.d.ts",
       "import": "./dist/array/index.js"
@@ -70,17 +58,9 @@
       "types": "./dist/ord/index.d.ts",
       "import": "./dist/ord/index.js"
     },
-    "./these": {
-      "types": "./dist/these/index.d.ts",
-      "import": "./dist/these/index.js"
-    },
     "./tree": {
       "types": "./dist/tree/index.d.ts",
       "import": "./dist/tree/index.js"
-    },
-    "./record": {
-      "types": "./dist/record/index.d.ts",
-      "import": "./dist/record/index.js"
     },
     "./string": {
       "types": "./dist/string/index.d.ts",

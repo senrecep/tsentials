@@ -1,4 +1,10 @@
-import { Err, errorTypeToHttpStatus } from '../../src/errors/app-error.js';
+import {
+  type AppError,
+  type DomainKindError,
+  Err,
+  errorTypeToHttpStatus,
+  type NotFoundError,
+} from '../../src/errors/app-error.js';
 import { ErrorMetadata } from '../../src/errors/error-metadata.js';
 import { ErrorType } from '../../src/errors/error-type.js';
 
@@ -58,7 +64,7 @@ describe('Err factory', () => {
     const nativeErr = new Error('Connection refused');
     const err = Err.fromException(nativeErr);
     expect(err.description).toBe('Connection refused');
-    expect(err.type).toBe(ErrorType.Failure);
+    expect(err.type).toBe(ErrorType.Unexpected);
     expect(err.metadata).toBeDefined();
   });
 
@@ -141,6 +147,7 @@ describe('Err default codes', () => {
     ['Unauthorized', Err.unauthorized(), "An 'Unauthorized' error has occurred."],
     ['Forbidden', Err.forbidden(), "A 'Forbidden' error has occurred."],
     ['Unknown', Err.unknown(), 'An unknown error has occurred.'],
+    ['Domain', Err.domain(), 'A domain rule rejected the operation.'],
   ])('%s() uses the bare type name as code', (code, err, description) => {
     expect(err.code).toBe(code);
     expect(err.type).toBe(code);
@@ -174,10 +181,10 @@ describe('Err.unknown', () => {
 });
 
 describe('Err.fromException — exception details', () => {
-  it('defaults to Failure with the constructor name as code', () => {
+  it('defaults to Unexpected with the constructor name as code', () => {
     class DbError extends Error {}
     const err = Err.fromException(new DbError('db down'));
-    expect(err.type).toBe(ErrorType.Failure);
+    expect(err.type).toBe(ErrorType.Unexpected);
     expect(err.code).toBe('DbError');
     expect(err.description).toBe('db down');
   });
@@ -404,6 +411,7 @@ describe('errorTypeToHttpStatus — full type table', () => {
     [ErrorType.Forbidden, 403],
     [ErrorType.NotFound, 404],
     [ErrorType.Conflict, 409],
+    [ErrorType.Domain, 422],
   ])('%s → %i', (type, status) => {
     expect(errorTypeToHttpStatus(type)).toBe(status);
   });
@@ -414,7 +422,7 @@ describe('Err.fromException with values String() rejects', () => {
     const err = Err.fromException(Object.create(null));
     expect(err.code).toBe('Error');
     expect(err.description).toBe('[object Object]');
-    expect(err.type).toBe(ErrorType.Failure);
+    expect(err.type).toBe(ErrorType.Unexpected);
   });
 
   it('a value whose conversion and tag both throw becomes [unserializable]', () => {
@@ -517,11 +525,11 @@ describe('Err.fromJSON', () => {
 
   it.each([
     { type: 'Bogus' },
-    { type: 'Domain', numericType: 'x' },
+    { type: 'Quota', numericType: 'x' },
     { type: 9 },
     { type: -1 },
     { numericType: 42 },
-    { type: true, numericType: 8 },
+    { type: true, numericType: 9 },
   ])('reads an unrecognised but well-formed type %o as Unknown', (type) => {
     const r = Err.fromJSON({ code: 'X', description: 'x', ...type });
     expect(r).toEqual({ ok: true, value: Err.unknown('X', 'x') });
@@ -553,5 +561,68 @@ describe('Err.fromJSON', () => {
     expect(invalidPath({ code: 'X', description: 'x', type: 'Failure', metadata: [1] })).toBe(
       'error.metadata',
     );
+  });
+});
+
+describe('Err.domain', () => {
+  it('creates a Domain error with the given code, description and metadata', () => {
+    const metadata = ErrorMetadata.fromRecord({ orderId: 7 });
+    const err = Err.domain('Order.Shipped', 'Order is shipped.', metadata);
+    expect(err).toEqual({
+      code: 'Order.Shipped',
+      description: 'Order is shipped.',
+      type: ErrorType.Domain,
+      metadata,
+    });
+    expect(Object.isFrozen(err)).toBe(true);
+  });
+
+  it('writes numericType 8 and reads it back', () => {
+    const err = Err.domain('D', 'd');
+    const json = JSON.parse(JSON.stringify(err));
+    expect(json).toEqual({ code: 'D', description: 'd', type: 'Domain', numericType: 8 });
+    expect(Err.fromJSON(json)).toEqual({ ok: true, value: err });
+    expect(Err.fromJSON({ code: 'D', description: 'd', type: 8 })).toEqual({
+      ok: true,
+      value: err,
+    });
+  });
+});
+
+describe('narrowed error types', () => {
+  it('each factory returns its own error type', () => {
+    expectTypeOf(Err.notFound()).toEqualTypeOf<NotFoundError>();
+    expectTypeOf(Err.domain()).toEqualTypeOf<DomainKindError>();
+    expectTypeOf(Err.validation().type).toEqualTypeOf<'Validation'>();
+    expectTypeOf(Err.with(Err.notFound(), {})).toEqualTypeOf<AppError>();
+    expectTypeOf(Err.combine(Err.notFound(), Err.conflict())).toEqualTypeOf<AppError[]>();
+  });
+
+  it('fromException is Unexpected by default and takes the type it is given', () => {
+    expectTypeOf(Err.fromException(new Error('x'))).toEqualTypeOf<AppError<'Unexpected'>>();
+    const err = Err.fromException(new Error('x'), ErrorType.Conflict);
+    expectTypeOf(err).toEqualTypeOf<AppError<'Conflict'>>();
+    expect(err.type).toBe(ErrorType.Conflict);
+    // @ts-expect-error an explicit type argument needs a matching type value
+    expect(Err.fromException<'NotFound'>(new Error('x')).type).toBe(ErrorType.Unexpected);
+  });
+});
+
+describe('Err.is and Err.isAnyOf', () => {
+  const err: AppError = Err.notFound('User.NotFound', 'No user');
+
+  it('Err.is narrows to one type', () => {
+    expect(Err.is(err, ErrorType.NotFound)).toBe(true);
+    expect(Err.is(err, ErrorType.Conflict)).toBe(false);
+    if (Err.is(err, ErrorType.NotFound)) expectTypeOf(err.type).toEqualTypeOf<'NotFound'>();
+  });
+
+  it('Err.isAnyOf narrows to a union of types', () => {
+    expect(Err.isAnyOf(err, ErrorType.Conflict, ErrorType.NotFound)).toBe(true);
+    expect(Err.isAnyOf(err, ErrorType.Validation, ErrorType.Domain)).toBe(false);
+    expect(Err.isAnyOf(err)).toBe(false);
+    if (Err.isAnyOf(err, ErrorType.Conflict, ErrorType.NotFound)) {
+      expectTypeOf(err.type).toEqualTypeOf<'Conflict' | 'NotFound'>();
+    }
   });
 });

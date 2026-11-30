@@ -1,6 +1,6 @@
 ---
 name: tsentials-array
-description: Use when working with arrays that must have at least one element. NonEmptyArray<T> and ReadonlyNonEmptyArray<T> types, head/last without undefined checks, and isNonEmpty and asNonEmptyArray to narrow plain arrays. tail, init, prepend, append, toArray and the map/filter/reverse/sort helpers are deprecated in favour of array methods.
+description: Use when working with arrays that must have at least one element. NonEmptyArray<T> and ReadonlyNonEmptyArray<T> types, head/last without undefined checks, and isNonEmpty and asNonEmptyArray to narrow plain arrays. tail, init, prepend, append, toArray and the map/filter/reverse/sort helpers were removed in 5.0; use array methods.
 ---
 
 # tsentials/array
@@ -66,11 +66,11 @@ console.log(items.map((n) => n * 10)); // [ 30, 10, 20 ]
 console.log(items.filter((n) => n > 5)); // []
 ```
 
-## Deprecated
+## Removed in 5.0
 
-These are deprecated and will be removed in 5.0. They still work.
+These were deprecated in 4.3 and removed in 5.0. See `docs/MIGRATION-5.md`.
 
-| Deprecated | Use instead |
+| Removed | Use instead |
 |------------|-------------|
 | `tail(items)` | `items.slice(1)` |
 | `init(items)` | `items.slice(0, -1)` |

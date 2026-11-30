@@ -60,14 +60,11 @@ console.log(mediator.has('GetUser')); // true
 
 | Behavior | What it does |
 |----------|--------------|
-| `exceptionHandlingBehavior()` | A thrown error becomes `Err.fromException(e)` (type `Failure`). A thrown `DomainError` becomes a failure with its own errors. Abort errors are rethrown. |
+| `exceptionHandlingBehavior()` | A thrown error becomes `Err.fromException(e)` (type `Unexpected`). A thrown `DomainError` becomes a failure with its own errors. Abort errors are rethrown. |
 | `validationBehavior(validators, { defaultMode, observers })` | Runs validators before the handler. A validator is a function, a `Rule<T>`, an `{ order, validate }` object or a `Validator<T>` instance (its `validateAsync` gets the signal). Lower `order` runs first; the same order runs concurrently. A throwing validator gives code `Validator.Exception`. Mode comes from `request.validationMode`: `'enforce'` (default), `'logOnly'` or `'off'`. |
 | `loggingBehavior({ logger })` | Logs request and response through a `MediatorLogger` (`log(level, message, properties)`). |
-| `cachingBehavior({ cache })` (deprecated) | Caches results by `request.cacheKey` in a `CacheStore` (string `get`/`set`). Failures are not cached unless `cacheFailures: true`. An unreadable entry logs a warning and counts as a miss. |
-| `lockBehavior(new InProcessResourceLock())` (deprecated) | Serializes requests with the same `request.lockKey` (wait limit: `lockTimeoutMs`). A timeout throws `LockTimeoutError`. |
-| `transactionBehavior(runner)` (deprecated) | Runs requests with `transactional: true` through a `TransactionRunner`. It commits unless the result is a failure or the pipeline throws. |
 
-`cachingBehavior`, `lockBehavior`, `transactionBehavior` and the `resource-lock` exports (`InProcessResourceLock`, `ResourceLock`, `LockHandle`, `LockTimeoutError`, `formatDuration`) and their option types are deprecated and will be removed in 5.0. Write a `GenericBehavior` of about 15 lines over keyv or lru-cache (cache), async-mutex, redlock or `pg_advisory_xact_lock` (lock), or Prisma `$transaction` or Drizzle `db.transaction` (transaction). `docs/MEDIATOR-RECIPES.md` has one recipe for each. In a transaction recipe, throw on a failed result inside the transaction callback, or the ORM commits it.
+There are no built-in cache, lock or transaction behaviors (`cachingBehavior`, `lockBehavior` and `transactionBehavior` were removed in 5.0). Write a `GenericBehavior` of about 15 lines over keyv or lru-cache (cache), async-mutex, redlock or `pg_advisory_xact_lock` (lock), or Prisma `$transaction` or Drizzle `db.transaction` (transaction). `docs/MEDIATOR-RECIPES.md` has one recipe for each. In a transaction recipe, throw on a failed result inside the transaction callback, or the ORM commits it.
 
 A custom behavior is a function that calls `next()`:
 
@@ -97,7 +94,7 @@ console.log(result.ok && result.value, calls); // pong [ 'Ping' ]
 - Put `exceptionHandlingBehavior()` first in the mediator-wide behaviors so it also covers the other behaviors.
 - A lock behavior before a transaction behavior gives a process-wide lock; after it gives a transaction-scoped lock.
 - A cache key comes from the caller. Put the tenant or user in it for per-user data.
-- An in-process lock (the deprecated `InProcessResourceLock`, or async-mutex) works in one process only.
+- An in-process lock (async-mutex) works in one process only.
 - Handlers return `Result<T>`, never bare values.
 
 ## Related skills

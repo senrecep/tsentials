@@ -15,7 +15,7 @@ An `AppError` is a frozen plain object with `code`, `description`, `type` and op
 
 ```ts
 import { DomainError, Err, ErrorMetadata, ErrorType, errorTypeToHttpStatus } from 'tsentials/errors';
-import type { AppError, AppErrorJson, AppErrorPatch } from 'tsentials/errors';
+import type { AppError, AppErrorJson, AppErrorPatch, DomainKindError, NotFoundError } from 'tsentials/errors';
 ```
 
 Import `Err` from `tsentials/errors`. The `tsentials/result` entry does not export it.
@@ -31,6 +31,7 @@ Each factory takes `(code?, description?, metadata?)`. Without a code, the code 
 | `Err.forbidden` | `Forbidden` | `'Forbidden'` | 403 |
 | `Err.notFound` | `NotFound` | `'NotFound'` | 404 |
 | `Err.conflict` | `Conflict` | `'Conflict'` | 409 |
+| `Err.domain` | `Domain` | `'Domain'` | 422 |
 | `Err.failure` | `Failure` | `'Failure'` | 500 |
 | `Err.unexpected` | `Unexpected` | `'Unexpected'` | 500 |
 | `Err.unknown` | `Unknown` | `'Unknown'` | 500 |
@@ -48,7 +49,31 @@ console.log(Object.isFrozen(err)); // true
 
 The text is on `description`. An `AppError` has no `message` property.
 
-Use `Validation` for bad input, `NotFound`/`Conflict`/`Unauthorized`/`Forbidden` for those cases, `Failure` for an expected domain failure, and `Unexpected` for bugs and infrastructure faults. There is no custom error type.
+Use `Validation` for bad input, `Domain` when a business rule rejects a request that is otherwise valid (a shipped order cannot be cancelled), `NotFound`/`Conflict`/`Unauthorized`/`Forbidden` for those cases, `Failure` for other expected failures, and `Unexpected` for bugs and infrastructure faults. There is no custom error type.
+
+`ErrorType.Domain` (and `Err.domain`) is a value of `type`. It is not the `DomainError` class: that class is an `Error` you throw to carry `AppError` values of any type (see [DomainError](#domainerror-throw-typed-errors)).
+
+## Narrowed types
+
+`AppError<K>` takes the error type as a parameter; plain `AppError` means any type. Each factory returns its own narrowed type: `Err.notFound()` is a `NotFoundError` (`AppError<'NotFound'>`), `Err.domain()` a `DomainKindError`, and so on (`FailureError`, `UnexpectedError`, `ValidationError`, `ConflictError`, `UnauthorizedError`, `ForbiddenError`, `UnknownError`). `DomainKindError` is not called `DomainError` because that name is the throwable class. `Err.with` and `Err.combine` return the wide `AppError`.
+
+`Err.is(error, type)` and `Err.isAnyOf(error, ...types)` are type guards that narrow `error.type`.
+
+```ts
+import { Err, ErrorType } from 'tsentials/errors';
+import type { AppError } from 'tsentials/errors';
+
+// Annotate a variable as AppError when it holds errors of different types.
+let last: AppError = Err.notFound('User.NotFound', 'No user.');
+last = Err.domain('Order.Shipped', 'A shipped order cannot be cancelled.');
+
+console.log(Err.is(last, ErrorType.Domain)); // true
+console.log(Err.isAnyOf(last, ErrorType.Validation, ErrorType.Domain)); // true
+if (Err.is(last, ErrorType.Domain)) {
+  const kind: 'Domain' = last.type; // narrowed
+  console.log(kind); // Domain
+}
+```
 
 ## Group errors per domain
 
@@ -75,7 +100,7 @@ if (!r.ok) console.log(r.errors[0]?.code, r.errors[0]?.description); // User.Not
 
 ## Convert an exception
 
-`Err.fromException(error, type = Failure, code?, metadata?)`:
+`Err.fromException(error, type = Unexpected, code?, metadata?)` returns `AppError<typeof type>`:
 
 - The code defaults to the exception's constructor name and the description to its message. A thrown non-`Error` value is wrapped in an `Error` first.
 - Pass `{ code, description }` instead of a code string to replace both.
@@ -92,7 +117,7 @@ try {
 }
 
 const a = Err.fromException(caught);
-console.log(a.code, a.type); // SyntaxError Failure
+console.log(a.code, a.type); // SyntaxError Unexpected
 console.log(a.metadata?.get('exceptionType')); // SyntaxError
 
 const b = Err.fromException(caught, ErrorType.Validation, { code: 'Body.Invalid', description: 'Body is not JSON.' });
@@ -121,13 +146,13 @@ console.log(wrapped.code, wrapped.description, Object.isFrozen(wrapped)); // Api
 
 ## JSON round trip
 
-`JSON.stringify(err)` (or `Err.toJSON(err)`) writes `{ code, description, type, numericType, metadata? }`. `numericType` is the ordinal: Failure 0, Unexpected 1, Validation 2, Conflict 3, NotFound 4, Unauthorized 5, Forbidden 6, Unknown 7.
+`JSON.stringify(err)` (or `Err.toJSON(err)`) writes `{ code, description, type, numericType, metadata? }`. `numericType` is the ordinal: Failure 0, Unexpected 1, Validation 2, Conflict 3, NotFound 4, Unauthorized 5, Forbidden 6, Unknown 7, Domain 8.
 
 `Err.fromJSON(value)` validates a parsed value and returns `Result<AppError>`:
 
 - Keys match in any case (`Code` or `code`).
 - `type` is a name in any case or an ordinal. When it is missing or wrong-shaped, `numericType` is used. When neither is usable (`true`, `1.5`, `''`), the result is `AppError.InvalidJson`.
-- A string or integer that names no `ErrorType` (for example `'Domain'` from a newer version) reads as `Unknown`, so payloads from other versions still parse.
+- A string or integer that names no `ErrorType` (for example `'Quota'` from a newer version) reads as `Unknown`, so payloads from other versions still parse.
 - `metadata` may be an object, `null` or absent.
 - A bad shape is a `Validation` failure with code `AppError.InvalidJson`. Its `path` metadata names the bad field.
 - The mediator's `jsonResultSerializer` (cache entries, idempotency replays) revives errors the same way.
@@ -143,7 +168,7 @@ console.log(json);
 const back = Err.fromJSON(JSON.parse(json));
 console.log(back.ok && Err.equals(back.value, err)); // true
 
-const newer = Err.fromJSON({ Code: 'X', Description: 'x', Type: 'Domain' });
+const newer = Err.fromJSON({ Code: 'X', Description: 'x', Type: 'Quota' });
 console.log(newer.ok && newer.value.type); // Unknown
 
 const bad = Err.fromJSON({ code: 'X' });
@@ -175,11 +200,27 @@ console.log(ErrorMetadata.getField(merged)); // email
 console.log(ErrorMetadata.toRecord(merged)); // { field: 'email', max: 254 }
 ```
 
+`groupErrorsByField(errors, { naming? })` groups the descriptions of errors by their `field` metadata. An error without a field is grouped by its code. Keys and descriptions keep the order of the errors. `naming` renames each segment of a field path and keeps the `[i]` indexes; a code is not renamed. The http problem helpers use it for `errorsShape: 'byField'`.
+
+```ts
+import { Err, ErrorMetadata, groupErrorsByField } from 'tsentials/errors';
+import { toCamelCase } from 'tsentials/string';
+
+const errors = [
+  Err.validation('Sku.Empty', 'Sku is required.', ErrorMetadata.forField('Items[0].Sku')),
+  Err.validation('Sku.Format', 'Sku is malformed.', ErrorMetadata.forField('Items[0].Sku')),
+  Err.conflict('Order.Closed', 'The order is closed.'),
+];
+console.log(groupErrorsByField(errors, { naming: toCamelCase }));
+// { 'items[0].sku': [ 'Sku is required.', 'Sku is malformed.' ], 'Order.Closed': [ 'The order is closed.' ] }
+```
+
 ## DomainError: throw typed errors
 
 When code has to throw (a constructor, a callback, a deep call chain), throw a `DomainError`. It extends `Error` and carries one or more `AppError` values.
 
 - `new DomainError(errorOrErrors, message?)`. The message defaults to the first error's description.
+- It carries errors of any type. It has nothing to do with `ErrorType.Domain`: throwing `new DomainError(Err.notFound())` gives back a `NotFound` error.
 - `e.errors` is a frozen copy of the errors and `e.error` is the first one.
 - `Result.try`, `Result.tryAsync`, `Result.tryCatch`, `Result.tryCatchAsync` and the mediator's `exceptionHandlingBehavior` return the carried errors as they are, even when you pass an `onError` mapper or a fixed error. Abort errors still propagate. A `DomainError` with no errors is converted like any other exception.
 - `ResultUnwrapError` (thrown by `Result.unwrap`) is a `DomainError`, so `Result.try(() => Result.unwrap(r))` keeps `r`'s errors.

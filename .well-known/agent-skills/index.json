@@ -2,7 +2,7 @@
   "skills": [
     {
       "name": "tsentials",
-      "description": "Master skill for tsentials, a railway-oriented programming toolkit for TypeScript. Load it first when working with any tsentials module. It has the naming rules that cause bugs when missed, the core Result/Err/RuleEngine patterns, the abort convention, and a table that maps each problem to one of the 28 module skills.",
+      "description": "Master skill for tsentials, a railway-oriented programming toolkit for TypeScript. Load it first when working with any tsentials module. It has the naming rules that cause bugs when missed, the core Result/Err/RuleEngine patterns, the abort convention, and a table that maps each problem to one of the 25 module skills.",
       "files": ["SKILL.md"]
     },
     {
@@ -12,12 +12,12 @@
     },
     {
       "name": "tsentials-maybe",
-      "description": "Use when a value may be absent and absence is not an error. Covers Maybe<T> (hasValue discriminant, a Some never holds null/undefined), creation with from/some/none/fromTry/fromTryAsync, map/bind/filter chaining, match and getOrDefault/getOrElse/getOrThrow extraction, or/orElse fallbacks, equality, sequence/traverse/partition, toResult, the Maybe.*Async functions, the collection helpers tryFirst/tryLast/tryFind/choose/asMaybe, and the deprecated functions with their replacements.",
+      "description": "Use when a value may be absent and absence is not an error. Covers Maybe<T> (hasValue discriminant, a Some never holds null/undefined), creation with from/some/none/fromTry/fromTryAsync, map/bind/filter chaining, match and getOrDefault/getOrElse/getOrThrow extraction, or/orElse fallbacks, equality, sequence/traverse/partition, toResult, the Maybe.*Async functions, the collection helpers tryFirst/tryLast/tryFind/choose/asMaybe, and the functions removed in 5.0 with their replacements.",
       "files": ["SKILL.md"]
     },
     {
       "name": "tsentials-errors",
-      "description": "Use when creating or reading structured error values in tsentials. Covers the Err factories (failure, validation, notFound, conflict, unauthorized, forbidden, unexpected, unknown, fromException, combine, equals, with, toJSON, fromJSON), AppError (code, description, type, metadata), the ErrorType enum, ErrorMetadata maps, errorTypeToHttpStatus, and DomainError for throwing typed errors.",
+      "description": "Use when creating or reading structured error values in tsentials. Covers the Err factories (failure, validation, notFound, conflict, unauthorized, forbidden, domain, unexpected, unknown, fromException, combine, equals, with, toJSON, fromJSON), the Err.is/Err.isAnyOf type guards, AppError<K> (code, description, type, metadata) and its narrowed aliases (NotFoundError, DomainKindError, ...), the ErrorType enum, ErrorMetadata maps, groupErrorsByField, errorTypeToHttpStatus, and DomainError for throwing typed errors.",
       "files": ["SKILL.md"]
     },
     {
@@ -26,28 +26,18 @@
       "files": ["SKILL.md"]
     },
     {
-      "name": "tsentials-entity",
-      "description": "Deprecated (removed in 5.0): declare the fields on your class, keep domain events in a readonly array drained with splice(0), and use your ORM for audit and soft delete. createEntityBase() and createEntityBaseWithId() give audit fields and a domain event list, createSoftDeletable() gives soft and hard delete state, and DomainEvent is the event marker type.",
-      "files": ["SKILL.md"]
-    },
-    {
       "name": "tsentials-http",
-      "description": "Use when making HTTP calls that return Result<T> instead of throwing, or answering HTTP requests on the server with tsentials. Client side covers fetchResult (get/post/put/patch/delete/send), RequestBuilder (headers, query, route placeholders, json/raw body, timeout, signal, responseType, idempotencyKey, send<T>()), status-to-AppError mapping (httpStatusToError, httpStatusToErrorType, problemDetailsToErrors, extractErrorDescription), responseToResult (turn a Response from fetch or another client into a Result), retry metadata and idempotentRetryClassifier. Server side covers problem+json responses (toProblemDetails, toProblemResponse, resultToResponse, resultToCreated, resultToNoContent, defaultErrorStatus, instance and traceId), fetch-style handlers (withProblemDetails for thrown errors, readJsonBody), conditional requests (computeETag, formatETag, etagFromVersion, notModified for 304, withValidators, ifMatches, ifMatchVersion, checkIfMatch for 412/428), SSRF checks (isBlockedAddress, checkOutboundUrl, guardedFetch with per-redirect checks), and HttpCodes constants.",
+      "description": "Use when making HTTP calls that return Result<T> instead of throwing, or answering HTTP requests on the server with tsentials. Client side covers fetchResult (get/post/put/patch/delete/send), RequestBuilder (headers, query, route placeholders, json/raw body, timeout, signal, responseType, idempotencyKey, send<T>()), status-to-AppError mapping (httpStatusToError, httpStatusToErrorType, problemDetailsToErrors, extractErrorDescription), responseToResult (turn a Response from fetch or another client into a Result), retry metadata and idempotentRetryClassifier. Server side covers problem+json responses (toProblemDetails, toProblemResponse, resultToResponse, resultToCreated, resultToNoContent, defaultErrorStatus, instance and traceId, list/dictionary/byField errors shapes, SERVER_ERROR_DETAIL and hidden 5xx details), fetch-style handlers (withProblemDetails for thrown errors, readJsonBody), conditional requests (computeETag, formatETag, etagFromVersion, notModified for 304, withValidators, ifMatches, ifMatchVersion, checkIfMatch for 412/428), SSRF checks (isBlockedAddress, checkOutboundUrl, guardedFetch with per-redirect checks), and HttpCodes constants.",
       "files": ["SKILL.md"]
     },
     {
       "name": "tsentials-time",
-      "description": "Use when code needs the current time and must stay testable. DateTimeProvider has utcNow()/utcNowDate()/utcNowMs(); production passes the SystemDateTimeProvider object and tests pass createFakeDateTimeProvider() to freeze, advance or set the clock. The UTC date helpers nextDayOfWeek, previousDayOfWeek, getAge, toDateOnly, toTimeOnly, msToDate and DayOfWeek are deprecated (removed in 5.0); use date-fns or Temporal.",
+      "description": "Use when code needs the current time and must stay testable. DateTimeProvider has utcNow()/utcNowDate()/utcNowMs(); production passes the SystemDateTimeProvider object and tests pass createFakeDateTimeProvider() to freeze, advance or set the clock. It has no calendar helpers; use date-fns or Temporal for weekdays, ages and dates.",
       "files": ["SKILL.md"]
     },
     {
       "name": "tsentials-clone",
       "description": "Use when you need a deep copy. deepClone() copies any value (plain objects, arrays, Date, Map, Set, typed arrays, Error subclasses, URL, circular and shared references) with its own recursive code, so the result is the same on every runtime including React Native / Hermes. Cloneable<T> and cloneArray() cover class instances with custom clone logic.",
-      "files": ["SKILL.md"]
-    },
-    {
-      "name": "tsentials-union",
-      "description": "Deprecated (removed in 5.0): use a native discriminated union with a switch on tag and a never check (or ts-pattern match().exhaustive()), Object.groupBy instead of groupBy and filter on tag instead of partition, then map each item to its value. Union<T> builds a { tag, value } union; Union.match() is an exhaustive switch, Union.is() narrows, Union.get() extracts or throws, and Union.partition()/groupBy() split arrays by tag.",
       "files": ["SKILL.md"]
     },
     {
@@ -57,12 +47,12 @@
     },
     {
       "name": "tsentials-function",
-      "description": "Use when building pipelines or composing functions. pipe threads a value through functions, flow builds a reusable composed function, plus identity and constant. flip is deprecated.",
+      "description": "Use when building pipelines or composing functions. pipe threads a value through functions, flow builds a reusable composed function, plus identity and constant.",
       "files": ["SKILL.md"]
     },
     {
       "name": "tsentials-array",
-      "description": "Use when working with arrays that must have at least one element. NonEmptyArray<T> and ReadonlyNonEmptyArray<T> types, head/last without undefined checks, and isNonEmpty and asNonEmptyArray to narrow plain arrays. tail, init, prepend, append, toArray and the map/filter/reverse/sort helpers are deprecated in favour of array methods.",
+      "description": "Use when working with arrays that must have at least one element. NonEmptyArray<T> and ReadonlyNonEmptyArray<T> types, head/last without undefined checks, and isNonEmpty and asNonEmptyArray to narrow plain arrays. tail, init, prepend, append, toArray and the map/filter/reverse/sort helpers were removed in 5.0; use array methods.",
       "files": ["SKILL.md"]
     },
     {
@@ -72,27 +62,12 @@
     },
     {
       "name": "tsentials-ord",
-      "description": "Use when you need type-safe ordering. Ord<T> with compare for sorting and range checks, reverse for descending order, and contramap/struct for ordering objects by fields. sortBy, min, max, clamp, between and betweenExclusive are deprecated.",
-      "files": ["SKILL.md"]
-    },
-    {
-      "name": "tsentials-predicate",
-      "description": "Deprecated (removed in 5.0): use plain (value) => boolean functions and type guards combined with &&, ||, !, every and some, and RuleEngine.fromPredicate instead of toRule. Predicate<T> is { test(value) } with and/or/not/all/any combinators, refinement/andRefinement for type guards, and toRule() to turn a predicate into a Rule<T>.",
-      "files": ["SKILL.md"]
-    },
-    {
-      "name": "tsentials-these",
-      "description": "Deprecated (removed in 5.0): return Result<{ value: T; warnings: AppError[] }> for partial success, or use fp-ts These for lawful These semantics. These<E, A> is Left, Right or Both, with map/mapLeft/flatMap, match, toResult/toResultLenient/fromResult for the Result bridge, and partition for batches.",
+      "description": "Use when you need type-safe ordering. Ord<T> with compare for sorting and range checks, reverse for descending order, and contramap/struct for ordering objects by fields. sortBy, min, max, clamp, between and betweenExclusive were removed in 5.0; use compare.",
       "files": ["SKILL.md"]
     },
     {
       "name": "tsentials-tree",
       "description": "Use when modelling recursive hierarchies such as categories, comment threads or org charts. Tree<T> with of/leaf construction, map/filter/fold, find/findAll search, toArray/toArrayWithDepth flattening, and drawTree pretty printing. Safe on very deep trees.",
-      "files": ["SKILL.md"]
-    },
-    {
-      "name": "tsentials-record",
-      "description": "Deprecated (removed in 5.0): use Object.keys/values/entries/fromEntries/hasOwn/groupBy and spread syntax, or pick/omit/mapValues from remeda or es-toolkit. Record has typed keys/values/entries, map/mapWithKey/filter/filterMap, upsert/remove/pick/omit, reduce and partition.",
       "files": ["SKILL.md"]
     },
     {
@@ -112,7 +87,7 @@
     },
     {
       "name": "tsentials-resilience",
-      "description": "Use when an operation that returns Result<T> needs retry, timeout or fallback. Covers the immutable ResiliencePolicy (withRetry, withTimeout, withFallback, run with execute(signal => ...)) and retryIfFailed for one-off retries. withCircuitBreaker is deprecated (removed in 5.0); use cockatiel. Failures never throw; only the caller's abort rejects.",
+      "description": "Use when an operation that returns Result<T> needs retry, timeout or fallback. Covers the immutable ResiliencePolicy (withRetry, withTimeout, withFallback, run with execute(signal => ...)) and retryIfFailed for one-off retries. There is no built-in circuit breaker; use cockatiel. Failures never throw; only the caller's abort rejects.",
       "files": ["SKILL.md"]
     },
     {
@@ -127,7 +102,7 @@
     },
     {
       "name": "tsentials-mediator",
-      "description": "Use when you need typed in-process request/response dispatch without a DI container. createMediator<RequestMap>() with register/send, handlers that return Result<T>, and pipeline behaviors for exception handling, validation and logging, with AbortSignal propagation. cachingBehavior, lockBehavior and transactionBehavior are deprecated (removed in 5.0); write a small GenericBehavior instead.",
+      "description": "Use when you need typed in-process request/response dispatch without a DI container. createMediator<RequestMap>() with register/send, handlers that return Result<T>, and pipeline behaviors for exception handling, validation and logging, with AbortSignal propagation. For caching, locking or transactions write a small GenericBehavior.",
       "files": ["SKILL.md"]
     },
     {
@@ -157,7 +132,7 @@
     },
     {
       "name": "tsentials-meta",
-      "description": "Use when deciding which tsentials module to use or what to import. Lists all 28 subpath imports by concern with their main exports and skills, marks the subpath-only modules, and gives one import block that covers every module.",
+      "description": "Use when deciding which tsentials module to use or what to import. Lists all 25 subpath imports by concern with their main exports and skills, marks the subpath-only modules, and gives one import block that covers every module.",
       "files": ["SKILL.md"]
     }
   ]

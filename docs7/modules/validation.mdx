@@ -85,6 +85,43 @@ console.log(r.ok ? 'ok' : r.errors.map((e) => e.code)); // [ 'name.MinLength', '
 - `must(pred)` fails with `<path>.Must`. `must(pred, code, message)` uses your code as is, without the path.
 - `setValidator(v)` runs a nested validator on the value and prefixes each nested code with the path: `city.NotEmpty` becomes `address.city.NotEmpty`.
 - `satisfies(rule)` records the rule's errors unchanged. A rule that throws records `Rule.EvaluationFailed`.
+- `chain.addError(code, description)` records a Validation error on the chain, for custom validators. `chain.addError(error)` records an `AppError` as is.
+
+## Field metadata
+
+Every failure that a chain builds itself carries `field` metadata set to the property path: built-in rules with the default or a string message, `must`, `mustAsync` and `addError(code, description)`. Read it with `ErrorMetadata.getField(error.metadata)`.
+
+- No field: an `AppError` passed as a message or to `addError(error)`, errors from `satisfies` (chain or model), and `rules.addFailure`.
+- `setValidator` sets the field of each nested error to `<path>.<nested field>`, or to `<path>` when the nested error has no field. Other metadata keys are kept.
+- `Err.equals` and `toEqual` compare metadata. A test that compares a whole error must expect the field.
+
+```ts
+import assert from 'node:assert/strict';
+import { Err, ErrorMetadata } from 'tsentials/errors';
+import { Validator } from 'tsentials/validation';
+
+const address = Validator.validate({ city: '' }, (rules) => {
+  rules.for('city').notEmpty();
+});
+
+const r = Validator.validate({ address: { city: '' } }, (rules) => {
+  rules.for('address').setValidator({ validate: () => address });
+});
+
+assert.equal(r.ok, false);
+if (!r.ok) {
+  assert.ok(
+    Err.equals(
+      r.errors[0]!,
+      Err.validation(
+        'address.city.NotEmpty',
+        "'address.city' must not be empty.",
+        ErrorMetadata.forField('address.city'),
+      ),
+    ),
+  );
+}
+```
 
 ### Enum rules
 
@@ -225,7 +262,7 @@ console.log(ok.ok); // true
 
 ## Gotchas
 
-- `emailAddress` is deprecated and will be removed in 5.0. Check the shape with `matches(pattern)` or `must(predicate, code, message)`, and confirm the address by sending mail to it.
+- There is no email rule (`emailAddress` was removed in 5.0). Check the shape with `matches(pattern)` or `must(predicate, code, message)`, and confirm the address by sending mail to it.
 - `configure` in a subclass may be sync or async. Call `validate` only when every rule is sync.
 - `null` or `undefined` as the instance makes `validate` throw a `TypeError`.
 - Errors use `description`, not `message`.

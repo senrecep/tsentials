@@ -1,14 +1,9 @@
 import {
-  // maybe
-  asMaybe,
   type Cloneable,
   chain,
-  choose,
   // clone
   cloneArray,
-  createEntityBase,
   createFakeDateTimeProvider,
-  createSoftDeletable,
   deepClone,
   Err,
   ErrorMetadata,
@@ -17,7 +12,6 @@ import {
   fetchResult,
   httpStatusToError,
   Maybe,
-  MaybeAsync,
   // result
   maybeToResult,
   RequestBuilder,
@@ -27,22 +21,12 @@ import {
   RuleEngine,
   resultToMaybe,
   SystemDateTimeProvider,
-  tryFind,
-  tryFirst,
-  tryLast,
-  // union
-  Union,
 } from '~/index';
 
 describe('index exports', () => {
   it('exports clone utilities', () => {
     expect(typeof cloneArray).toBe('function');
     expect(typeof deepClone).toBe('function');
-  });
-
-  it('exports entity utilities', () => {
-    expect(typeof createEntityBase).toBe('function');
-    expect(typeof createSoftDeletable).toBe('function');
   });
 
   it('exports error utilities', () => {
@@ -56,17 +40,6 @@ describe('index exports', () => {
     expect(typeof fetchResult.get).toBe('function');
     expect(typeof RequestBuilder).toBe('function');
     expect(typeof httpStatusToError).toBe('function');
-  });
-
-  it('exports Maybe utilities', () => {
-    expect(typeof Maybe.some).toBe('function');
-    expect(typeof Maybe.none).toBe('function');
-    expect(typeof MaybeAsync.from).toBe('function');
-    expect(typeof asMaybe).toBe('function');
-    expect(typeof choose).toBe('function');
-    expect(typeof tryFind).toBe('function');
-    expect(typeof tryFirst).toBe('function');
-    expect(typeof tryLast).toBe('function');
   });
 
   it('exports Result utilities', () => {
@@ -90,13 +63,6 @@ describe('index exports', () => {
     expect(typeof createFakeDateTimeProvider).toBe('function');
   });
 
-  it('exports Union utilities', () => {
-    expect(typeof Union.of).toBe('function');
-    expect(typeof Union.match).toBe('function');
-    expect(typeof Union.is).toBe('function');
-    expect(typeof Union.get).toBe('function');
-  });
-
   it('all type exports are importable (compile-time check)', () => {
     // If this test compiles, type exports are correct.
     // Runtime assertions just verify the values exist where applicable.
@@ -105,19 +71,6 @@ describe('index exports', () => {
 });
 
 describe('index runtime integration', () => {
-  it('can create and use EntityBase', () => {
-    const entity = createEntityBase();
-    entity.setCreatedInfo(new Date('2024-01-01'), 'system');
-    expect(entity.createdBy).toBe('system');
-  });
-
-  it('can create and use SoftDeletable', () => {
-    const sd = createSoftDeletable();
-    expect(sd.isDeleted).toBe(false);
-    sd.markAsDeleted(new Date(), 'admin');
-    expect(sd.isDeleted).toBe(true);
-  });
-
   it('can create and use Result pipeline', () => {
     const r = Result.success(5);
     const mapped = Result.map(r, (n) => n * 2);
@@ -148,15 +101,6 @@ describe('index runtime integration', () => {
     );
     expect(rule(5).ok).toBe(true);
     expect(rule(-1).ok).toBe(false);
-  });
-
-  it('can use Union', () => {
-    const u = Union.of<{ a: number; b: string }, 'a'>('a', 42);
-    const result = Union.match(u, {
-      a: (n) => n * 2,
-      b: (s) => s.length,
-    });
-    expect(result).toBe(84);
   });
 
   it('can use deepClone', () => {
@@ -212,15 +156,5 @@ describe('index runtime integration', () => {
     expect(meta.get('key')).toBe('value');
     const record = ErrorMetadata.toRecord(meta);
     expect(record).toEqual({ key: 'value' });
-  });
-});
-
-describe('root string converters', () => {
-  it('are the same functions as tsentials/string', async () => {
-    const root = await import('../src/index.js');
-    const str = await import('../src/string/index.js');
-    for (const name of Object.keys(str) as (keyof typeof str)[]) {
-      expect(root[name]).toBe(str[name]);
-    }
   });
 });

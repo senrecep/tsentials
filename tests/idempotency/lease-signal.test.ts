@@ -4,6 +4,7 @@ import {
   type IdempotencyStore,
   InMemoryIdempotencyStore,
   idempotencyBehavior,
+  idempotencyErrors,
   idempotencyKeys,
   idempotencyScopes,
   idempotent,
@@ -323,6 +324,7 @@ describe('lease signal: withIdempotency', () => {
     expect(await response.json()).toMatchObject({
       status: 503,
       code: IdempotencyErrorCodes.ReservationLost,
+      detail: idempotencyErrors.reservationLost().description,
     });
     // Released: a retry runs again.
     const retry = await wrap(s, async () => new Response('again', { status: 201 }))(post());

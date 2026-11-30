@@ -19,7 +19,7 @@ A `fetch` wrapper that returns `Result<T>`, plus server helpers that turn `AppEr
 import { fetchResult, RequestBuilder, HttpCodes, responseToResult } from 'tsentials/http';
 import { httpStatusToError, httpStatusToErrorType, problemDetailsToErrors, extractErrorDescription } from 'tsentials/http';
 import { HttpErrorMetadataKeys, parseRetryAfter, idempotentRetryClassifier, withIdempotencyKey } from 'tsentials/http';
-import { toProblemDetails, toProblemResponse, resultToResponse, resultToCreated, resultToNoContent, rfc9110TypeUri, defaultErrorStatus } from 'tsentials/http';
+import { toProblemDetails, toProblemResponse, resultToResponse, resultToCreated, resultToNoContent, rfc9110TypeUri, defaultErrorStatus, SERVER_ERROR_DETAIL } from 'tsentials/http';
 import { withProblemDetails, readJsonBody, CLIENT_CLOSED_REQUEST } from 'tsentials/http';
 import { computeETag, formatETag, etagFromVersion, notModified, withValidators, checkIfMatch, ifMatches, ifMatchVersion } from 'tsentials/http';
 import { parseETagList, compareETags, ConditionalErrorCodes, ConditionalErrors } from 'tsentials/http';
@@ -183,7 +183,7 @@ if (!notSent.ok) console.log(notSent.errors[0]?.code, notSent.errors[0]?.type); 
 
 | Status | ErrorType |
 |--------|-----------|
-| 400, 411, 413, 414, 415, 416, 417, 422 | `Validation` |
+| 400, 411, 413, 414, 415, 416, 417, 422 | `Validation` (no status maps to `Domain`) |
 | 401, 407 | `Unauthorized` |
 | 403 | `Forbidden` |
 | 404, 410 | `NotFound` |
@@ -196,7 +196,7 @@ if (!notSent.ok) console.log(notSent.errors[0]?.code, notSent.errors[0]?.type); 
 `problemDetailsToErrors(status, body)` reads a problem+json (RFC 9457) body. `fetchResult` uses it for every error response:
 
 - An `errors` list `[{ code, description, type? }]` gives one error per entry. `type` is an `ErrorType` name in any case or an ordinal. An entry with a missing or unknown type is `Validation`.
-- An `errors` dictionary `{ field: string | string[] }` gives one `Validation` error per message, with the field as the code.
+- An `errors` dictionary `{ key: string | string[] }` gives one `Validation` error per message, with the key as the code. A key that `errorCodes` does not list is a field: the error also has it as `field` metadata (`ErrorMetadata.getField`).
 - An `errorCodes` string list sets the codes and their order. A code with entries in `errors` gives those entries. A code without entries gives an error with that code, the status type, and `detail` (else `title`) as the description. Entries whose code is not in `errorCodes` follow the listed ones.
 - With neither, the result is the single `httpStatusToError` error, described by `detail` or `title`.
 
@@ -216,6 +216,7 @@ console.log(err?.code, err?.type, err?.description); // User.NotFound NotFound N
 
 const fields = problemDetailsToErrors(400, { errors: { email: ['Email is required.'] } });
 console.log(fields.map((e) => `${e.type} ${e.code}: ${e.description}`)); // [ 'Validation email: Email is required.' ]
+console.log(fields[0]?.metadata?.get('field')); // email
 ```
 
 `extractErrorDescription(response)` is async. `await extractErrorDescription(response)` resolves to `detail`, else `title`, from a JSON or problem+json `Response`. It resolves to `undefined` for other bodies and never rejects.
@@ -272,7 +273,7 @@ The server side of idempotency keys is in `tsentials/idempotency`.
 
 ## Problem responses (server)
 
-- `toProblemDetails(errors, options?)` builds a plain problem body: `{ type, title, status, detail, ...extensions, errorCodes, errors? }`.
+- `toProblemDetails(errors, options?)` builds a plain problem body: `{ type, title, status, detail, ...extensions, errorCodes, errors?, messages? }`.
 - `toProblemResponse(errors, options?)` wraps it in a `Response` with `content-type: application/problem+json`.
 - `resultToResponse(result, options?)` answers a success with 200 and the value as JSON, or 204 for `Result.ok()`. A failure goes to `toProblemResponse`. `success: { status, headers }` changes the success response; `headers` can be a function of the value. 204, 205 and 304 never have a body. A value `JSON.stringify` cannot write (a function or symbol) throws a `TypeError`.
 - `resultToCreated(result, (value) => location, options?)` answers 201 with a `Location` header (left out when the function returns `undefined`).
@@ -281,15 +282,18 @@ The server side of idempotency keys is in `tsentials/idempotency`.
 How the body is built:
 
 - The primary error is the one with the highest status. The first one wins a tie. It gives `status`, `title` (from its type, such as `Not Found` or `Validation Error`) and `detail`.
-- `statusOf` gives the status of each error. The default is `errorTypeToHttpStatus(e.type)`. Pass `statusOf: defaultErrorStatus` to answer these codes with their own status: a `Conflict` `Http.PreconditionFailed` 412, `Http.PreconditionRequired` 428, `Http.UnsupportedMediaType` 415, `Http.PayloadTooLarge` 413, `Idempotency.KeyReused` 422, `Idempotency.InFlight` 409, `Idempotency.KeyMissing`, `KeyInvalid` and `ScopeRequired` 400.
+- `statusOf` gives the status of each error. The default is `defaultErrorStatus`. It answers these codes with their own status: a `Conflict` `Http.PreconditionFailed` 412, `Http.PreconditionRequired` 428, `Http.UnsupportedMediaType` 415, `Http.PayloadTooLarge` 413, `Idempotency.KeyReused` 422, `Idempotency.InFlight` 409, `Idempotency.KeyMissing`, `KeyInvalid` and `ScopeRequired` 400. Any other error gets `errorTypeToHttpStatus(e.type)`. Pass `statusOf: (e) => errorTypeToHttpStatus(e.type)` to use the type alone.
 - When the status differs from the type's status, `title` is the reason phrase, such as `Precondition Failed`.
 - `type` is the RFC 9110 section link (`rfc9110TypeUri`). It is left out for a status without one.
-- `errorCodes` lists every code once, in order. `errors` lists the `Validation` errors as `{ code, description }` and is left out when there are none.
+- `errorCodes` lists every code once, in order. `errors` lists the `Validation` errors and is left out when there are none.
+- `errorsShape` sets the shape of the `Validation` errors in `errors`: `'list'` (default) `[{ code, description }]`, `'dictionary'` `{ [code]: description[] }`, `'byField'` `{ [field]: description[] }`. `byField` uses `groupErrorsByField` from `tsentials/errors`: the `field` metadata, else the code. `byField` leaves the codes of the errors written under a field key out of `errorCodes`. `fieldName` (such as `toCamelCase` from `tsentials/string`) renames each segment of a field path and keeps `[i]`; it applies only to `byField`.
+- `errorFields: { codes?, validationErrors?, messages?, allErrors? }` picks the error members. `codes: false` leaves out `errorCodes`, `validationErrors: false` leaves out `errors` (whatever `errorsShape` is), `messages: true` adds `messages` (every description, in order), and `allErrors: true` writes every error in `errors` as `Err.toJSON` gives it (type, numericType and metadata included).
+- A status of 500 or more (after the `status` option) hides exception details unless `exposeExceptionDetails: true`: `detail` is `SERVER_ERROR_DETAIL` (`An unexpected error occurred.`), even over the `detail` option, and the `extensions` members `exception`, `exceptionType`, `exceptionMessage`, `exceptionStackTrace`, `innerException`, `innerExceptions` and `stackTrace` are left out. `title`, `type` and `errorCodes` stay. In `allErrors` and `messages`, an error whose own status is 500 or more, and the primary error, get the description `SERVER_ERROR_DETAIL` and no metadata. This covers `Failure` errors (500 by default) such as `Err.failure('Order.Locked', 'The order is locked.')`: give business errors a 4xx status with `statusOf`, or pass `exposeExceptionDetails: true`.
 - A primary error with an `Idempotency.*` code adds a top-level `code`. `Idempotency.InFlight` with `retryAfterMs` metadata (a finite number, 0 or more) adds a `retry-after` header in whole seconds.
 - `request` adds `instance` (the URL path; `instance: 'methodAndPath'` gives `PUT /items/1`, `'none'` leaves it out) and `traceId` (the trace id of a valid `traceparent` header; `traceId: 'none'` leaves it out). The query string is never written.
 - Options: `status`, `title` and `detail` replace the defaults. An overridden `status` without a `title` gets the reason phrase, such as `Service Unavailable`. `typeUri` replaces the link function, `extensions` adds members (they win over `instance`, `traceId` and `code`), and `headers` (responses only) adds headers.
 - `toProblemDetails([])` throws `TypeError`.
-- `fetchResult` and `problemDetailsToErrors` read the body back with the same codes, order and types. A non-validation error that is not the primary one comes back with the primary error's description and the type of the status.
+- `fetchResult` and `problemDetailsToErrors` read the body back with the same codes, order and types. A non-validation error that is not the primary one comes back with the primary error's description and the type of the status. `allErrors` reads back exactly, metadata included. `dictionary` reads back the codes and descriptions. `byField` reads back one error per message with the field as the code and as `field` metadata, and every other error once. A `dictionary` written with `errorFields: { codes: false }` reads back with each code also as `field` metadata, since only `errorCodes` tells codes from fields.
 
 ```ts
 import { Err } from 'tsentials/errors';
@@ -323,7 +327,8 @@ Status codes, request context and success responses:
 ```ts
 import { Err } from 'tsentials/errors';
 import { Result } from 'tsentials/result';
-import { defaultErrorStatus, resultToCreated, resultToNoContent, resultToResponse, toProblemDetails } from 'tsentials/http';
+import { resultToCreated, resultToNoContent, resultToResponse, toProblemDetails } from 'tsentials/http';
+import { errorTypeToHttpStatus } from 'tsentials/errors';
 
 const request = new Request('https://example.com/items/7?page=2', {
   method: 'PUT',
@@ -331,8 +336,8 @@ const request = new Request('https://example.com/items/7?page=2', {
 });
 const stale = Err.conflict('Http.PreconditionFailed', 'The item has changed.');
 
-console.log(toProblemDetails([stale]).status); // 409
-console.log(toProblemDetails([stale], { statusOf: defaultErrorStatus, request }));
+console.log(toProblemDetails([stale], { statusOf: (e) => errorTypeToHttpStatus(e.type) }).status); // 409
+console.log(toProblemDetails([stale], { request }));
 // {
 //   type: 'https://tools.ietf.org/html/rfc9110#section-15.5.13',
 //   title: 'Precondition Failed',
@@ -354,6 +359,38 @@ const res = resultToResponse(accepted, {
 console.log(res.status, res.headers.get('location')); // 202 /jobs/j1
 ```
 
+Body shapes and hidden server errors:
+
+```ts
+import { Err, ErrorMetadata } from 'tsentials/errors';
+import { problemDetailsToErrors, SERVER_ERROR_DETAIL, toProblemDetails } from 'tsentials/http';
+import { toCamelCase } from 'tsentials/string';
+
+const invalid = [
+  Err.validation('Name.Empty', 'Name is required.', ErrorMetadata.forField('Name')),
+  Err.validation('Sku.Empty', 'Sku is required.', ErrorMetadata.forField('Items[0].Sku')),
+];
+const byField = toProblemDetails(invalid, { errorsShape: 'byField', fieldName: toCamelCase });
+console.log(byField.errors); // { name: [ 'Name is required.' ], 'items[0].sku': [ 'Sku is required.' ] }
+console.log(problemDetailsToErrors(byField.status, byField).map((e) => e.metadata?.get('field'))); // [ 'name', 'items[0].sku' ]
+
+console.log(toProblemDetails(invalid, { errorsShape: 'dictionary' }).errors);
+// { 'Name.Empty': [ 'Name is required.' ], 'Sku.Empty': [ 'Sku is required.' ] }
+
+const all = toProblemDetails([...invalid, Err.unexpected('Db.Down', 'password authentication failed')], {
+  errorFields: { allErrors: true, messages: true },
+});
+console.log(all.status, all.detail === SERVER_ERROR_DETAIL); // 500 true
+console.log(all.messages); // [ 'Name is required.', 'Sku is required.', 'An unexpected error occurred.' ]
+console.log(problemDetailsToErrors(all.status, all).map((e) => e.code)); // [ 'Name.Empty', 'Sku.Empty', 'Db.Down' ]
+
+const dev = toProblemDetails([Err.unexpected('Db.Down', 'password authentication failed')], {
+  exposeExceptionDetails: true,
+  extensions: { exceptionType: 'Error' },
+});
+console.log(dev.detail, dev['exceptionType']); // password authentication failed Error
+```
+
 ## Handlers and request bodies (server)
 
 - `withProblemDetails(handler, options?)` wraps a fetch-style handler `(request, ...rest)`. The wrapped handler always resolves to a `Response`:
@@ -365,14 +402,14 @@ console.log(res.status, res.headers.get('location')); // 202 /jobs/j1
   - a content type other than `application/json` or `application/*+json` fails with `Http.UnsupportedMediaType`;
   - a body over `maxBytes` (default 1 MiB; `0` or `Infinity` turns it off; NaN or a negative value rejects with a `RangeError`) fails with `Http.PayloadTooLarge`. Reading stops at the limit;
   - an empty body, bad UTF-8 or JSON, or a value the `guard` rejects fails with code `$` and `The value is invalid.`;
-  - every failure is `Validation` (400). With `statusOf: defaultErrorStatus` the problem answers 415 and 413;
+  - every failure is `Validation`. The problem helpers answer them with 415, 413 and 400 (`defaultErrorStatus`);
   - the caller's abort (`signal`) rejects with `signal.reason`.
 - To validate the body, pass the result to `Validator.validateWith(await readJsonBody(req), ...)` from `tsentials/validation`.
 
 ```ts
 import { DomainError, Err } from 'tsentials/errors';
 import { Result } from 'tsentials/result';
-import { defaultErrorStatus, readJsonBody, withProblemDetails } from 'tsentials/http';
+import { readJsonBody, withProblemDetails } from 'tsentials/http';
 
 type NewItem = { name: string };
 const isNewItem = (v: unknown): v is NewItem =>
@@ -386,7 +423,7 @@ const createItem = withProblemDetails(
     if (body.value.name === 'boom') throw new Error('database password leaked');
     return Result.success({ id: 1, name: body.value.name });
   },
-  { statusOf: defaultErrorStatus, onError: (error) => logged.push((error as Error).message) },
+  { onError: (error) => logged.push((error as Error).message) },
 );
 const logged: string[] = [];
 
@@ -434,7 +471,7 @@ console.log(checkIfMatch(put(), { etag }, { required: true })?.status); // 428
 console.log(checkIfMatch(put('W/"7"'), { etag })?.status); // 412
 ```
 
-The 412, 428 and 400 bodies are built by `toProblemResponse` with `statusOf: defaultErrorStatus`. They have `title`, `status`, `detail`, `code` and `errorCodes`; 412 and 400 have `type`; 400 and 428 also list the error in `errors`.
+The 412, 428 and 400 bodies are built by `toProblemResponse`, whose default `statusOf` is `defaultErrorStatus`. They have `title`, `status`, `detail`, `code` and `errorCodes`; 412 and 400 have `type`; 400 and 428 also list the error in `errors`.
 
 - `ifMatches(request, current, { required }?)` runs the same check and returns a `VoidResult`. The failure is one of `ConditionalErrors.preconditionFailed` (`Conflict`), `preconditionRequired` or `invalidIfMatch` (both `Validation`). Use it inside a `Result` pipeline.
 - `ifMatchVersion(request)` returns the opaque value of `If-Match` when it holds exactly one strong tag: `"7"` gives `'7'`. Otherwise `undefined`. For a version that `etagFromVersion` hashes (one with a space, a quote or a non-ASCII character) it returns the hash, not the version; compare with `ifMatches` against `etagFromVersion(version)` instead.
@@ -443,7 +480,7 @@ The 412, 428 and 400 bodies are built by `toProblemResponse` with `statusOf: def
 
 ```ts
 import { Result } from 'tsentials/result';
-import { defaultErrorStatus, etagFromVersion, ifMatches, ifMatchVersion, notModified, resultToResponse, withValidators } from 'tsentials/http';
+import { etagFromVersion, ifMatches, ifMatchVersion, notModified, resultToResponse, withValidators } from 'tsentials/http';
 
 const item = { id: 1, version: 7 };
 const etag = await etagFromVersion(item.version);
@@ -456,7 +493,7 @@ console.log(res.status, res.headers.get('etag')); // 200 "7"
 const put = new Request('https://example.com/items/1', { method: 'PUT', headers: { 'if-match': '"6"' } });
 console.log(ifMatchVersion(put)); // 6
 const update = Result.then(ifMatches(put, { etag }), () => Result.success({ ...item, version: 8 }));
-console.log(resultToResponse(update, { statusOf: defaultErrorStatus }).status); // 412
+console.log(resultToResponse(update).status); // 412
 ```
 
 `parseETagList(header)` returns `'*'`, the tags as written, `[]` for a missing header, or `undefined` when malformed. `compareETags(a, b, 'strong' | 'weak')` follows RFC 9110 section 8.8.3.2.
@@ -582,5 +619,5 @@ console.log(HttpCodes.Created, HttpCodes.Conflict, HttpCodes.ServiceUnavailable)
 
 - `tsentials-errors`: the `AppError` values and `errorTypeToHttpStatus`.
 - `tsentials-result`: chain the returned `Result` (`fromAsync(...).andThen(...)`).
-- `tsentials-resilience`: retries, circuit breaker and timeouts around HTTP calls.
+- `tsentials-resilience`: retries, timeouts and fallbacks around HTTP calls.
 - `tsentials-idempotency`: the server side of `Idempotency-Key`.

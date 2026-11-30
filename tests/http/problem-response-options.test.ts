@@ -1,4 +1,4 @@
-import { Err } from '../../src/errors/app-error.js';
+import { Err, errorTypeToHttpStatus } from '../../src/errors/app-error.js';
 import { ErrorMetadata } from '../../src/errors/error-metadata.js';
 import {
   defaultErrorStatus,
@@ -40,14 +40,16 @@ describe('statusOf', () => {
       Err.conflict('Http.PreconditionFailed', 'stale'),
     ];
     expect(toProblemDetails(errors)).toMatchObject({
-      status: 409,
-      title: 'Conflict',
-      detail: 'stale',
-    });
-    expect(toProblemDetails(errors, { statusOf: defaultErrorStatus })).toMatchObject({
       status: 412,
       title: 'Precondition Failed',
       detail: 'stale',
+    });
+    expect(
+      toProblemDetails(errors, { statusOf: (e) => errorTypeToHttpStatus(e.type) }),
+    ).toMatchObject({ status: 409, title: 'Conflict', detail: 'stale' });
+    expect(toProblemDetails([idempotencyErrors.keyReused()])).toMatchObject({
+      status: 422,
+      title: 'Unprocessable Entity',
     });
   });
 

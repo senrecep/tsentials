@@ -9,6 +9,8 @@ import { ErrorType } from '../errors/error-type.js';
  * 400/411/413/414/415/416/417/422 → Validation, 401/407 → Unauthorized, 403 → Forbidden,
  * 404/410 → NotFound, 409/412/429 → Conflict, 408 → Unexpected, ≥500 → Unexpected,
  * anything else (other 4xx, 1xx–3xx) → Failure.
+ * No status maps to `Domain`: a 422 is read as `Validation`. A problem body's `errors` entry
+ * with `type: 'Domain'` keeps that type (see {@link problemDetailsToErrors}).
  */
 export function httpStatusToErrorType(status: number): ErrorType {
   switch (status) {
@@ -62,6 +64,8 @@ export const createError = (
       return Err.unexpected(code, description, metadata);
     case ErrorType.Unknown:
       return Err.unknown(code, description, metadata);
+    case ErrorType.Domain:
+      return Err.domain(code, description, metadata);
     default:
       return Err.failure(code, description, metadata);
   }
@@ -102,7 +106,8 @@ const problemDescription = (body: unknown): string | undefined => {
  *   unrecognised type is not read as `Unknown`, so a 400 stays non-retryable); plain-string
  *   entries use the `Http.{status}` code and `Validation`;
  * - dictionary `{ key: string[] | string }` (the common validation-problem shape), one error
- *   per message with `key` as the code and type `Validation`.
+ *   per message with `key` as the code and type `Validation`. A key that `errorCodes` does not
+ *   list is a field name: the error also has it as `field` metadata.
  *
  * Entries without a type are `Validation`: an untyped `errors` extension carries only
  * validation errors (field / model-state errors).
@@ -122,6 +127,10 @@ export function problemDetailsToErrors(status: number, body: unknown): AppError[
   if (!isRecord(body)) return fallback();
 
   const errors = body['errors'];
+  const codes = body['errorCodes'];
+  const listed = new Set(
+    Array.isArray(codes) ? codes.filter((code): code is string => typeof code === 'string') : [],
+  );
   const parsed: AppError[] = [];
 
   if (Array.isArray(errors)) {
@@ -144,16 +153,17 @@ export function problemDetailsToErrors(status: number, body: unknown): AppError[
     }
   } else if (isRecord(errors)) {
     for (const [key, value] of Object.entries(errors)) {
+      // A key listed in `errorCodes` is a code; any other key is a field.
+      const field = listed.has(key) ? undefined : ErrorMetadata.forField(key);
       const messages = Array.isArray(value) ? value : [value];
       for (const message of messages) {
-        if (typeof message === 'string') parsed.push(createError(untypedType, key, message));
+        if (typeof message !== 'string') continue;
+        parsed.push(createError(untypedType, key, message, field));
       }
     }
   }
 
-  const codes = body['errorCodes'];
   if (Array.isArray(codes)) {
-    const listed = new Set(codes.filter((code): code is string => typeof code === 'string'));
     const description = problemDescription(body) ?? `HTTP request failed with status ${status}.`;
     const ordered = [...listed].flatMap((code) => {
       const matching = parsed.filter((e) => e.code === code);

@@ -38,17 +38,6 @@ describe('Result factories', () => {
     expect(r.ok).toBe(false);
   });
 
-  it('failIf returns failure when condition is true', () => {
-    const r = Result.failIf(true, 'value', validationError);
-    expect(r.ok).toBe(false);
-  });
-
-  it('failIf returns success when condition is false', () => {
-    const r = Result.failIf(false, 'value', validationError);
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value).toBe('value');
-  });
-
   it('throws when failure() called with no errors', () => {
     expect(() => Result.failure()).toThrow();
   });
@@ -631,129 +620,6 @@ describe('Result new pipeline methods', () => {
     expect(called).toHaveLength(0);
   });
 
-  // ─── tapIf ────────────────────────────────────────────────────────────────
-
-  it('tapIf runs fn when condition is true', () => {
-    const seen: number[] = [];
-    const r = Result.tapIf(Result.success(42), true, (n) => seen.push(n));
-    expect(r.ok).toBe(true);
-    expect(seen).toEqual([42]);
-  });
-
-  it('tapIf skips fn when condition is false', () => {
-    const seen: number[] = [];
-    Result.tapIf(Result.success(42), false, (n) => seen.push(n));
-    expect(seen).toHaveLength(0);
-  });
-
-  it('tapIf runs fn when predicate returns true', () => {
-    const seen: number[] = [];
-    Result.tapIf(
-      Result.success(42),
-      (n) => n > 10,
-      (n) => seen.push(n),
-    );
-    expect(seen).toEqual([42]);
-  });
-
-  it('tapIf skips fn when predicate returns false', () => {
-    const seen: number[] = [];
-    Result.tapIf(
-      Result.success(42),
-      (n) => n > 100,
-      (n) => seen.push(n),
-    );
-    expect(seen).toHaveLength(0);
-  });
-
-  it('tapIf skips fn on failure', () => {
-    const seen: number[] = [];
-    Result.tapIf(Result.failure<number>(validationError), true, (n) => seen.push(n));
-    expect(seen).toHaveLength(0);
-  });
-
-  // ─── tapErrorIf ───────────────────────────────────────────────────────────
-
-  it('tapErrorIf runs fn on failure when condition is true', () => {
-    const seen: string[] = [];
-    Result.tapErrorIf(Result.failure(validationError), true, (errs) => seen.push(errs[0]!.code));
-    expect(seen).toEqual(['Test.Invalid']);
-  });
-
-  it('tapErrorIf skips fn on failure when condition is false', () => {
-    const seen: string[] = [];
-    Result.tapErrorIf(Result.failure(validationError), false, (errs) => seen.push(errs[0]!.code));
-    expect(seen).toHaveLength(0);
-  });
-
-  it('tapErrorIf runs fn on failure when predicate returns true', () => {
-    const seen: number[] = [];
-    Result.tapErrorIf(
-      Result.failure(validationError),
-      (errs) => errs.length > 0,
-      (errs) => seen.push(errs.length),
-    );
-    expect(seen).toEqual([1]);
-  });
-
-  it('tapErrorIf skips fn on failure when predicate returns false', () => {
-    const seen: number[] = [];
-    Result.tapErrorIf(
-      Result.failure(validationError),
-      (errs) => errs.length > 5,
-      (errs) => seen.push(errs.length),
-    );
-    expect(seen).toHaveLength(0);
-  });
-
-  it('tapErrorIf skips fn on success', () => {
-    const seen: string[] = [];
-    Result.tapErrorIf(Result.success(1), true, (errs) => seen.push(errs[0]!.code));
-    expect(seen).toHaveLength(0);
-  });
-
-  // ─── compensateFirst ──────────────────────────────────────────────────────
-
-  it('compensateFirst recovers using first error', () => {
-    const r = Result.compensateFirst(
-      Result.failureFrom([validationError, notFoundError]),
-      (firstErr) => Result.success(firstErr.code),
-    );
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value).toBe('Test.Invalid');
-  });
-
-  it('compensateFirst passes through success', () => {
-    const called: boolean[] = [];
-    const r = Result.compensateFirst(Result.success(99), (err) => {
-      called.push(true);
-      return Result.success(err.code.length);
-    });
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value).toBe(99);
-    expect(called).toHaveLength(0);
-  });
-
-  it('compensateFirstAsync recovers using first error', async () => {
-    const r = await Result.compensateFirstAsync(
-      Result.failureFrom([validationError, notFoundError]),
-      async (firstErr) => Result.success(firstErr.code),
-    );
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value).toBe('Test.Invalid');
-  });
-
-  it('compensateFirstAsync passes through success', async () => {
-    const called: boolean[] = [];
-    const r = await Result.compensateFirstAsync(Result.success(99), async (err) => {
-      called.push(true);
-      return Result.success(err.code.length);
-    });
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value).toBe(99);
-    expect(called).toHaveLength(0);
-  });
-
   // ─── recover ──────────────────────────────────────────────────────────────
 
   it('recover recovers when predicate matches first error', () => {
@@ -903,27 +769,7 @@ describe('Result new pipeline methods', () => {
   });
 });
 
-describe('Result.elseWith', () => {
-  it('returns value when success', () => {
-    const r = Result.success(42);
-    const val = Result.elseWith(r, () => 0);
-    expect(val).toBe(42);
-  });
-
-  it('calls factory with errors when failure', () => {
-    const err = Err.validation('Code', 'msg');
-    const r = Result.failure<number>(err);
-    const val = Result.elseWith(r, (errs) => errs.length);
-    expect(val).toBe(1);
-  });
-
-  it('works correctly when T is a function type', () => {
-    const fn = () => 42;
-    const r = Result.failure<() => number>(Err.validation('Code', 'msg'));
-    const val = Result.elseWith(r, () => fn);
-    expect(val).toBe(fn);
-  });
-
+describe('Result.or', () => {
   it('Result.or([]) returns failure instead of throwing', () => {
     const r = Result.or([]);
     expect(Result.isFailure(r)).toBe(true);
@@ -932,170 +778,6 @@ describe('Result.elseWith', () => {
 });
 
 // ─── Coverage: uncovered functions and branches ──────────────────────────────
-
-describe('Result.tryGet', () => {
-  it('returns [true, value, undefined] on success', () => {
-    const [ok, value, errors] = Result.tryGet(Result.success(42));
-    expect(ok).toBe(true);
-    expect(value).toBe(42);
-    expect(errors).toBeUndefined();
-  });
-
-  it('returns [false, undefined, errors] on failure', () => {
-    const [ok, value, errors] = Result.tryGet(Result.failure(validationError));
-    expect(ok).toBe(false);
-    expect(value).toBeUndefined();
-    expect(errors).toHaveLength(1);
-  });
-});
-
-describe('Result.switch', () => {
-  it('calls onSuccess for success result', () => {
-    const seen: number[] = [];
-    Result.switch(
-      Result.success(42),
-      (v) => seen.push(v),
-      () => seen.push(-1),
-    );
-    expect(seen).toEqual([42]);
-  });
-
-  it('calls onError for failure result', () => {
-    const seen: string[] = [];
-    Result.switch(
-      Result.failure(validationError),
-      () => seen.push('ok'),
-      (errs) => seen.push(errs[0]!.code),
-    );
-    expect(seen).toEqual(['Test.Invalid']);
-  });
-});
-
-describe('Result.matchFirst', () => {
-  it('returns success branch value', () => {
-    const msg = Result.matchFirst(
-      Result.success(42),
-      (v) => `Got ${v}`,
-      (err) => err.code,
-    );
-    expect(msg).toBe('Got 42');
-  });
-
-  it('returns first error branch value', () => {
-    const msg = Result.matchFirst(
-      Result.failureFrom([validationError, notFoundError]),
-      () => 'OK',
-      (err) => err.code,
-    );
-    expect(msg).toBe('Test.Invalid');
-  });
-
-  it('returns fallback for empty errors (edge)', () => {
-    const fakeFailure = { ok: false as const, errors: [] as const };
-    const msg = Result.matchFirst(
-      fakeFailure,
-      () => 'OK',
-      (err) => err.code,
-    );
-    expect(msg).toBe('Result.Empty');
-  });
-});
-
-describe('Result.matchLast', () => {
-  it('returns success branch value', () => {
-    const msg = Result.matchLast(
-      Result.success(42),
-      (v) => `Got ${v}`,
-      (err) => err.code,
-    );
-    expect(msg).toBe('Got 42');
-  });
-
-  it('returns last error branch value', () => {
-    const msg = Result.matchLast(
-      Result.failureFrom([validationError, notFoundError]),
-      () => 'OK',
-      (err) => err.code,
-    );
-    expect(msg).toBe('Test.NotFound');
-  });
-
-  it('returns fallback for empty errors (edge)', () => {
-    const fakeFailure = { ok: false as const, errors: [] as const };
-    const msg = Result.matchLast(
-      fakeFailure,
-      () => 'OK',
-      (err) => err.code,
-    );
-    expect(msg).toBe('Result.Empty');
-  });
-});
-
-describe('Result.switchFirst', () => {
-  it('calls onSuccess for success result', () => {
-    const seen: number[] = [];
-    Result.switchFirst(
-      Result.success(42),
-      (v) => seen.push(v),
-      () => seen.push(-1),
-    );
-    expect(seen).toEqual([42]);
-  });
-
-  it('calls onFirstError for failure result', () => {
-    const seen: string[] = [];
-    Result.switchFirst(
-      Result.failureFrom([validationError, notFoundError]),
-      () => seen.push('ok'),
-      (err) => seen.push(err.code),
-    );
-    expect(seen).toEqual(['Test.Invalid']);
-  });
-
-  it('calls onFirstError with fallback for empty errors (edge)', () => {
-    const fakeFailure = { ok: false as const, errors: [] as const };
-    const seen: string[] = [];
-    Result.switchFirst(
-      fakeFailure,
-      () => seen.push('ok'),
-      (err) => seen.push(err.code),
-    );
-    expect(seen).toEqual(['Result.Empty']);
-  });
-});
-
-describe('Result.switchLast', () => {
-  it('calls onSuccess for success result', () => {
-    const seen: number[] = [];
-    Result.switchLast(
-      Result.success(42),
-      (v) => seen.push(v),
-      () => seen.push(-1),
-    );
-    expect(seen).toEqual([42]);
-  });
-
-  it('calls onLastError for failure result', () => {
-    const seen: string[] = [];
-    Result.switchLast(
-      Result.failureFrom([validationError, notFoundError]),
-      () => seen.push('ok'),
-      (err) => seen.push(err.code),
-    );
-    expect(seen).toEqual(['Test.NotFound']);
-  });
-
-  it('calls onLastError with fallback for empty errors (edge)', () => {
-    const fakeFailure = { ok: false as const, errors: [] as const };
-    const seen: string[] = [];
-    Result.switchLast(
-      fakeFailure,
-      () => seen.push('ok'),
-      (err) => seen.push(err.code),
-    );
-    expect(seen).toEqual(['Result.Empty']);
-  });
-});
 
 describe('Result.tapErrorFirst', () => {
   it('runs fn with first error on failure', () => {
@@ -1142,35 +824,6 @@ describe('Result.ensureNotNull', () => {
 
   it('passes through existing failure', () => {
     const r = Result.ensureNotNull(Result.failure<number | null>(notFoundError), validationError);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors[0]!.code).toBe('Test.NotFound');
-  });
-});
-
-describe('Result.failWhen', () => {
-  it('fails when predicate is true', () => {
-    const r = Result.failWhen(Result.success(3), (n) => n < 5, validationError);
-    expect(r.ok).toBe(false);
-  });
-
-  it('passes through when predicate is false', () => {
-    const r = Result.failWhen(Result.success(10), (n) => n < 5, validationError);
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value).toBe(10);
-  });
-
-  it('supports function error factory', () => {
-    const r = Result.failWhen(
-      Result.success(3),
-      (n) => n < 5,
-      (n) => Err.validation('Value.TooSmall', `Value ${n} is too small`),
-    );
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors[0]!.description).toBe('Value 3 is too small');
-  });
-
-  it('passes through existing failure', () => {
-    const r = Result.failWhen(Result.failure<number>(notFoundError), () => true, validationError);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors[0]!.code).toBe('Test.NotFound');
   });
@@ -1305,26 +958,6 @@ describe('Result.ensureAsync passes through failure', () => {
     );
     expect(r.ok).toBe(false);
     expect(called).toHaveLength(0);
-  });
-});
-
-describe('Result.compensateFirst with empty errors (edge)', () => {
-  it('uses fallback error for empty errors array', () => {
-    const fakeFailure = { ok: false as const, errors: [] as const };
-    const r = Result.compensateFirst(fakeFailure, (err) => Result.success(err.code));
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value).toBe('Result.Empty');
-  });
-});
-
-describe('Result.compensateFirstAsync with empty errors (edge)', () => {
-  it('uses fallback error for empty errors array', async () => {
-    const fakeFailure = { ok: false as const, errors: [] as const };
-    const r = await Result.compensateFirstAsync(fakeFailure, async (err) =>
-      Result.success(err.code),
-    );
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value).toBe('Result.Empty');
   });
 });
 

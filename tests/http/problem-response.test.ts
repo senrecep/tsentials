@@ -3,6 +3,7 @@ import type { ErrorType } from '../../src/errors/error-type.js';
 import {
   resultToResponse,
   rfc9110TypeUri,
+  SERVER_ERROR_DETAIL,
   toProblemDetails,
   toProblemResponse,
 } from '../../src/http/index.js';
@@ -62,6 +63,7 @@ describe('toProblemDetails', () => {
     expect(titleOf(Err.unauthorized('X', 'x'))).toBe('Unauthorized');
     expect(titleOf(Err.forbidden('X', 'x'))).toBe('Forbidden');
     expect(titleOf(Err.validation('X', 'x'))).toBe('Validation Error');
+    expect(titleOf(Err.domain('X', 'x'))).toBe('Domain Error');
   });
 
   it('applies status, title, type and extensions options', () => {
@@ -70,11 +72,12 @@ describe('toProblemDetails', () => {
       type: 'https://tools.ietf.org/html/rfc9110#section-15.6.4',
       title: 'Service Unavailable',
       status: 503,
-      detail: 'lost',
+      detail: SERVER_ERROR_DETAIL,
       errorCodes: ['Lost'],
     });
     const body = toProblemDetails([error], {
       status: 503,
+      exposeExceptionDetails: true,
       title: 'Reservation lost',
       typeUri: () => undefined,
       extensions: { code: 'Lost', traceId: 't' },
@@ -127,7 +130,7 @@ describe('round trip through problemDetailsToErrors', () => {
       'validation errors with the primary error',
       [Err.validation('Name.Empty', 'a'), Err.conflict('User.Exists', 'taken')],
     ],
-    ['a server error', [Err.unexpected('Db.Down', 'database is down')]],
+    ['a server error', [Err.unexpected('Db.Down', SERVER_ERROR_DETAIL)]],
   ])('keeps %s', async (_, errors) => {
     const response = toProblemResponse(errors);
     expect(shape(problemDetailsToErrors(response.status, await response.json()))).toEqual(
@@ -169,5 +172,23 @@ describe('resultToResponse', () => {
     expect(response.status).toBe(403);
     expect(response.headers.get('content-type')).toBe('application/problem+json');
     expect(await response.json()).toMatchObject({ detail: 'no', traceId: 't' });
+  });
+});
+
+describe('Domain errors in a problem body', () => {
+  it('answer 422 and win over a Conflict but not over a 5xx', () => {
+    expect(toProblemDetails([Err.conflict('C', 'c'), Err.domain('D', 'd')])).toMatchObject({
+      status: 422,
+      title: 'Domain Error',
+      detail: 'd',
+    });
+    expect(toProblemDetails([Err.domain('D', 'd'), Err.unexpected('U', 'u')]).status).toBe(500);
+  });
+
+  it('read back as Validation: the body has no typed entry for them and 422 is Validation', () => {
+    const body = toProblemDetails([Err.domain('Order.Shipped', 'Shipped')]);
+    expect(problemDetailsToErrors(body.status, body)).toEqual([
+      Err.validation('Order.Shipped', 'Shipped'),
+    ]);
   });
 });

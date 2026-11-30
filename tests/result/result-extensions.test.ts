@@ -67,14 +67,6 @@ describe('lazy error factories', () => {
     expect(r.ok).toBe(false);
   });
 
-  it('Result.failWhen is lazy', () => {
-    const factory = vi.fn(() => validation);
-    expect(Result.failWhen(Result.success(1), () => false, factory).ok).toBe(true);
-    expect(factory).not.toHaveBeenCalled();
-    expect(Result.failWhen(Result.success(1), () => true, factory).ok).toBe(false);
-    expect(factory).toHaveBeenCalledTimes(1);
-  });
-
   it('ResultAsync.ensure is lazy', async () => {
     const factory = vi.fn(() => validation);
     await ResultAsync.success(1).ensure(async () => true, factory);
@@ -82,17 +74,6 @@ describe('lazy error factories', () => {
     const r = await ResultAsync.success(1).ensure(() => false, factory);
     expect(factory).toHaveBeenCalledTimes(1);
     expect(r.ok).toBe(false);
-  });
-
-  it('ResultAsync.failWhen is lazy and fails when predicate matches', async () => {
-    const factory = vi.fn((n: number) => Err.validation('Neg', `neg ${n}`));
-    const ok = await ResultAsync.success(3).failWhen((n) => n < 0, factory);
-    expect(ok.ok).toBe(true);
-    expect(factory).not.toHaveBeenCalled();
-    const bad = await ResultAsync.success(-3).failWhen(async (n) => n < 0, factory);
-    expect(Result.firstError(bad).description).toBe('neg -3');
-    const fixed = await ResultAsync.success(-3).failWhen(() => true, validation);
-    expect(Result.firstError(fixed)).toBe(validation);
   });
 
   it('ResultChain.ensure / ensureAsync are lazy', async () => {
@@ -278,9 +259,9 @@ describe('Result.tryAsync abort semantics', () => {
   });
 });
 
-// ─── 5. recover scans all errors; recoverFirst ─────────────────────────────
+// ─── 5. recover scans all errors ────────────────────────────────────────────
 
-describe('recover / recoverFirst', () => {
+describe('recover', () => {
   const multi = Result.failure<number>(validation, notFound, conflict);
 
   it('recover(ErrorType) scans all errors and passes the matching one', () => {
@@ -307,63 +288,6 @@ describe('recover / recoverFirst', () => {
     const ok = Result.success(1);
     expect(Result.recover(ok, pred, () => Result.success(2))).toBe(ok);
     expect(pred).not.toHaveBeenCalled();
-  });
-
-  it('recoverFirst only looks at the first error', () => {
-    const fn = vi.fn(() => Result.success(9));
-    expect(Result.recoverFirst(multi, ErrorType.NotFound, fn)).toBe(multi);
-    expect(fn).not.toHaveBeenCalled();
-    expect(Result.recoverFirst(multi, ErrorType.Validation, fn)).toEqual(Result.success(9));
-    expect(fn).toHaveBeenCalledWith(validation);
-    expect(Result.recoverFirst(multi, (e) => e.code === 'V.1', fn).ok).toBe(true);
-  });
-
-  it('recoverAsync / recoverFirstAsync', async () => {
-    expect(
-      (await Result.recoverAsync(multi, ErrorType.Conflict, async () => Result.success(1))).ok,
-    ).toBe(true);
-    expect(
-      await Result.recoverFirstAsync(multi, ErrorType.Conflict, async () => Result.success(1)),
-    ).toBe(multi);
-    expect(
-      (await Result.recoverFirstAsync(multi, ErrorType.Validation, async () => Result.success(1)))
-        .ok,
-    ).toBe(true);
-  });
-
-  it('ResultAsync.recover scans all errors; recoverFirst checks the first only', async () => {
-    const fn = vi.fn(async (e: AppError) => Result.success(e.code));
-    const src = () => ResultAsync.failure<string>(validation, notFound);
-    expect(await src().recover(ErrorType.NotFound, fn)).toEqual(Result.success('N.1'));
-    expect((await src().recoverFirst(ErrorType.NotFound, fn)).ok).toBe(false);
-    expect(
-      await src().recoverFirst(
-        (e) => e.code === 'V.1',
-        () => Result.success('x'),
-      ),
-    ).toEqual(Result.success('x'));
-    expect(await src().recover(ErrorType.NotFound, () => ResultAsync.success('async'))).toEqual(
-      Result.success('async'),
-    );
-  });
-
-  it('ResultChain recover / recoverFirst / recoverAsync / recoverFirstAsync', async () => {
-    expect(
-      chain(multi)
-        .recover(ErrorType.Conflict, () => Result.success(1))
-        .unwrap().ok,
-    ).toBe(true);
-    expect(
-      chain(multi)
-        .recoverFirst(ErrorType.Conflict, () => Result.success(1))
-        .unwrap(),
-    ).toBe(multi);
-    expect(
-      (await chain(multi).recoverAsync(ErrorType.Conflict, async () => Result.success(1))).ok,
-    ).toBe(true);
-    expect(
-      await chain(multi).recoverFirstAsync(ErrorType.Conflict, async () => Result.success(1)),
-    ).toBe(multi);
   });
 });
 
@@ -746,27 +670,6 @@ describe('Result.firstFailureOrSuccesses', () => {
 // ─── 13. ResultAsync additional members ────────────────────────────────────────
 
 describe('ResultAsync additional members', () => {
-  it('tapErrorIf runs (and awaits) only when the condition holds', async () => {
-    const seen: string[] = [];
-    await ResultAsync.failure(validation).tapErrorIf(true, async (errs) => {
-      await tick();
-      seen.push(errs[0]!.code);
-    });
-    await ResultAsync.failure(validation).tapErrorIf(false, () => {
-      seen.push('no');
-    });
-    await ResultAsync.failure(notFound).tapErrorIf(
-      (errs) => errs[0]!.type === ErrorType.NotFound,
-      (errs) => {
-        seen.push(errs[0]!.code);
-      },
-    );
-    await ResultAsync.success(1).tapErrorIf(true, () => {
-      seen.push('success');
-    });
-    expect(seen).toEqual(['V.1', 'N.1']);
-  });
-
   it('ensureNotNull fails on null/undefined and narrows otherwise', async () => {
     const a = await ResultAsync.success<string | null>(null).ensureNotNull(validation);
     const b = await ResultAsync.success<string | undefined>(undefined).ensureNotNull(validation);
@@ -780,30 +683,12 @@ describe('ResultAsync additional members', () => {
     expect(Result.firstError(passthrough)).toBe(notFound);
   });
 
-  it('matchFirst receives only the first error', async () => {
-    const v = await ResultAsync.failure(validation, notFound).matchFirst(
-      () => 'ok',
-      async (e) => e.code,
-    );
-    expect(v).toBe('V.1');
-    expect(
-      await ResultAsync.success(2).matchFirst(
-        (n) => n * 2,
-        () => 0,
-      ),
-    ).toBe(4);
-  });
-
   it('unwrapOrElse returns value or computes (sync/async) from errors', async () => {
     expect(await ResultAsync.success(1).unwrapOrElse(() => 0)).toBe(1);
     expect(
       await ResultAsync.failure<number>(validation, notFound).unwrapOrElse((e) => e.length),
     ).toBe(2);
     expect(await ResultAsync.failure<number>(validation).unwrapOrElse(async () => 7)).toBe(7);
-  });
-
-  it('elseWith is a deprecated alias of unwrapOrElse', async () => {
-    expect(await ResultAsync.failure<number>(validation).elseWith(() => 5)).toBe(5);
   });
 
   it('combine collects a heterogeneous tuple', async () => {
@@ -843,28 +728,6 @@ describe('ResultChain fluent async', () => {
     expect(await pipeline).toEqual(Result.success('v21'));
   });
 
-  it('every *Async method returns a ResultAsync', () => {
-    const c = chain(Result.success(1));
-    const f = chain(Result.failure<number>(validation));
-    const all = [
-      c.thenAsync(async (n) => Result.success(n)),
-      c.mapAsync(async (n) => n),
-      c.ensureAsync(async () => true, validation),
-      c.tapAsync(async () => undefined),
-      f.tapErrorAsync(async () => undefined),
-      f.compensateAsync(async () => Result.success(1)),
-      f.mapErrorAsync(async (e) => [...e]),
-      f.mapEachErrorAsync(async (e) => e),
-      f.elseAsync(0),
-      c.bindIfAsync(true, async (n) => Result.success(n)),
-      f.compensateFirstAsync(async () => Result.success(1)),
-      f.recoverAsync(ErrorType.Validation, async () => Result.success(1)),
-      f.recoverFirstAsync(ErrorType.Validation, async () => Result.success(1)),
-      c.toAsync(),
-    ];
-    for (const x of all) expect(x).toBeInstanceOf(ResultAsync);
-  });
-
   it('async failure short-circuits through the ResultAsync pipeline', async () => {
     const fn = vi.fn((n: number) => n);
     const r = await chain(Result.failure<number>(validation))
@@ -879,20 +742,5 @@ describe('ResultChain fluent async', () => {
       async (errs) => errs.length,
     );
     expect(r).toEqual(Result.success(2));
-  });
-});
-
-// ─── 21. elseWith deprecated aliases ───────────────────────────────────────
-
-describe('elseWith deprecated aliases', () => {
-  it('Result.elseWith behaves like unwrapOrElse', () => {
-    const f = Result.failure<number>(validation);
-    expect(Result.elseWith(f, (e) => e.length)).toBe(Result.unwrapOrElse(f, (e) => e.length));
-    expect(Result.elseWith(Result.success(3), () => 0)).toBe(3);
-  });
-
-  it('ResultChain.elseWith behaves like unwrapOrElse', () => {
-    expect(chain(Result.failure<number>(validation)).elseWith(() => 4)).toBe(4);
-    expect(chain(Result.success(1)).elseWith(() => 4)).toBe(1);
   });
 });

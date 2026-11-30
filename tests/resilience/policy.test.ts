@@ -30,6 +30,7 @@ const NON_RETRYABLE: Array<[string, AppError]> = [
   ['Forbidden', Err.forbidden()],
   ['NotFound', Err.notFound()],
   ['Validation', Err.validation()],
+  ['Domain', Err.domain()],
 ];
 
 /** Abortable sleep the action can use (rejects with the signal's reason). */
@@ -312,15 +313,6 @@ describe('ResiliencePolicy.create(options)', () => {
     expect(attempts).toBe(3);
   });
 
-  it('applies the circuit breaker', async () => {
-    const policy = ResiliencePolicy.create({
-      circuitBreaker: { minimumThroughput: 5, samplingDuration: 1000, breakDuration: 1000 },
-    });
-    for (let i = 0; i < 5; i++) await run(policy.execute(() => Result.failure(Err.unexpected())));
-    const r = await run(policy.execute(() => Result.ok()));
-    expect(firstError(r)?.code).toBe('Resilience.CircuitBroken');
-  });
-
   it('applies the timeout', async () => {
     const policy = ResiliencePolicy.create({ timeout: { timeout: 5000 } });
     const r = await run(
@@ -330,26 +322,6 @@ describe('ResiliencePolicy.create(options)', () => {
       }),
     );
     expect(firstError(r)?.code).toBe('Resilience.Timeout');
-  });
-
-  it('applies all three in order retry → circuit breaker → timeout (timeout per attempt)', async () => {
-    let attempts = 0;
-    const policy = ResiliencePolicy.create({
-      retry: { maxAttempts: 2, delay: 10, exponentialBackoff: false },
-      circuitBreaker: { minimumThroughput: 10 },
-      timeout: { timeout: 100 },
-    });
-
-    const r = await run(
-      policy.execute(async (signal) => {
-        attempts++;
-        if (attempts < 3) await sleep(1000, signal);
-        return Result.success(attempts);
-      }),
-    );
-
-    expect(r).toEqual(Result.success(3));
-    expect(attempts).toBe(3);
   });
 
   it('a TimeoutOptions object without timeout uses the 30 s default', async () => {
@@ -536,42 +508,6 @@ describe('cooperative timeout', () => {
 });
 
 describe('strategy ordering', () => {
-  it('the first strategy added is the outermost', async () => {
-    const policy = ResiliencePolicy.create()
-      .withCircuitBreaker({ minimumThroughput: 2 })
-      .withRetry({ maxAttempts: 4, delay: 1 });
-
-    // Circuit breaker outside retry: one execute (5 attempts) is ONE failure for the breaker.
-    let attempts = 0;
-    const action = () => {
-      attempts++;
-      return Result.failure(Err.unexpected());
-    };
-    await run(policy.execute(action));
-    expect(attempts).toBe(5);
-
-    await run(policy.execute(action));
-    const r = await run(policy.execute(() => Result.ok()));
-    expect(firstError(r)?.code).toBe('Resilience.CircuitBroken');
-  });
-
-  it('retry outside circuit breaker sees CircuitBroken as a retryable throw', async () => {
-    let attempts = 0;
-    const policy = ResiliencePolicy.create()
-      .withRetry({ maxAttempts: 4, delay: 1 })
-      .withCircuitBreaker({ minimumThroughput: 2 });
-
-    const r = await run(
-      policy.execute(() => {
-        attempts++;
-        return Result.failure(Err.unexpected());
-      }),
-    );
-
-    expect(attempts).toBe(2);
-    expect(firstError(r)?.code).toBe('Resilience.CircuitBroken');
-  });
-
   it('withFallback is outermost even when added before other strategies', async () => {
     let attempts = 0;
     const policy = ResiliencePolicy.create<number>()
@@ -634,31 +570,6 @@ describe('option validation ranges', () => {
   it('accepts timeout bounds 10 ms and 1 day', () => {
     expect(() => policy.withTimeout(10)).not.toThrow();
     expect(() => policy.withTimeout(86_400_000)).not.toThrow();
-  });
-
-  it.each([1, 0, 2.5])('rejects minimumThroughput %s', (minimumThroughput) => {
-    expect(() => policy.withCircuitBreaker({ minimumThroughput })).toThrow(RangeError);
-  });
-
-  it.each([-0.1, 1.1, Number.NaN])('rejects failureRatio %s', (failureRatio) => {
-    expect(() => policy.withCircuitBreaker({ failureRatio })).toThrow(RangeError);
-  });
-
-  it.each([499, 86_400_001])('rejects samplingDuration / breakDuration %s', (ms) => {
-    expect(() => policy.withCircuitBreaker({ samplingDuration: ms })).toThrow(RangeError);
-    expect(() => policy.withCircuitBreaker({ breakDuration: ms })).toThrow(RangeError);
-  });
-
-  it('accepts circuit breaker bounds', () => {
-    expect(() =>
-      policy.withCircuitBreaker({
-        minimumThroughput: 2,
-        failureRatio: 0,
-        samplingDuration: 500,
-        breakDuration: 86_400_000,
-      }),
-    ).not.toThrow();
-    expect(() => policy.withCircuitBreaker({ failureRatio: 1 })).not.toThrow();
   });
 
   it('create(options) validates eagerly', () => {

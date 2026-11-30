@@ -13,12 +13,34 @@ import { safeString } from './safe-string.js';
  * - Factory functions instead of implicit operators
  * - `Err` namespace instead of static class methods on `Error`
  */
-export interface AppError {
+export interface AppError<K extends ErrorType = ErrorType> {
   readonly code: string;
   readonly description: string;
-  readonly type: ErrorType;
+  readonly type: K;
   readonly metadata?: ErrorMetadata | undefined;
 }
+
+/** An error of type `Failure`, as returned by {@link Err.failure}. */
+export type FailureError = AppError<'Failure'>;
+/** An error of type `Unexpected`, as returned by {@link Err.unexpected}. */
+export type UnexpectedError = AppError<'Unexpected'>;
+/** An error of type `Validation`, as returned by {@link Err.validation}. */
+export type ValidationError = AppError<'Validation'>;
+/** An error of type `Conflict`, as returned by {@link Err.conflict}. */
+export type ConflictError = AppError<'Conflict'>;
+/** An error of type `NotFound`, as returned by {@link Err.notFound}. */
+export type NotFoundError = AppError<'NotFound'>;
+/** An error of type `Unauthorized`, as returned by {@link Err.unauthorized}. */
+export type UnauthorizedError = AppError<'Unauthorized'>;
+/** An error of type `Forbidden`, as returned by {@link Err.forbidden}. */
+export type ForbiddenError = AppError<'Forbidden'>;
+/** An error of type `Unknown`, as returned by {@link Err.unknown}. */
+export type UnknownError = AppError<'Unknown'>;
+/**
+ * An error of type `Domain`, as returned by {@link Err.domain}. Not named `DomainError`:
+ * that name is the throwable class that carries `AppError` values of any type.
+ */
+export type DomainKindError = AppError<'Domain'>;
 
 /**
  * JSON wire shape of an AppError (`code`, `description`, `type`, `numericType`,
@@ -51,6 +73,7 @@ const numericTypes: Readonly<Record<ErrorType, number>> = {
   Unauthorized: 5,
   Forbidden: 6,
   Unknown: 7,
+  Domain: 8,
 };
 
 const toJSON = (error: AppError): AppErrorJson => {
@@ -69,12 +92,12 @@ function toJSONMethod(this: AppError): AppErrorJson {
   return toJSON(this);
 }
 
-const make = (
+const make = <K extends ErrorType>(
   code: string,
   description: string,
-  type: ErrorType,
+  type: K,
   metadata?: ErrorMetadata,
-): AppError => {
+): AppError<K> => {
   const error = { code, description, type, metadata };
   // Non-enumerable so structural comparisons (toEqual, spread) are unaffected,
   // while JSON.stringify(error) emits metadata as a record instead of `{}`.
@@ -202,6 +225,42 @@ export interface ExceptionErrorOverride {
 }
 
 /**
+ * Creates an error from a thrown value. Defaults to `ErrorType.Unexpected`.
+ * Code defaults to the exception's constructor name; description is its message; metadata
+ * holds the exception details (see `ErrorMetadata.fromException`), on key collision the
+ * exception details win over the supplied `metadata`.
+ * Pass `{ code, description }` instead of a code string to also replace the description.
+ *
+ * @example
+ * Err.fromException(e, ErrorType.Unexpected, { code: 'Db.Down', description: 'Database is unreachable' });
+ */
+// Overloads, so an explicit type argument needs a matching `type` value.
+function fromException(error: unknown): UnexpectedError;
+function fromException<K extends ErrorType>(
+  error: unknown,
+  type: K,
+  code?: string | ExceptionErrorOverride,
+  metadata?: ErrorMetadata,
+): AppError<K>;
+function fromException(
+  error: unknown,
+  type: ErrorType = ErrorType.Unexpected,
+  code?: string | ExceptionErrorOverride,
+  metadata?: ErrorMetadata,
+): AppError {
+  const err = error instanceof Error ? error : new Error(safeString(error));
+  const exceptionMeta = ErrorMetadata.fromException(err);
+  const override: ExceptionErrorOverride =
+    typeof code === 'object' && code !== null ? code : { code };
+  return make(
+    override.code ?? err.constructor.name,
+    override.description ?? err.message,
+    type,
+    ErrorMetadata.combine(exceptionMeta, metadata),
+  );
+}
+
+/**
  * Factory namespace for creating AppError instances.
  * Without arguments each factory uses the bare type name as code (`Failure`, `Validation`,
  * `NotFound`, `Unknown`, ...) and a generic description.
@@ -215,7 +274,7 @@ export const Err = {
     code = 'Failure',
     description = 'A failure has occurred.',
     metadata?: ErrorMetadata,
-  ): AppError {
+  ): FailureError {
     return make(code, description, ErrorType.Failure, metadata);
   },
 
@@ -223,7 +282,7 @@ export const Err = {
     code = 'Unexpected',
     description = 'An unexpected error has occurred.',
     metadata?: ErrorMetadata,
-  ): AppError {
+  ): UnexpectedError {
     return make(code, description, ErrorType.Unexpected, metadata);
   },
 
@@ -231,7 +290,7 @@ export const Err = {
     code = 'Validation',
     description = 'A validation error has occurred.',
     metadata?: ErrorMetadata,
-  ): AppError {
+  ): ValidationError {
     return make(code, description, ErrorType.Validation, metadata);
   },
 
@@ -239,7 +298,7 @@ export const Err = {
     code = 'Conflict',
     description = 'A conflict error has occurred.',
     metadata?: ErrorMetadata,
-  ): AppError {
+  ): ConflictError {
     return make(code, description, ErrorType.Conflict, metadata);
   },
 
@@ -247,7 +306,7 @@ export const Err = {
     code = 'NotFound',
     description = "A 'Not Found' error has occurred.",
     metadata?: ErrorMetadata,
-  ): AppError {
+  ): NotFoundError {
     return make(code, description, ErrorType.NotFound, metadata);
   },
 
@@ -255,7 +314,7 @@ export const Err = {
     code = 'Unauthorized',
     description = "An 'Unauthorized' error has occurred.",
     metadata?: ErrorMetadata,
-  ): AppError {
+  ): UnauthorizedError {
     return make(code, description, ErrorType.Unauthorized, metadata);
   },
 
@@ -263,7 +322,7 @@ export const Err = {
     code = 'Forbidden',
     description = "A 'Forbidden' error has occurred.",
     metadata?: ErrorMetadata,
-  ): AppError {
+  ): ForbiddenError {
     return make(code, description, ErrorType.Forbidden, metadata);
   },
 
@@ -274,36 +333,49 @@ export const Err = {
     code = 'Unknown',
     description = 'An unknown error has occurred.',
     metadata?: ErrorMetadata,
-  ): AppError {
+  ): UnknownError {
     return make(code, description, ErrorType.Unknown, metadata);
   },
 
   /**
-   * Creates an error from a thrown value. Defaults to `ErrorType.Failure`.
-   * Code defaults to the exception's constructor name; description is its message; metadata
-   * holds the exception details (see `ErrorMetadata.fromException`), on key collision the
-   * exception details win over the supplied `metadata`.
-   * Pass `{ code, description }` instead of a code string to also replace the description.
+   * Creates an error of type `Domain`: a business rule rejected a request that is otherwise
+   * valid (HTTP 422 through {@link errorTypeToHttpStatus}). Not retried by `tsentials/resilience`.
+   * This is an error value; `DomainError` is the class you throw to carry errors of any type.
    *
    * @example
-   * Err.fromException(e, ErrorType.Unexpected, { code: 'Db.Down', description: 'Database is unreachable' });
+   * Err.domain('Order.Shipped', 'A shipped order cannot be cancelled.');
    */
-  fromException(
-    error: unknown,
-    type: ErrorType = ErrorType.Failure,
-    code?: string | ExceptionErrorOverride,
+  domain(
+    code = 'Domain',
+    description = 'A domain rule rejected the operation.',
     metadata?: ErrorMetadata,
-  ): AppError {
-    const err = error instanceof Error ? error : new Error(safeString(error));
-    const exceptionMeta = ErrorMetadata.fromException(err);
-    const override: ExceptionErrorOverride =
-      typeof code === 'object' && code !== null ? code : { code };
-    return make(
-      override.code ?? err.constructor.name,
-      override.description ?? err.message,
-      type,
-      ErrorMetadata.combine(exceptionMeta, metadata),
-    );
+  ): DomainKindError {
+    return make(code, description, ErrorType.Domain, metadata);
+  },
+
+  fromException,
+
+  /**
+   * Narrows an error to one type.
+   *
+   * @example
+   * if (Err.is(error, ErrorType.NotFound)) error.type; // 'NotFound'
+   */
+  is<K extends ErrorType>(error: AppError, type: K): error is AppError<K> {
+    return error.type === type;
+  },
+
+  /**
+   * Narrows an error to one of several types.
+   *
+   * @example
+   * if (Err.isAnyOf(error, ErrorType.Validation, ErrorType.Domain)) respond(422);
+   */
+  isAnyOf<const K extends readonly ErrorType[]>(
+    error: AppError,
+    ...types: K
+  ): error is AppError<K[number]> {
+    return types.includes(error.type);
   },
 
   /**
@@ -371,7 +443,7 @@ export const Err = {
 
 /**
  * Maps an ErrorType to the HTTP status code a server should respond with:
- * Validation→400, Unauthorized→401, Forbidden→403, NotFound→404, Conflict→409,
+ * Validation→400, Unauthorized→401, Forbidden→403, NotFound→404, Conflict→409, Domain→422,
  * Failure/Unexpected/Unknown→500.
  */
 export function errorTypeToHttpStatus(type: ErrorType): number {
@@ -386,6 +458,8 @@ export function errorTypeToHttpStatus(type: ErrorType): number {
       return 404;
     case ErrorType.Conflict:
       return 409;
+    case ErrorType.Domain:
+      return 422;
     default:
       return 500;
   }

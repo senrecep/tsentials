@@ -301,11 +301,11 @@ Entry: `chain(result)` or `ResultChain.of(result)`. `ResultChain.fromPromise(pro
 
 `jsonResultSerializer` turns a `Result` into JSON text and back (`ResultSerializer` is its interface). `deserialize` returns `undefined` when the text is not a serialized result, and revives errors the way `Err.fromJSON` reads them. It is exported from `tsentials/result`; `tsentials/mediator` re-exports it.
 
-### Deprecated
+### Removed in 5.0
 
-These still work and are removed in 5.0. Do not use them in new code. The same names on `ResultChain` and `ResultAsync` are deprecated too.
+These were deprecated in 4.3 and removed in 5.0, also from `ResultChain` and `ResultAsync`. See `docs/MIGRATION-5.md`.
 
-| Deprecated | Use instead |
+| Removed | Use instead |
 |------------|-------------|
 | `failIf(cond, value, err)` | `successIf(!cond, value, err)` |
 | `failWhen(r, pred, err)` | `ensure(r, (v) => !pred(v), err)` |
@@ -327,7 +327,7 @@ These still work and are removed in 5.0. Do not use them in new code. The same n
 - `else(fallback)` calls a function-typed `fallback` with the errors. To fall back to a function value, wrap it: `Result.else(r, () => fn)`.
 - `Result.and` collects every error, also for void results. Use `firstFailureOrSuccesses` to stop at the first failure.
 - `recover` scans all errors on `Result`, `ResultChain` and `ResultAsync`. To act on the first error only, use `compensate` and check `Result.firstError(r)`.
-- The sync `tap`, `tapError` and `tapErrorFirst` (and the deprecated `tapIf`, `tapErrorIf` and `switch*`) do not await `fn`. A returned promise is dropped, and its rejection surfaces as an unhandled `TypeError` that names the method, with the original error as `cause`. Use `tapAsync`, a `ResultAsync` chain, or `await Result.match(...)`.
+- The sync `tap`, `tapError` and `tapErrorFirst` do not await `fn`. A returned promise is dropped, and its rejection surfaces as an unhandled `TypeError` that names the method, with the original error as `cause`. Use `tapAsync`, a `ResultAsync` chain, or `await Result.match(...)`.
 - `resultToMaybe` turns a `null`/`undefined` success, including `Result.ok()`, into None.
 
 ## Related skills
@@ -336,4 +336,3 @@ These still work and are removed in 5.0. Do not use them in new code. The same n
 - `tsentials-maybe`: optional values; `Maybe.toResult`.
 - `tsentials-http`: `fetchResult` returns `Result`; HTTP status to `ErrorType` mapping.
 - `tsentials-rules` and `tsentials-validation`: rules and validators that return `Result`.
-- `tsentials-these`: partial success (value and errors together).

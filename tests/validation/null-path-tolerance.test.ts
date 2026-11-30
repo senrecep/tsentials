@@ -31,7 +31,7 @@ describe('null path tolerance', () => {
 
   it('null-skipping validators pass when an intermediate segment is null', () => {
     const result = Validator.validate<OuterModel>({ inner: null }, (rules) => {
-      rules.for('inner.text').maxLength(5).emailAddress();
+      rules.for('inner.text').maxLength(5).matches('@');
     });
     expect(result.ok).toBe(true);
   });

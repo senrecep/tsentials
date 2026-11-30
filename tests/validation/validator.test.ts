@@ -13,7 +13,7 @@ interface UserRequest {
 class UserRequestValidator extends Validator<UserRequest> {
   protected configure(rules: RuleContext<UserRequest>): void {
     rules.for('name').notEmpty();
-    rules.for('email').notEmpty().emailAddress();
+    rules.for('email').notEmpty().matches('@');
     rules.for('age').greaterThan(0);
   }
 }
@@ -75,7 +75,7 @@ describe('Validator subclass', () => {
   it('returns every error in rule order', () => {
     expect(codes(validator.validate(user('', 'not-an-email', -1)))).toEqual([
       'name.NotEmpty',
-      'email.EmailAddress',
+      'email.Matches',
       'age.GreaterThan',
     ]);
   });
@@ -177,7 +177,7 @@ describe('Validator.validate / validateAsync (inline)', () => {
 
   it('native if conditions skip / apply rules', () => {
     const configure = (rules: RuleContext<UserRequest>, model: UserRequest) => {
-      if (model.name !== null) rules.for('name').emailAddress();
+      if (model.name !== null) rules.for('name').matches('@');
     };
     expect(Validator.validate(user(null, null, 0), configure).ok).toBe(true);
     expect(Validator.validate(user('not-an-email', null, 0), configure).ok).toBe(false);
@@ -350,7 +350,7 @@ describe('Validator.validateWith', () => {
   it('validates a success with a validator', () => {
     expect(codes(Validator.validateWith(Result.success(user('', 'x', -5)), validator))).toEqual([
       'name.NotEmpty',
-      'email.EmailAddress',
+      'email.Matches',
       'age.GreaterThan',
     ]);
   });
@@ -491,7 +491,7 @@ describe('toRule / toAsyncRule (RuleEngine integration)', () => {
     );
     const rule = RuleEngine.andAll(validator.toRule(), notBob);
     const result = RuleEngine.evaluate(rule, user('Bob', 'x', 0));
-    expect(codes(result)).toEqual(['email.EmailAddress', 'age.GreaterThan', 'User.Bob']);
+    expect(codes(result)).toEqual(['email.Matches', 'age.GreaterThan', 'User.Bob']);
     expect(RuleEngine.evaluate(rule, user('Al', 'a@b.co', 1)).ok).toBe(true);
   });
 

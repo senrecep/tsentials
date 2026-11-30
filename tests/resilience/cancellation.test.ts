@@ -171,23 +171,6 @@ describe('Resilience cancellation', () => {
     expect(attempts).toBe(1);
   });
 
-  it('a circuit-breaker-only policy rejects when the caller aborts after a retryable failure', async () => {
-    const ctrl = new AbortController();
-    const policy = ResiliencePolicy.create<number>().withCircuitBreaker();
-
-    const outcome = await settle(
-      policy.execute(
-        async () => {
-          ctrl.abort();
-          return Result.failure<number>(Err.unexpected());
-        },
-        { signal: ctrl.signal },
-      ),
-    );
-
-    expect(outcome.status).toBe('rejected');
-  });
-
   it('a timeout-only policy rejects when the caller aborts after a retryable failure', async () => {
     const ctrl = new AbortController();
     const policy = ResiliencePolicy.create().withTimeout(30_000);
@@ -416,20 +399,5 @@ describe('signal pre-checks', () => {
 
     expect(outcome).toEqual({ status: 'fulfilled', value: Result.success(1) });
     expect(calls).toBe(1);
-  });
-
-  it('an open circuit with an aborted signal rejects with the abort, not CircuitBroken', async () => {
-    const policy = ResiliencePolicy.create().withCircuitBreaker({ minimumThroughput: 2 });
-    for (let i = 0; i < 2; i++) await settle(policy.execute(() => Result.failure(Err.failure())));
-    const broken = await settle(policy.execute(() => Result.success(1)));
-    expect(broken.status === 'fulfilled' && !broken.value.ok && broken.value.errors[0]?.code).toBe(
-      'Resilience.CircuitBroken',
-    );
-
-    const ctrl = new AbortController();
-    ctrl.abort();
-    const outcome = await settle(policy.execute(() => Result.success(1), { signal: ctrl.signal }));
-
-    expect(outcome).toEqual({ status: 'rejected', reason: ctrl.signal.reason });
   });
 });

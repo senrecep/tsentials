@@ -184,24 +184,6 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
   }
 
   /**
-   * Fails when the (sync or async) predicate matches the success value, opposite of `ensure`.
-   * An error factory is called only when the predicate matches.
-   *
-   * @deprecated Use `.ensure(async (value) => !(await predicate(value)), error)`. Removed in 5.0.
-   */
-  failWhen(
-    predicate: (value: T) => boolean | Promise<boolean>,
-    error: AppError | ((value: T) => AppError),
-  ): ResultAsync<T> {
-    return new ResultAsync(
-      this._promise.then(async (r) => {
-        if (!r.ok || !(await predicate(r.value))) return r;
-        return Result.failure(typeof error === 'function' ? error(r.value) : error);
-      }),
-    );
-  }
-
-  /**
    * Fails with `error` when the success value is null or undefined; narrows the type.
    */
   ensureNotNull(this: ResultAsync<T>, error: AppError): ResultAsync<NonNullable<T>> {
@@ -288,15 +270,6 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
     );
   }
 
-  /**
-   * Resolves to the success value, or computes one from the errors.
-   *
-   * @deprecated Use {@link ResultAsync.unwrapOrElse}, which is identical. Removed in 5.0.
-   */
-  elseWith(factory: (errors: readonly AppError[]) => T | Promise<T>): Promise<T> {
-    return this.unwrapOrElse(factory);
-  }
-
   bindIf(
     condition: boolean | ((value: T) => boolean),
     fn: (value: T) => Result<T> | ResultAsync<T> | Promise<Result<T>>,
@@ -307,52 +280,6 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
         const cond = typeof condition === 'function' ? condition(r.value) : condition;
         if (!cond) return r;
         const next = fn(r.value);
-        if (next instanceof ResultAsync) return (next as ResultAsync<T>)._promise;
-        if (next instanceof Promise) return next;
-        return Promise.resolve(next);
-      }),
-    );
-  }
-
-  /** @deprecated Use `.tap()` and check the condition inside the callback. Removed in 5.0. */
-  tapIf(
-    condition: boolean | ((value: T) => boolean),
-    fn: (value: T) => void | Promise<void>,
-  ): ResultAsync<T> {
-    return new ResultAsync(
-      this._promise.then(async (r) => {
-        if (!r.ok) return r;
-        const cond = typeof condition === 'function' ? condition(r.value) : condition;
-        if (cond) await fn(r.value);
-        return r;
-      }),
-    );
-  }
-
-  /** @deprecated Use `.tapError()` and check the condition inside the callback. Removed in 5.0. */
-  tapErrorIf(
-    condition: boolean | ((errors: readonly AppError[]) => boolean),
-    fn: (errors: readonly AppError[]) => void | Promise<void>,
-  ): ResultAsync<T> {
-    return new ResultAsync(
-      this._promise.then(async (r) => {
-        if (r.ok) return r;
-        const cond = typeof condition === 'function' ? condition(r.errors) : condition;
-        if (cond) await fn(r.errors);
-        return r;
-      }),
-    );
-  }
-
-  /** @deprecated Use `.compensate()` and read the first error from its `errors` array. Removed in 5.0. */
-  compensateFirst(
-    fn: (firstError: AppError) => Result<T> | ResultAsync<T> | Promise<Result<T>>,
-  ): ResultAsync<T> {
-    return new ResultAsync(
-      this._promise.then((r) => {
-        if (r.ok) return Promise.resolve(r);
-        // biome-ignore lint/style/noNonNullAssertion: errors array is non-empty when ok is false
-        const next = fn(r.errors[0]!);
         if (next instanceof ResultAsync) return (next as ResultAsync<T>)._promise;
         if (next instanceof Promise) return next;
         return Promise.resolve(next);
@@ -377,24 +304,6 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
     );
   }
 
-  /**
-   * Recovers only if the FIRST error matches `match` (ErrorType or predicate).
-   *
-   * @deprecated Use `.recover()`, which scans every error, or `.compensate()` with a check of `errors[0]` when only the first error may match. Removed in 5.0.
-   */
-  recoverFirst(
-    match: ErrorType | ((error: AppError) => boolean),
-    fn: (error: AppError) => ResultLike<T>,
-  ): ResultAsync<T> {
-    return new ResultAsync(
-      this._promise.then((r) => {
-        if (r.ok) return r;
-        const first = r.errors[0];
-        return first && matchesError(first, match) ? toPromise(fn(first)) : r;
-      }),
-    );
-  }
-
   // ─── TERMINAL ─────────────────────────────────────────────────────────────
 
   async always<U>(fn: (result: Result<T>) => U | Promise<U>): Promise<U> {
@@ -415,19 +324,6 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
   ): Promise<U> {
     const r = await this._promise;
     return r.ok ? onSuccess(r.value) : onError(r.errors);
-  }
-
-  /**
-   * Pattern match using only the first error.
-   *
-   * @deprecated Use `.match()` and read the first error from its `errors` array. Removed in 5.0.
-   */
-  async matchFirst<U>(
-    onSuccess: (value: T) => U | Promise<U>,
-    onFirstError: (error: AppError) => U | Promise<U>,
-  ): Promise<U> {
-    const r = await this._promise;
-    return Result.matchFirst<T, U | Promise<U>>(r, onSuccess, onFirstError);
   }
 
   /**

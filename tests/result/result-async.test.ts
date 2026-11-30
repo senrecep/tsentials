@@ -1,4 +1,6 @@
+import type { AppError } from '../../src/errors/app-error.js';
 import { Err } from '../../src/errors/app-error.js';
+import { ErrorType } from '../../src/errors/error-type.js';
 import { Result } from '../../src/result/result.js';
 import { fromAsync, ResultAsync } from '../../src/result/result-async.js';
 
@@ -7,7 +9,7 @@ const notFound = Err.notFound('Test.NotFound', 'not found');
 
 // Helpers
 const okAsync = <T>(value: T) => Promise.resolve(Result.success(value));
-const failAsync = <T>(e = err) => Promise.resolve(Result.failure<T>(e));
+const failAsync = <T>(e: AppError = err) => Promise.resolve(Result.failure<T>(e));
 
 describe('ResultAsync factories', () => {
   it('from wraps Promise<Result<T>>', async () => {
@@ -307,29 +309,6 @@ describe('ResultAsync.else', () => {
   });
 });
 
-describe('ResultAsync.elseWith', () => {
-  it('returns value when async result is success', async () => {
-    const val = await fromAsync(Promise.resolve(Result.success(42))).elseWith(() => 0);
-    expect(val).toBe(42);
-  });
-
-  it('calls factory with errors when async result is failure', async () => {
-    const err2 = Err.validation('Code', 'msg');
-    const val = await fromAsync(Promise.resolve(Result.failure<number>(err2))).elseWith(
-      (errs) => errs.length * 10,
-    );
-    expect(val).toBe(10);
-  });
-
-  it('works when T is a function type', async () => {
-    const fn = () => 99;
-    const val = await fromAsync(
-      Promise.resolve(Result.failure<() => number>(Err.validation('Code', 'msg'))),
-    ).elseWith(() => fn);
-    expect(val).toBe(fn);
-  });
-});
-
 describe('ResultAsync terminal operations', () => {
   it('match extracts success value', async () => {
     const msg = await fromAsync(okAsync(10)).match(
@@ -490,103 +469,6 @@ describe('ResultAsync.bindIf', () => {
   });
 });
 
-describe('ResultAsync.tapIf', () => {
-  it('runs effect when boolean condition is true', async () => {
-    const seen: number[] = [];
-    const r = await fromAsync(okAsync(7)).tapIf(true, (n) => {
-      seen.push(n);
-    });
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value).toBe(7);
-    expect(seen).toEqual([7]);
-  });
-
-  it('skips effect when boolean condition is false', async () => {
-    const seen: number[] = [];
-    await fromAsync(okAsync(7)).tapIf(false, (n) => {
-      seen.push(n);
-    });
-    expect(seen).toHaveLength(0);
-  });
-
-  it('runs effect when function condition returns true', async () => {
-    const seen: number[] = [];
-    await fromAsync(okAsync(10)).tapIf(
-      (n) => n > 5,
-      (n) => {
-        seen.push(n);
-      },
-    );
-    expect(seen).toEqual([10]);
-  });
-
-  it('skips effect when function condition returns false', async () => {
-    const seen: number[] = [];
-    await fromAsync(okAsync(3)).tapIf(
-      (n) => n > 5,
-      (n) => {
-        seen.push(n);
-      },
-    );
-    expect(seen).toHaveLength(0);
-  });
-
-  it('short-circuits on failure', async () => {
-    const seen: number[] = [];
-    const r = await fromAsync(failAsync<number>()).tapIf(true, (n) => {
-      seen.push(n);
-    });
-    expect(r.ok).toBe(false);
-    expect(seen).toHaveLength(0);
-  });
-
-  it('supports async effect', async () => {
-    const seen: number[] = [];
-    await fromAsync(okAsync(9)).tapIf(true, async (n) => {
-      seen.push(n);
-    });
-    expect(seen).toEqual([9]);
-  });
-});
-
-describe('ResultAsync.compensateFirst', () => {
-  it('recovers using first error with Result<T>', async () => {
-    const r = await fromAsync(failAsync<number>()).compensateFirst((firstErr) =>
-      Result.success(firstErr.code.length),
-    );
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value).toBe('Test.Invalid'.length);
-  });
-
-  it('recovers using first error with ResultAsync<T>', async () => {
-    const r = await fromAsync(failAsync<number>()).compensateFirst(() => ResultAsync.success(42));
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value).toBe(42);
-  });
-
-  it('recovers using first error with Promise<Result<T>>', async () => {
-    const r = await fromAsync(failAsync<number>()).compensateFirst(() =>
-      Promise.resolve(Result.success(55)),
-    );
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value).toBe(55);
-  });
-
-  it('passes through success', async () => {
-    const r = await fromAsync(okAsync(10)).compensateFirst(() => Result.success(99));
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value).toBe(10);
-  });
-
-  it('can return failure from recovery fn', async () => {
-    const r = await fromAsync(failAsync<number>()).compensateFirst(() =>
-      Result.failure<number>(notFound),
-    );
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors[0]!.code).toBe('Test.NotFound');
-  });
-});
-
 describe('ResultAsync.recover', () => {
   it('recovers when predicate matches', async () => {
     const r = await fromAsync(failAsync<number>()).recover(
@@ -630,6 +512,17 @@ describe('ResultAsync.recover', () => {
     );
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.value).toBe(66);
+  });
+
+  it('matches by ErrorType', async () => {
+    const r = await fromAsync(failAsync<number>(notFound)).recover(ErrorType.NotFound, () =>
+      Result.success(1),
+    );
+    expect(r).toEqual(Result.success(1));
+    const miss = await fromAsync(failAsync<number>()).recover(ErrorType.NotFound, () =>
+      Result.success(1),
+    );
+    expect(miss.ok).toBe(false);
   });
 });
 

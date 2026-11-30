@@ -139,7 +139,7 @@ describe('validationBehavior', () => {
     expect(r.ok || r.errors[0]).toMatchObject({
       code: 'Validator.Exception',
       description: 'bug',
-      type: ErrorType.Failure,
+      type: ErrorType.Unexpected,
     });
   });
 

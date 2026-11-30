@@ -99,18 +99,6 @@ describe('RuleEngine.andAll', () => {
   });
 });
 
-describe('RuleEngine.linear (deprecated)', () => {
-  it('behaves like RuleEngine.and', () => {
-    const rules = [isAdult, hasEmail, acceptedTerms] as const;
-    for (const user of [validUser, invalidUser, minorUser]) {
-      expect(RuleEngine.linear(...rules)(user)).toEqual(RuleEngine.and(...rules)(user));
-    }
-    expect(RuleEngine.linear<UserContext>()(validUser)).toEqual(
-      RuleEngine.and<UserContext>()(validUser),
-    );
-  });
-});
-
 describe('RuleEngine.or', () => {
   it('passes when at least one rule passes', () => {
     const rule = RuleEngine.or(isAdult, hasEmail);
@@ -174,15 +162,6 @@ describe('RuleEngine.if', () => {
 });
 
 describe('RuleEngine async', () => {
-  it('linearAsync (deprecated) behaves like andAsync', async () => {
-    const asyncAdult = RuleEngine.fromPredicateAsync<UserContext>(async (u) => u.age >= 18, ageErr);
-    for (const user of [validUser, invalidUser, minorUser]) {
-      expect(await RuleEngine.linearAsync(asyncAdult, hasEmail)(user)).toEqual(
-        await RuleEngine.andAsync(asyncAdult, hasEmail)(user),
-      );
-    }
-  });
-
   it('andAsync stops at the first async failure', async () => {
     const asyncAge = RuleEngine.fromPredicateAsync<UserContext>(async (u) => u.age >= 18, ageErr);
     const asyncEmail = vi.fn(

@@ -8,6 +8,8 @@ import type { AppError } from './app-error.js';
  *
  * The message defaults to the first error's description.
  *
+ * Not to be confused with `ErrorType.Domain` (`Err.domain`): this class carries errors of any type.
+ *
  * @example
  * throw new DomainError(Err.conflict('Order.Shipped', 'Order is already shipped'));
  * Result.try(() => order.cancel()); // failure with Order.Shipped

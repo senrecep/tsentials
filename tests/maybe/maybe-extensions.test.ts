@@ -38,56 +38,7 @@ describe('Maybe.equals', () => {
   });
 });
 
-describe('Maybe.equalsValue (strict)', () => {
-  it('a non-null value never equals None', () => {
-    expect(Maybe.equalsValue(Maybe.none<number>(), 0)).toBe(false);
-    expect(Maybe.equalsValue(Maybe.none<string>(), '')).toBe(false);
-    expect(Maybe.equalsValue(Maybe.none<boolean>(), false)).toBe(false);
-  });
-
-  it('null / undefined equals None only', () => {
-    expect(Maybe.equalsValue(Maybe.none<number>(), null)).toBe(true);
-    expect(Maybe.equalsValue(Maybe.none<number>(), undefined)).toBe(true);
-    expect(Maybe.equalsValue(Maybe.some(1), null)).toBe(false);
-    expect(Maybe.equalsValue(Maybe.some(1), undefined)).toBe(false);
-  });
-
-  it('Some(x) equals x', () => {
-    expect(Maybe.equalsValue(Maybe.some(5), 5)).toBe(true);
-    expect(Maybe.equalsValue(Maybe.some(5), 6)).toBe(false);
-  });
-
-  it('uses the supplied Eq', () => {
-    const eqCi: Eq<string> = { equals: (a, b) => a.toLowerCase() === b.toLowerCase() };
-    expect(Maybe.equalsValue(Maybe.some('ABC'), 'abc', eqCi)).toBe(true);
-    expect(Maybe.equalsValue(Maybe.none<string>(), 'abc', eqCi)).toBe(false);
-  });
-});
-
-describe('Maybe.format', () => {
-  it('formats Some(value) and None', () => {
-    expect(Maybe.format(Maybe.some(42))).toBe('Some(42)');
-    expect(Maybe.format(Maybe.some('abc'))).toBe('Some(abc)');
-    expect(Maybe.format(Maybe.some(1.5))).toBe('Some(1.5)');
-    expect(Maybe.format(Maybe.none())).toBe('None');
-  });
-
-  it('uses the value toString', () => {
-    const v = { toString: () => 'custom' };
-    expect(Maybe.format(Maybe.some(v))).toBe('Some(custom)');
-  });
-
-  it('formats nested Maybes recursively', () => {
-    expect(Maybe.format(Maybe.some(Maybe.some(1)))).toBe('Some(Some(1))');
-    expect(Maybe.format(Maybe.some(Maybe.none<number>()))).toBe('Some(None)');
-    expect(Maybe.format(Maybe.some(Maybe.some(Maybe.some('x'))))).toBe('Some(Some(Some(x)))');
-  });
-
-  it('does not treat a plain object with a non-boolean hasValue as a Maybe', () => {
-    const v = { hasValue: 'yes', toString: () => 'obj' };
-    expect(Maybe.format(Maybe.some(v))).toBe('Some(obj)');
-  });
-
+describe('Maybe namespace', () => {
   it('does not shadow Object.prototype.toString on the namespace', () => {
     expect(Object.hasOwn(Maybe, 'toString')).toBe(false);
     expect(String(Maybe)).toBe('[object Object]');
@@ -192,27 +143,6 @@ describe('Maybe.partition', () => {
   });
 });
 
-describe('Maybe.flatten / fromNullable', () => {
-  it('flatten unwraps nested Maybe', () => {
-    expect(Maybe.flatten(Maybe.some(Maybe.some(5)))).toEqual(Maybe.some(5));
-    expect(Maybe.isNone(Maybe.flatten(Maybe.some(Maybe.none<number>())))).toBe(true);
-    expect(Maybe.isNone(Maybe.flatten(Maybe.none<Maybe<number>>()))).toBe(true);
-  });
-
-  it('flatten treats null/undefined outer as None', () => {
-    expect(Maybe.isNone(Maybe.flatten<number>(null))).toBe(true);
-    expect(Maybe.isNone(Maybe.flatten<number>(undefined))).toBe(true);
-  });
-
-  it('fromNullable turns a nullable Maybe into a Maybe', () => {
-    const stored: { points?: Maybe<number> } = {};
-    expect(Maybe.isNone(Maybe.fromNullable(stored.points))).toBe(true);
-    expect(Maybe.isNone(Maybe.fromNullable<number>(null))).toBe(true);
-    const some = Maybe.some(3);
-    expect(Maybe.fromNullable(some)).toBe(some);
-  });
-});
-
 describe('Maybe.fromTry (cancellation-safe)', () => {
   it('turns ordinary errors into None', () => {
     expect(
@@ -310,5 +240,16 @@ describe('Maybe.fromTryAsync', () => {
       throw abortError();
     });
     expect(Maybe.isNone(m)).toBe(true);
+  });
+});
+
+describe('Maybe.tapNoneAsync', () => {
+  it('runs the side effect only for None and returns the Maybe unchanged', async () => {
+    const fn = vi.fn(async () => {});
+    const none = Maybe.none<number>();
+    expect(await Maybe.tapNoneAsync(none, fn)).toBe(none);
+    const some = Maybe.some(1);
+    expect(await Maybe.tapNoneAsync(some, fn)).toBe(some);
+    expect(fn).toHaveBeenCalledTimes(1);
   });
 });

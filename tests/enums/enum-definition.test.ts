@@ -1,10 +1,5 @@
-import {
-  convertEnumName,
-  defineEnum,
-  type EnumMember,
-  type EnumParseOptions,
-  toCamelCaseName,
-} from '../../src/enums/index.js';
+import { defineEnum, type EnumMember, type EnumParseOptions } from '../../src/enums/index.js';
+import { convertEnumName, toCamelCaseName } from '../../src/enums/naming.js';
 import { ErrorType } from '../../src/errors/index.js';
 import { fromStandardSchema } from '../../src/validation/index.js';
 

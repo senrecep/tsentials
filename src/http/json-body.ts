@@ -63,8 +63,8 @@ async function readLimited(
  * - an empty body, malformed UTF-8 or JSON, or a value the `guard` rejects →
  *   `Err.validation('$', 'The value is invalid.')`.
  *
- * All failures are `Validation`; pass `statusOf: defaultErrorStatus` to a problem helper to
- * answer 415 and 413. The caller's abort rejects with `signal.reason`.
+ * All failures are `Validation`; the problem helpers answer them with 415, 413 and 400
+ * ({@link defaultErrorStatus}). The caller's abort rejects with `signal.reason`.
  *
  * Rejects with a `RangeError` when `maxBytes` is NaN or negative.
  */

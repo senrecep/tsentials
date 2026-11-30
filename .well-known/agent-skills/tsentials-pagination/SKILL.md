@@ -41,7 +41,7 @@ console.log(found.items.map((u) => u.name), found.totalCount); // [ 'Ann', 'Dan'
 
 - Options: `search`, `includeTotalCount` and `maxPageSize` (default 100). `pageNumber` is clamped to at least 1, and `pageSize` to `[1, maxPageSize]`. Offset helpers never throw on out-of-range input.
 - `search` is trimmed; the filter runs only when the term is not empty.
-- For database queries use `normalizePaginationRequest(request, max?)`, `skipCount(request)` (the OFFSET) and `createPaginationResponse(items, pageNumber, pageSize, totalCount)`. `normalizeCursorRequest`, `CursorPaginationRequest` and `NormalizedCursorPaginationRequest` are deprecated and will be removed in 5.0: use keyset paging (`KeysetPaginationRequest` with `planKeysetPage` or `keysetPaginate`), which validates the cursor.
+- For database queries use `normalizePaginationRequest(request, max?)`, `skipCount(request)` (the OFFSET) and `createPaginationResponse(items, pageNumber, pageSize, totalCount)`. For cursor paging use keyset paging (`KeysetPaginationRequest` with `planKeysetPage` or `keysetPaginate`), which validates the cursor.
 
 ## Keyset paging (in memory)
 

@@ -2,7 +2,7 @@ import type { AppError } from '../errors/app-error.js';
 import { Err } from '../errors/app-error.js';
 import { sha256, toBase64Url, utf8 } from '../idempotency/encoding.js';
 import { Result, type VoidResult } from '../result/result.js';
-import { defaultErrorStatus, toProblemResponse } from './problem-response.js';
+import { toProblemResponse } from './problem-response.js';
 
 /**
  * The validators of a resource (RFC 9110 section 8.8): `etag` is a full entity tag such as
@@ -21,7 +21,8 @@ export const ConditionalErrorCodes = {
 } as const;
 
 /**
- * The errors of {@link ifMatches}. With {@link defaultErrorStatus} they answer 412, 428 and 400.
+ * The errors of {@link ifMatches}. The problem helpers answer them with 412, 428 and 400
+ * ({@link defaultErrorStatus}).
  */
 // Getters, not values: module-level Err calls would keep this module in every bundle that imports any http helper.
 export const ConditionalErrors = {
@@ -219,7 +220,6 @@ export function checkIfMatch(
   if (result.ok) return undefined;
   const error = result.errors[0] as AppError;
   return toProblemResponse(result.errors, {
-    statusOf: defaultErrorStatus,
     title: conditionalTitles[error.code],
     extensions: { code: error.code },
   });
