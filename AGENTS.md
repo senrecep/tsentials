@@ -27,7 +27,7 @@ This file is the guide for coding agents working in this repository. For depth o
 | Package check | `npm run build && npm run check:package` (publint, attw, and an import of every export from the packed tarball) |
 | Bundle size | `npm run size` (min+gzip of each entry point against `scripts/size-budgets.json`) |
 | Benchmarks | `npm run bench` (builds, then runs `benchmarks/*.bench.ts`; indicative only, not a CI gate; numbers in BENCHMARKS.md) |
-| Database examples | `scripts/check-examples.sh` (needs Redis and PostgreSQL; `REDIS_URL` default `redis://localhost:6379`, `DATABASE_URL` default `postgres://postgres:postgres@localhost:5432/postgres`; CI job `examples`) |
+| Database examples | `scripts/check-examples.sh` (needs Redis and PostgreSQL; `REDIS_URL` default `redis://localhost:6379`, `DATABASE_URL` default `postgres://postgres:postgres@localhost:5432/postgres`; set `MSSQL_URL` to also run the SQL Server outbox contract; CI job `examples`) |
 | Publish dry run | `npm pack --dry-run` |
 
 ## Module map
@@ -446,7 +446,7 @@ outboxClaimSql(dialect, { token, batchSize, now, leaseUntil }, { table?, columns
 
 - Default table `outbox_messages`, snake_case columns; DDL per dialect in `docs/OUTBOX.md#sql-stores`. A table or column name that is not a plain identifier (table may be `schema.table`), or two fields mapped to one column, throws `TypeError`.
 - One statement per call. PostgreSQL claims with `FOR UPDATE SKIP LOCKED`, SQL Server with `READPAST`. Dates are `Date` on PostgreSQL and SQL Server, ISO text on SQLite. `release` sends 500 ids per statement.
-- SQL Server: at most 400 messages per `add`, and no enabled triggers on the table. No MySQL or MariaDB. Only SQLite is contract-tested in vitest; `examples/outbox-sql` runs the contract on PostgreSQL.
+- SQL Server: at most 400 messages per `add`, and no enabled triggers on the table. No MySQL or MariaDB. Only SQLite is contract-tested in vitest; `examples/outbox-sql` runs the contract on PostgreSQL (`npm test`) and SQL Server (`npm run test:mssql`).
 
 ### Db (`tsentials-db`, subpath-only)
 
@@ -528,7 +528,7 @@ These were deprecated in 4.3 and are gone in 5.0. Do not use them or add them ba
 
 ## Testing
 
-Vitest. `npm test` runs 3879 tests in 115 files: 3872 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis or PostgreSQL); the CI `examples` job runs them against Redis 7 and PostgreSQL 17.
+Vitest. `npm test` runs 3879 tests in 115 files: 3872 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis, PostgreSQL, and SQL Server for `outbox-sql`); the CI `examples` job runs them against Redis 7, PostgreSQL 17 and SQL Server 2022.
 
 `tests/vectors/` holds golden wire vectors: JSON files with fixed inputs and the exact outputs other systems read (ErrorType values, `Err.toJSON`/`fromJSON`, HTTP status mapping, `Retry-After`, enum wire names, `uuidv5`, idempotency keys, problem+json bodies), checked by `tests/vectors/vectors.test.ts`. A vector change is a wire-format change and needs an entry in `docs/BEHAVIOUR-CHANGES.md`. `benchmarks/` imports `tsentials/...` through `benchmarks/tsconfig.json`; `vitest run` does not pick up `*.bench.ts` files.
 

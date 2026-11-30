@@ -251,7 +251,7 @@ interface SqlClientLike {
 
 MySQL and MariaDB are not supported: their `UPDATE` cannot return the changed rows (there is no `RETURNING`), so a claim cannot be one statement.
 
-The store passes `describeOutboxStoreContract` on `node:sqlite`. Only the SQLite dialect is contract-tested: the PostgreSQL and SQL Server statements are checked as text, not run against a real server. Run the contract suite against your own database before you rely on them.
+The store passes `describeOutboxStoreContract` on all three dialects: SQLite (`node:sqlite`) in the test suite, and PostgreSQL 17 and SQL Server 2022 in CI with [`examples/outbox-sql`](../examples/outbox-sql). Run the contract suite against your own database version before you rely on it.
 
 ### SQLite
 

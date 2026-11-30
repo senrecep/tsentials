@@ -105,10 +105,23 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_SA_PASSWORD: Str0ng!Passw0rd
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'Str0ng!Passw0rd' -Q 'SELECT 1'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 20
 
     env:
       REDIS_URL: redis://localhost:6379
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      MSSQL_URL: Server=localhost,1433;User Id=sa;Password=Str0ng!Passw0rd;Encrypt=false
 
     steps:
       - uses: actions/checkout@v7
@@ -137,3 +150,7 @@ jobs:
       - name: Outbox SQL store on PostgreSQL
         working-directory: examples/outbox-sql
         run: npm install --no-package-lock --no-audit --no-fund && npm test
+
+      - name: Outbox SQL store on SQL Server
+        working-directory: examples/outbox-sql
+        run: npm run test:mssql
