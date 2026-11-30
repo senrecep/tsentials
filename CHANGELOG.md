@@ -4,6 +4,32 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.0.0](https://github.com/senrecep/tsentials/compare/v4.4.0...v5.0.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **http:** hide 5xx problem details, add problem body shapes and default to defaultErrorStatus
+* **validation:** add field metadata to validation failures and addError(code, description)
+* remove the these, union, predicate, record and entity modules
+* remove the APIs deprecated in 4.3
+* **uuid:** export uuid helpers from tsentials/uuid only
+* **errors:** uuidv7, monotonicUuidv7, uuidv5, createUuidv5, UuidNamespaces, sqlServerUuid, uuidToBase64Url, uuidFromBase64Url and the UuidBase64UrlOptions and UuidByteOrder types are removed from the root tsentials entry. Import them from tsentials/uuid. See docs/MIGRATION-5.md.
+
+### Added
+
+* **errors:** add ErrorType.Domain, default fromException to Unexpected and narrow AppError by type ([46a4102](https://github.com/senrecep/tsentials/commit/46a41025ac70236f15cb98996267ef2c23e9188a))
+* **http:** hide 5xx problem details, add problem body shapes and default to defaultErrorStatus ([46a4102](https://github.com/senrecep/tsentials/commit/46a41025ac70236f15cb98996267ef2c23e9188a))
+* remove the APIs deprecated in 4.3 ([46a4102](https://github.com/senrecep/tsentials/commit/46a41025ac70236f15cb98996267ef2c23e9188a))
+* remove the these, union, predicate, record and entity modules ([46a4102](https://github.com/senrecep/tsentials/commit/46a41025ac70236f15cb98996267ef2c23e9188a))
+* **uuid:** export uuid helpers from tsentials/uuid only ([46a4102](https://github.com/senrecep/tsentials/commit/46a41025ac70236f15cb98996267ef2c23e9188a))
+* **validation:** add field metadata to validation failures and addError(code, description) ([46a4102](https://github.com/senrecep/tsentials/commit/46a41025ac70236f15cb98996267ef2c23e9188a))
+
+
+### Fixed
+
+* address review findings for the 5.0 removals ([46a4102](https://github.com/senrecep/tsentials/commit/46a41025ac70236f15cb98996267ef2c23e9188a))
+
 ## [4.4.0](https://github.com/senrecep/tsentials/compare/v4.3.0...v4.4.0) (2026-11-30)
 
 
