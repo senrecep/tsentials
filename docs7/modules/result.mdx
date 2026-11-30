@@ -334,7 +334,7 @@ console.log(Result.firstError(TypedResult.fromJSON({ case: 'Nope', value: 1 }, {
 | `success(value)`, `ok()`, `failure(...errors)`, `failure(errors)` | `failure` takes errors or one array. `fromValue`, `fromError` and `failureFrom` are deprecated aliases |
 | `successIf(cond, value, err)` | Conditional creation |
 | `try(fn, onError?)`, `tryAsync(fn, onError?, { signal }?)` | Thrown value → failure. `try` takes an `AppError` or `(thrown) => AppError`; `tryAsync` takes the function. `fn` gets the signal |
-| `toJSON(r)` | `{ ok: true, value }` or `{ ok: false, errors }`, each error through `Err.toJSON`. `JSON.stringify` of it is the text `jsonResultSerializer.serialize(r)` writes; `fromJSON` reads it back |
+| `toJSON(r)` | `{ ok: true, value }` or `{ ok: false, errors }`, each error through `Err.toJSON`. For errors made by `Err`, `JSON.stringify` of it is the text `jsonResultSerializer.serialize(r)` writes. `fromJSON` reads it back |
 | `fromJSON<T>(json)` | Accepts `{ ok, value }` / `{ ok: false, errors }` and also `{ isSuccess, isFailure, value, errors }` with keys in any case. A bad shape is a Validation failure `Result.InvalidJson` (`AppError.InvalidJson` per bad error entry). `value` is not validated |
 | `isSuccess(r)`, `isFailure(r)` | Type guards |
 | `firstError(r)`, `lastError(r)` | `AppError` on a narrowed failure. On a plain `Result`, read with `?.`: today a success gives a synthetic `Unexpected` error (`Result.NoFirstError` / `Result.NoLastError`), in 6.0 `undefined` |

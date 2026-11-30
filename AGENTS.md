@@ -113,7 +113,7 @@ Result.successIf(cond, value, err)
 Result.try(() => JSON.parse(raw), Err.validation('Json.Invalid', 'Bad JSON'))   // an AppError or (thrown) => AppError
 await Result.tryAsync((signal) => load(signal), { signal })
 Result.fromJSON<T>(json)   // { ok, value } | { ok, errors } or { isSuccess/isFailure, value, errors }; bad shape → 'Result.InvalidJson'
-Result.toJSON(r)           // ResultJson<T>: { ok: true, value } | { ok: false, errors: Err.toJSON(e)[] }; same text as jsonResultSerializer
+Result.toJSON(r)           // ResultJson<T>: { ok: true, value } | { ok: false, errors: Err.toJSON(e)[] }; for Err-made errors, same text as jsonResultSerializer
 
 // Inspect
 Result.isSuccess(r); Result.isFailure(r)

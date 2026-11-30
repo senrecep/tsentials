@@ -653,6 +653,8 @@ console.log(Err.fromJSON({ nope: 1 }).ok); // false
 
 // Revive a whole Result. A bad shape is a 'Result.InvalidJson' failure; the value is not validated.
 console.log(Result.fromJSON<number>({ ok: true, value: 5 })); // { ok: true, value: 5 }
+// Result.toJSON writes that shape; each error goes through Err.toJSON.
+console.log(JSON.stringify(Result.toJSON(Result.success(5)))); // {"ok":true,"value":5}
 
 // Throw a typed error when you must throw. Result.try, Result.tryAsync and
 // the mediator's exceptionHandlingBehavior return the carried errors as they are.
@@ -1948,7 +1950,7 @@ console.log(body['title']); // Validation Error
 await expectValidationProblem(res, 'name'); // 'name' matches the code name.NotEmpty
 ```
 
-- `expectFailure(r)` returns the errors. `expectNone(m)` checks for a None.
+- `expectFailure(r)` returns the errors of a `Result`, or the one error of a `TypedResult`. `expectNone(m)` checks for a None.
 - `expectError(r, match)` returns the first matching error. `match` is a code, an `ErrorType` name (matches the code or the type) or a predicate.
 - Failure messages list errors one per line as `[i] <Type> <code>: <description>`; `formatErrors(errors)` gives the same text.
 - `expectProblem` and `expectValidationProblem` read a clone of the response and fail on a status below 400, a body that was already read, or a body that is not a JSON object. `expectValidationProblem` counts only the `Validation` errors listed in the body's `errors` or `errorCodes`.

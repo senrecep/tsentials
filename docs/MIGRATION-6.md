@@ -587,7 +587,7 @@ assert.deepEqual(failed, []);
 
 ## resilience: useJitter
 
-Why: the option is now `jitter`, a plain boolean like the other options. Setting both `jitter` and `useJitter` throws a `TypeError`.
+Why: the outbox processor already calls this option `jitter`; retry now uses the same name. Setting both `jitter` and `useJitter` throws a `TypeError`.
 
 ```ts ignore
 const policy = ResiliencePolicy.create<number>().withRetry({ maxRetries: 2, delay: 10, useJitter: true });

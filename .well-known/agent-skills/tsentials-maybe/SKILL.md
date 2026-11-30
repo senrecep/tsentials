@@ -183,7 +183,7 @@ The `Maybe.*Async` functions take no `signal`. Pass your signal into your own ca
 - `fromTry` returns None for a thrown error, but rethrows an abort error.
 - `getOrThrow(m, message)` throws a plain `Error`, with the message `Maybe has no value.` by default. `getOrThrow(m, () => error)` throws the factory's error.
 - `tryFirst`, `tryLast` and `tryFind` return None when the found element is `null`/`undefined`. They do not keep searching past it. `tryLast` reads a non-array iterable to the end.
-- `Maybe.partition` returns `{ values, noneCount }`. `Result.partition` returns `{ ok, err }`.
+- `Maybe.partition` returns `{ values, noneCount }`. `Result.partition` returns `{ values, errors }`.
 
 ## Related skills
 

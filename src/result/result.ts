@@ -196,8 +196,8 @@ export const Result = {
 
   /**
    * Converts a Result to its JSON wire shape: `{ ok: true, value }` or `{ ok: false, errors }`,
-   * each error through {@link Err.toJSON}. {@link Result.fromJSON} reads it back, and
-   * `JSON.stringify(Result.toJSON(r))` is the text `jsonResultSerializer.serialize(r)` writes.
+   * each error through {@link Err.toJSON}. {@link Result.fromJSON} reads it back. For errors made
+   * by `Err`, `JSON.stringify(Result.toJSON(r))` is the text `jsonResultSerializer.serialize(r)` writes.
    * The value is not converted.
    *
    * @example
