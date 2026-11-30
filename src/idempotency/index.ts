@@ -23,6 +23,19 @@ export { fingerprintOf, stableStringify } from './encoding.js';
 export { IdempotencyReservationLostError } from './engine.js';
 export { idempotencyErrors } from './errors.js';
 export {
+  DEFAULT_MESSAGING_RETENTION_MS,
+  type ExecuteIdempotentOptions,
+  executeIdempotent,
+  type IdempotencyCodec,
+  type IdempotencyExecution,
+  type IdempotencyRejection,
+  type IdempotencyRejectionStatus,
+  type InboxOutcome,
+  MESSAGING_PROFILE,
+  type ProcessMessageOptions,
+  processMessage,
+} from './execute.js';
+export {
   DEFAULT_IDEMPOTENT_METHODS,
   DEFAULT_MAX_RESPONSE_BODY_BYTES,
   DEFAULT_NEVER_STORE_STATUSES,
@@ -66,6 +79,17 @@ export {
   type RedisLike,
 } from './redis-store.js';
 export { IdempotencyScope, type IdempotencyScopeJson, idempotencyScopes } from './scopes.js';
+export {
+  DEFAULT_IDEMPOTENCY_TABLE,
+  type SqlExecutor,
+  type SqlIdempotencyDialect,
+  SqlIdempotencyScripts,
+  type SqlIdempotencyStatements,
+  SqlIdempotencyStore,
+  type SqlIdempotencyStoreOptions,
+  type SqlQueryResult,
+  sqlIdempotencyStatements,
+} from './sql-store.js';
 export type {
   IdempotencyRecordKey,
   IdempotencyReservation,

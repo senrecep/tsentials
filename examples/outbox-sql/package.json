@@ -1,0 +1,13 @@
+{
+  "name": "tsentials-example-outbox-sql",
+  "private": true,
+  "type": "module",
+  "description": "Runs the outbox store contract of createSqlOutboxStore against a real PostgreSQL with pg.",
+  "scripts": {
+    "test": "node --test contract.test.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.13.0",
+    "tsentials": "file:../.."
+  }
+}

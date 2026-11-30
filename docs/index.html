@@ -373,8 +373,16 @@
       <div class="module-desc">idempotent, withIdempotency — run an operation once per key and replay the stored outcome</div>
     </div>
     <div class="module-card">
+      <div class="module-import">tsentials/outbox</div>
+      <div class="module-desc">saveWithOutbox, createOutboxProcessor — save events with a change in one transaction and publish them later</div>
+    </div>
+    <div class="module-card">
       <div class="module-import">tsentials/testing</div>
       <div class="module-desc">expectSuccess, expectError, expectProblem — test assertions that throw ResultAssertionError</div>
+    </div>
+    <div class="module-card">
+      <div class="module-import">tsentials/db</div>
+      <div class="module-desc">createTransactionRunner, tryDb — after-commit callbacks and SQLSTATE errors as Result</div>
     </div>
   </div>
 </section>

@@ -192,4 +192,14 @@ export {
   /** @deprecated Use a native discriminated union with a `switch` on `tag` and a `never` check. Removed in 5.0. */
   Union,
 } from './union/union.js';
-export { createUuidv5, monotonicUuidv7, UuidNamespaces, uuidv5, uuidv7 } from './uuid/index.js';
+export type { UuidBase64UrlOptions, UuidByteOrder } from './uuid/index.js';
+export {
+  createUuidv5,
+  monotonicUuidv7,
+  sqlServerUuid,
+  UuidNamespaces,
+  uuidFromBase64Url,
+  uuidToBase64Url,
+  uuidv5,
+  uuidv7,
+} from './uuid/index.js';

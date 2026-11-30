@@ -1,6 +1,14 @@
 import type { GenericBehavior } from '../mediator/mediator.js';
 import type { Result } from '../result/index.js';
 import { type IdempotencyBehaviorOptions, makeIdempotencyBehavior } from './behavior.js';
+import {
+  type ExecuteIdempotentOptions,
+  type IdempotencyExecution,
+  type InboxOutcome,
+  type ProcessMessageOptions,
+  runExecute,
+  runProcessMessage,
+} from './execute.js';
 import { makeWithIdempotency, type WithIdempotencyOptions } from './fetch-adapter.js';
 import { type IdempotentOptions, makeIdempotent } from './idempotent.js';
 import { type IdempotencyDefaults, resolveTunables } from './options.js';
@@ -14,6 +22,16 @@ export interface Idempotency {
     fn: (...args: A) => Result<T> | Promise<Result<T>>,
     options: IdempotentOptions<A>,
   ): (...args: A) => Promise<Result<T>>;
+  /** `executeIdempotent` with these defaults; `options.profile` selects a profile. */
+  execute<T>(
+    operation: (signal?: AbortSignal) => T | Promise<T>,
+    options: ExecuteIdempotentOptions<T>,
+  ): Promise<IdempotencyExecution<T>>;
+  /** `processMessage` with these defaults; the `messaging` profile is used when it is defined. */
+  processMessage<T>(
+    handler: (signal?: AbortSignal) => Result<T> | Promise<Result<T>>,
+    options: ProcessMessageOptions,
+  ): Promise<InboxOutcome<T>>;
   /** `idempotencyBehavior` with these defaults; `forRequest` and `profile` select profiles. */
   idempotencyBehavior(options?: IdempotencyBehaviorOptions): GenericBehavior;
   /** `withIdempotency` with these defaults; `options.profile` selects a profile. */
@@ -50,6 +68,8 @@ export function createIdempotency(defaults: IdempotencyDefaults): Idempotency {
   return {
     defaults,
     idempotent: (fn, options) => makeIdempotent(fn, options, defaults),
+    execute: (operation, options) => runExecute(operation, options, defaults),
+    processMessage: (handler, options) => runProcessMessage(handler, options, defaults),
     idempotencyBehavior: (options = {}) => makeIdempotencyBehavior(options, defaults),
     withIdempotency: (handler, options = {}) => makeWithIdempotency(handler, options, defaults),
   };

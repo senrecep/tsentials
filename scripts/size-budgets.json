@@ -19,12 +19,15 @@
   "tsentials/tree": 990,
   "tsentials/record": 710,
   "tsentials/string": 440,
-  "tsentials/uuid": 1280,
+  "tsentials/uuid": 4100,
   "tsentials/validation": 9210,
   "tsentials/resilience": 8610,
   "tsentials/pagination": 8750,
   "tsentials/enums": 7600,
   "tsentials/mediator": 9170,
   "tsentials/idempotency": 19540,
-  "tsentials/testing": 3610
+  "tsentials/outbox": 10530,
+  "tsentials/outbox-sql": 2080,
+  "tsentials/testing": 3610,
+  "tsentials/db": 6620
 }

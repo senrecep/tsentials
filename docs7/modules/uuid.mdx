@@ -5,7 +5,16 @@ title: "tsentials/uuid"
 Use it for ids that sort by creation time (primary keys, event ids) or for ids derived from a name.
 
 ```ts
-import { uuidv7, monotonicUuidv7, uuidv5, createUuidv5, UuidNamespaces } from 'tsentials/uuid';
+import {
+  createUuidv5,
+  monotonicUuidv7,
+  sqlServerUuid,
+  uuidFromBase64Url,
+  uuidToBase64Url,
+  uuidv5,
+  uuidv7,
+  UuidNamespaces,
+} from 'tsentials/uuid';
 ```
 
 ## uuidv7
@@ -52,8 +61,45 @@ const uuidv5Sync = createUuidv5((data) => createHash('sha1').update(data).digest
 console.log(uuidv5Sync(UuidNamespaces.dns, 'python.org')); // 886313e1-3b8a-5372-9b90-0c9aee199e5d
 ```
 
+## sqlServerUuid
+
+Returns a version 8 id for a SQL Server `uniqueidentifier` key. SQL Server compares the last 6 bytes first, so the 48-bit millisecond timestamp is there. An 18-bit counter, like the one in `monotonicUuidv7` but with its own state, follows the variant. Each id sorts after the previous one in SQL Server order, not in string order.
+
+```ts
+import { sqlServerUuid } from 'tsentials/uuid';
+
+const id = sqlServerUuid();
+console.log(id[14]); // 8
+console.log(id.length); // 36
+```
+
+## uuidToBase64Url and uuidFromBase64Url
+
+`uuidToBase64Url(uuid, { byteOrder? })` writes the 16 bytes as 22 base64url characters without padding. `uuidFromBase64Url(text, { byteOrder? })` reads them back and returns `Result<string>`.
+
+`byteOrder` is `'guid'` by default: the Microsoft GUID byte layout, with bytes 0-3, 4-5 and 6-7 reversed. `'rfc'` keeps the bytes in hex string order. Use the same order to write and to read.
+
+```ts
+import { uuidFromBase64Url, uuidToBase64Url } from 'tsentials/uuid';
+
+const uuid = '0198c5a1-2f3b-7c4d-8e5f-6a7b8c9d0e1f';
+const short = uuidToBase64Url(uuid);
+console.log(short); // ocWYATsvTXyOX2p7jJ0OHw
+console.log(uuidToBase64Url(uuid, { byteOrder: 'rfc' })); // AZjFoS87fE2OX2p7jJ0OHw
+
+const back = uuidFromBase64Url(short);
+if (back.ok) console.log(back.value); // 0198c5a1-2f3b-7c4d-8e5f-6a7b8c9d0e1f
+
+const bad = uuidFromBase64Url('AZjFoS87fE2OX2p7jJ0OHw==');
+if (!bad.ok) console.log(bad.errors[0]?.code); // Uuid.InvalidBase64Url
+```
+
 ## Gotchas
 
+- `uuidToBase64Url` takes only the hyphenated 36-character form, in any case. Anything else throws `TypeError`.
+- `uuidFromBase64Url` takes exactly 22 base64url characters (no padding, no `+` or `/`) and returns a lowercase id. Anything else is a Validation failure `Uuid.InvalidBase64Url`. The 4 unused low bits of the last character are ignored.
+- Reading a `'guid'` string with `'rfc'` (or the other way) gives a different, valid id. Nothing can detect the mix-up.
+- `sqlServerUuid()` ids are not in string order. Sort them in SQL Server, not with `<` in JavaScript.
 - `uuidv7()` ids made in the same millisecond have no defined order. Use `monotonicUuidv7()` when order matters.
 - `monotonicUuidv7()` stores an 18-bit counter in `rand_a` (12 bits) and the 6 bits after the variant. The counter restarts at 0 when the clock moves to a new millisecond. If the clock stays put or goes back, the counter keeps rising on the last timestamp. On overflow the timestamp moves 1 ms ahead, so ids never repeat or go out of order.
 - Order holds within one process (one module instance). Ids from several processes are ordered only by millisecond.

@@ -2,7 +2,7 @@
   "name": "tsentials-example-idempotency-sql",
   "private": true,
   "type": "module",
-  "description": "Implements IdempotencyStore on PostgreSQL with pg and runs the store contract against a real database.",
+  "description": "Runs the store contract of SqlIdempotencyStore against a real PostgreSQL with pg.",
   "scripts": {
     "test": "node --test contract.test.mjs"
   },

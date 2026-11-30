@@ -6,6 +6,7 @@ import {
   type IdempotencyErrorCode,
   IdempotencyErrorCodes,
   IdempotencyEventNames,
+  RESULT_UNAVAILABLE_PAYLOAD,
 } from './constants.js';
 import { fromBase64, sha256, sha256Hex, toBase64, toHex, utf8 } from './encoding.js';
 import { type IdempotencyCompletion, runIdempotent } from './engine.js';
@@ -107,12 +108,6 @@ interface StoredResponse {
 }
 
 const NULL_BODY_STATUSES = new Set([204, 205, 304]);
-
-/**
- * Stored instead of a 2xx response that cannot be stored. It has no numeric `status`, so it can
- * never be read as a stored response.
- */
-const RESULT_UNAVAILABLE_PAYLOAD = '{"tsentials":"idempotency.result-unavailable","v":1}';
 
 const KEEP: IdempotencyCompletion = { action: 'keep' };
 const RELEASE: IdempotencyCompletion = { action: 'release' };

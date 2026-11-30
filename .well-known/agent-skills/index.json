@@ -2,7 +2,7 @@
   "skills": [
     {
       "name": "tsentials",
-      "description": "Master skill for tsentials, a railway-oriented programming toolkit for TypeScript. Load it first when working with any tsentials module. It has the naming rules that cause bugs when missed, the core Result/Err/RuleEngine patterns, the abort convention, and a table that maps each problem to one of the 27 module skills.",
+      "description": "Master skill for tsentials, a railway-oriented programming toolkit for TypeScript. Load it first when working with any tsentials module. It has the naming rules that cause bugs when missed, the core Result/Err/RuleEngine patterns, the abort convention, and a table that maps each problem to one of the 28 module skills.",
       "files": ["SKILL.md"]
     },
     {
@@ -102,7 +102,7 @@
     },
     {
       "name": "tsentials-uuid",
-      "description": "Use when generating ids. uuidv7(at?) makes RFC 9562 time-ordered UUIDv7 strings, monotonicUuidv7() keeps strict order within one millisecond, and uuidv5()/createUuidv5() make deterministic name-based UUIDv5. Uses Web Crypto, no dependencies.",
+      "description": "Use when generating ids. uuidv7(at?) makes RFC 9562 time-ordered UUIDv7 strings, monotonicUuidv7() keeps strict order within one millisecond, uuidv5()/createUuidv5() make deterministic name-based UUIDv5, sqlServerUuid() makes version 8 ids ordered for SQL Server uniqueidentifier keys, and uuidToBase64Url/uuidFromBase64Url convert to and from 22-character base64url. Uses Web Crypto, no dependencies.",
       "files": ["SKILL.md"]
     },
     {
@@ -132,7 +132,17 @@
     },
     {
       "name": "tsentials-idempotency",
-      "description": "Use when an operation must run once per idempotency key (payments, order creation, webhooks, queue consumers). idempotent() wraps functions that return Result<T>, idempotencyBehavior() wraps mediator requests, withIdempotency() wraps Fetch API handlers, and createIdempotency() shares settings. Covers InMemory/Redis stores, key and scope helpers, error codes, leases and the off/observe/enforce rollout modes.",
+      "description": "Use when an operation must run once per idempotency key (payments, order creation, webhooks, queue consumers). idempotent() wraps functions that return Result<T>, executeIdempotent() runs operations that return plain values (with a codec), processMessage() is an inbox for message consumers, idempotencyBehavior() wraps mediator requests, withIdempotency() wraps Fetch API handlers, and createIdempotency() shares settings. Covers InMemory, Redis and SQL (PostgreSQL, SQLite) stores, key and scope helpers, error codes, leases and the off/observe/enforce rollout modes.",
+      "files": ["SKILL.md"]
+    },
+    {
+      "name": "tsentials-outbox",
+      "description": "Use when events must be saved in the same database transaction as a business change and published later (transactional outbox). saveWithOutbox() pulls events from objects and writes them with the save in one transaction; createOutboxProcessor() claims due messages with leases, publishes them in occurredAt order, retries with backoff and dead-letters after maxAttempts; runOutboxProcessor() is the polling loop. Covers OutboxEvent, createOutboxEvent, the event registry, the OutboxStore interface, InMemoryOutboxStore and describeOutboxStoreContract.",
+      "files": ["SKILL.md"]
+    },
+    {
+      "name": "tsentials-outbox-sql",
+      "description": "Use when the transactional outbox (tsentials/outbox) must live in a PostgreSQL, SQL Server or SQLite table. createSqlOutboxStore({ client, dialect, table?, columns? }) is a ready OutboxStore over a one-method SqlClientLike that you write for your driver; add(messages, { tx }) inserts in your transaction. outboxClaimSql(dialect, request, options) returns the claim statement as { sql, values } with validated, quoted identifiers. Includes the table DDL per dialect. No MySQL.",
       "files": ["SKILL.md"]
     },
     {
@@ -141,8 +151,13 @@
       "files": ["SKILL.md"]
     },
     {
+      "name": "tsentials-db",
+      "description": "Use when code writes to a SQL database through Prisma, Drizzle, Kysely or a plain driver and needs after-commit work or Result-based database errors with tsentials/db. createTransactionRunner(adapter) runs work in a transaction or savepoint and runs onCommitted callbacks after the outermost commit only; createCommitCallbacks is the queue on its own. translateSqlState maps SQLSTATE codes (unique, foreign key, check, not null, serialization failure, deadlock) to AppError without copying driver messages; tryDb returns Result<T> and rethrows unknown errors; isTransientDbError is the shouldRetry for retrying deadlocks only.",
+      "files": ["SKILL.md"]
+    },
+    {
       "name": "tsentials-meta",
-      "description": "Use when deciding which tsentials module to use or what to import. Lists all 27 subpath imports by concern with their main exports and skills, marks the subpath-only modules, and gives one import block that covers every module.",
+      "description": "Use when deciding which tsentials module to use or what to import. Lists all 28 subpath imports by concern with their main exports and skills, marks the subpath-only modules, and gives one import block that covers every module.",
       "files": ["SKILL.md"]
     }
   ]

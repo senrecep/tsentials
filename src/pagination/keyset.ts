@@ -1,6 +1,7 @@
 import { type AppError, Err, ErrorMetadata } from '../errors/index.js';
 import { safeString } from '../errors/safe-string.js';
 import { Result } from '../result/index.js';
+import { fromBase64Url, toBase64Url } from '../uuid/base64url.js';
 import { PAGINATION_DEFAULTS } from './offset.js';
 
 /** Value kinds a keyset key may hold. */
@@ -169,7 +170,7 @@ const fingerprintOf = (definition: string): string => {
   }
   const bytes = new Uint8Array(6);
   for (let i = 0; i < 6; i++) bytes[i] = Number((hash >> BigInt(56 - i * 8)) & 0xffn);
-  return base64UrlEncode(bytes);
+  return toBase64Url(bytes);
 };
 
 const makeOrdering = <T>(entityName: string, keys: readonly KeysetKey<T>[]): KeysetOrdering<T> => {
@@ -216,29 +217,6 @@ const makeOrdering = <T>(entityName: string, keys: readonly KeysetKey<T>[]): Key
  */
 export function keysetOrdering<T>(entityName: string): KeysetOrdering<T> {
   return makeOrdering<T>(entityName, []);
-}
-
-// ---------------------------------------------------------------------------------------------
-// Base64Url
-// ---------------------------------------------------------------------------------------------
-
-function base64UrlEncode(bytes: Uint8Array): string {
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
-}
-
-const BASE64URL = /^[A-Za-z0-9_-]+$/;
-
-function base64UrlDecode(value: string): Uint8Array | undefined {
-  if (value.length === 0 || value.length % 4 === 1 || !BASE64URL.test(value)) return undefined;
-  const padded =
-    value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (value.length % 4)) % 4);
-  // The checks above leave only valid, correctly padded base64, which `atob` never rejects.
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -380,7 +358,7 @@ const encodeValues = <T>(
     k: ordering.fingerprint,
     p: payload,
   });
-  return protector.protect(base64UrlEncode(new TextEncoder().encode(json)));
+  return protector.protect(toBase64Url(new TextEncoder().encode(json)));
 };
 
 /**
@@ -449,7 +427,7 @@ export function decodeCursor<T>(
     return invalid;
   }
   if (encoded === undefined) return invalid;
-  const bytes = base64UrlDecode(encoded);
+  const bytes = fromBase64Url(encoded);
   if (bytes === undefined) return invalid;
 
   let root: unknown;

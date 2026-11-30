@@ -7,6 +7,7 @@ title: "Idempotency guide"
 - [Where to use it](#where-to-use-it)
 - [One entry point: `createIdempotency`](#one-entry-point-createidempotency)
 - [Functions: `idempotent`](#functions-idempotent)
+- [Operations without a Result: `executeIdempotent`](#operations-without-a-result-executeidempotent)
 - [Mediator: `idempotencyBehavior`](#mediator-idempotencybehavior)
 - [HTTP handlers: `withIdempotency`](#http-handlers-withidempotency)
 - [Keys and scopes](#keys-and-scopes)
@@ -23,7 +24,9 @@ title: "Idempotency guide"
 
 | You have | Use |
 |----------|-----|
-| A function that returns `Result<T>` (a job, a message consumer, a command) | `idempotent(fn, options)` |
+| A function that returns `Result<T>` (a job, a command) | `idempotent(fn, options)` |
+| An operation that returns a plain value (send an email, call an API) | `executeIdempotent(operation, options)` |
+| A queue or broker message consumer | `processMessage(handler, options)` |
 | A mediator request | `idempotencyBehavior(options)` |
 | A Fetch API handler `(Request) => Response` (Hono, Next.js route handlers, Bun, Deno, Workers) | `withIdempotency(handler, options)` |
 | An HTTP client that retries a POST or PATCH | `withIdempotencyKey`, `RequestBuilder.idempotencyKey()`, `idempotentRetryClassifier` (from `tsentials/http`) |
@@ -37,7 +40,7 @@ Every wrapper uses the same engine:
 
 ## One entry point: `createIdempotency`
 
-Set the store, mode, durations and observers once. Every wrapper made from the instance (`idem.idempotent`, `idem.idempotencyBehavior`, `idem.withIdempotency`) inherits them. Precedence: call > route or request type > profile > these defaults.
+Set the store, mode, durations and observers once. Every wrapper made from the instance (`idem.idempotent`, `idem.execute`, `idem.processMessage`, `idem.idempotencyBehavior`, `idem.withIdempotency`) inherits them. Precedence: call > route or request type > profile > these defaults.
 
 ```ts
 import { createIdempotency, idempotencyKeys, idempotencyScopes, InMemoryIdempotencyStore } from 'tsentials/idempotency';
@@ -118,6 +121,74 @@ console.log(reused.ok ? 'ok' : reused.errors[0]?.code); // Idempotency.KeyReused
 - A function that throws or is aborted keeps the key in flight until the lease ends, and the error propagates.
 - A `reserve` that throws rejects the call in `enforce`. In `observe` it logs `Idempotency.StoreFailed` and the function runs. A `complete` or `release` that throws logs `Idempotency.CompleteFailed`, and the call still returns the function's output.
 - `bindSignal: (signal, cmd) => [{ ...cmd, signal }]` hands the function the lease signal, which aborts when the reservation is lost (see [Lease extension](#lease-extension)). Without it the function gets its original arguments.
+
+## Operations without a Result: `executeIdempotent`
+
+`executeIdempotent(operation, options)` runs an operation that returns a plain value or a promise. The key and the scope are values, not functions. The answer tells you what happened:
+
+| `status` | Meaning |
+|----------|---------|
+| `executed` | The operation ran. `value` is what it returned |
+| `replayed` | The key completed before. `value` is the stored value, and the operation did not run |
+| `inFlight` | Another call with the key is running. Retry later |
+| `keyReused` | The key was used before with another `fingerprint` |
+| `scopeRequired` | No scope, and `unscopedKeyBehavior` is `'reject'` (the default) |
+| `reservationLost` | The lease was lost while the operation ran and it failed on the abort. The key was released, so a retry runs again |
+
+A rejected status also carries `error`, the matching `AppError` (`Idempotency.InFlight`, ...).
+
+```ts
+import { executeIdempotent, idempotencyKeys, idempotencyScopes, InMemoryIdempotencyStore } from 'tsentials/idempotency';
+
+const store = new InMemoryIdempotencyStore();
+let sent = 0;
+async function sendWelcomeEmail(userId: string, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  sent++;
+  return { messageId: `msg-${userId}` };
+}
+
+for (let i = 0; i < 2; i++) {
+  const outcome = await executeIdempotent((signal) => sendWelcomeEmail('u1', signal), {
+    store,
+    namespace: 'welcome-email',
+    key: await idempotencyKeys.for('welcome', 'u1'),
+    scope: idempotencyScopes.user('u1'),
+  });
+  if (outcome.status === 'executed' || outcome.status === 'replayed') {
+    console.log(outcome.status, outcome.value.messageId); // executed msg-u1, then replayed msg-u1
+  } else {
+    console.log('retry later:', outcome.error.code);
+  }
+}
+console.log(sent); // 1
+```
+
+- The value is stored as plain JSON by default, so a replay has the JSON shape: a `Date` comes back as a string, a `Map` as `{}` and a class instance as a plain object. `codec: { serialize, deserialize }` stores another form, for example a `Date` as an ISO string.
+- A value the codec cannot serialize (a `BigInt`, a cycle) stores a marker instead and logs `Idempotency.ResponseNotReplayable` with `Reason` `serialize_failed`. Later calls answer `resultUnavailable` and do not run the operation again.
+- `codec.classify(value)` decides what happens to the record: `'store'` (the default) keeps it for `retentionMs`, `'storeAsFailure'` keeps it for `serverErrorRetentionMs`, and `'release'` deletes it so the next call runs again.
+- `fingerprint` is any value whose hash detects a reused key, usually the request. Without it a reused key is never reported.
+- The operation gets a signal: the lease signal in `enforce` with a store that has `extend` (it aborts when the reservation is lost), otherwise `options.signal`.
+- An operation that throws keeps the key in flight until the lease ends, and the error propagates.
+- `off` and `observe` always run the operation and answer `executed`.
+- `idem.execute(operation, options)` does the same with the `createIdempotency` defaults and profiles.
+
+```ts
+import { executeIdempotent, idempotencyScopes, InMemoryIdempotencyStore, type IdempotencyCodec } from 'tsentials/idempotency';
+
+// An upstream HTTP status: keep a 5xx for a short time, never keep a 429.
+const statusCodec: IdempotencyCodec<number> = {
+  serialize: String,
+  deserialize: Number,
+  classify: (status) => (status === 429 ? 'release' : status >= 500 ? 'storeAsFailure' : 'store'),
+};
+
+const store = new InMemoryIdempotencyStore();
+const options = { store, namespace: 'notify', key: 'n-1', scope: idempotencyScopes.global, codec: statusCodec };
+await executeIdempotent(() => 429, options);
+const second = await executeIdempotent(() => 202, options);
+console.log(second.status, second.status === 'executed' && second.value); // executed 202
+```
 
 ## Mediator: `idempotencyBehavior`
 
@@ -394,7 +465,8 @@ A store implements `IdempotencyStore`: an atomic `reserve`, plus `complete` and 
 |-------|---------|
 | `InMemoryIdempotencyStore` | Tests and single-process apps. Atomic within one process |
 | `RedisIdempotencyStore` | Several processes. Each operation is one Lua script on one key, so it also runs on Redis Cluster |
-| Your own (SQL, DynamoDB, ...) | Run `describeIdempotencyStoreContract` against it |
+| `SqlIdempotencyStore` | Several processes on PostgreSQL or SQLite, and records that commit with a business transaction |
+| Your own (DynamoDB, MySQL, ...) | Run `describeIdempotencyStoreContract` against it |
 
 ### Redis
 
@@ -416,6 +488,58 @@ const store = new RedisIdempotencyStore(fromIoredis, { prefix: 'idem:v3:' });
 A record is a hash with the fields `t` (token), `f` (fingerprint) and `p` (payload, set once completed). Its TTL is the lease or the retention, so Redis cleans up by itself. `extend` resets the TTL with `PEXPIRE` only while the hash holds the token and no payload; an expired key is already gone, so it is never revived. The scripts are exported as `RedisIdempotencyScripts`. [`examples/idempotency-redis`](https://github.com/senrecep/tsentials/blob/main/examples/idempotency-redis) runs the contract suite against a real Redis.
 
 Do not use a key-value store without compare-and-set. Cloudflare KV, for example, is eventually consistent and has no atomic insert: two requests can both "reserve" the same key, so the operation runs twice. Use Redis, a SQL database or Durable Objects instead.
+
+### SQL
+
+`SqlIdempotencyStore` keeps one row per record in PostgreSQL (the default dialect) or SQLite. It needs one function from you, `SqlExecutor.query(sql, params)`, which returns `{ rows }`. A `pg` Pool or client already has that shape. Every statement that changes a row has a `RETURNING` clause, so `rows` is all the store reads.
+
+```ts
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { idempotencyScopes, idempotent, SqlIdempotencyScripts, SqlIdempotencyStore, type SqlExecutor } from 'tsentials/idempotency';
+import { Result } from 'tsentials/result';
+
+const db = new DatabaseSync(':memory:');
+for (const statement of SqlIdempotencyScripts.sqlite.createTable) db.exec(statement);
+const exec: SqlExecutor = {
+  query: (sql, params) => ({ rows: db.prepare(sql).all(...(params as SQLInputValue[])) }),
+};
+const store = new SqlIdempotencyStore(exec, { dialect: 'sqlite' });
+
+let runs = 0;
+const capture = idempotent(
+  (orderId: string) => {
+    runs++;
+    return Result.success(`captured ${orderId}`);
+  },
+  { store, namespace: 'capture', key: (orderId) => orderId, scope: () => idempotencyScopes.tenant('t1') },
+);
+await capture('order-42');
+await capture('order-42');
+console.log(runs); // 1
+console.log(await store.purgeExpired()); // 0: nothing has expired yet
+```
+
+```ts no-run
+import { SqlIdempotencyScripts, SqlIdempotencyStore, type SqlExecutor } from 'tsentials/idempotency';
+
+declare const pool: SqlExecutor; // a pg Pool: new pg.Pool({ connectionString })
+for (const statement of SqlIdempotencyScripts.postgres.createTable) await pool.query(statement, []);
+const store = new SqlIdempotencyStore(pool); // dialect 'postgres'
+// Optional cleanup. Catch the error, or a database outage becomes an unhandled rejection.
+setInterval(() => {
+  store.purgeExpired().catch((error) => console.warn('purge failed', error));
+}, 3_600_000);
+```
+
+- The primary key is the hex SHA-256 of `idempotencyStorageKey(...)`: 64 characters for any namespace, scope and key, and it compares byte for byte under any collation.
+- Every lease and retention check reads the database clock (`clock_timestamp()` on PostgreSQL, `julianday('now')` on SQLite), so application servers with skewed clocks agree on when a lease ends.
+- `reserve` is one `INSERT ... ON CONFLICT DO UPDATE ... WHERE expired`, so parallel reserves have one winner. A conflict is classified by reading the live row.
+- `extend` is one `UPDATE` that moves the lease end only while the row is live, in flight and holds the token, so the engine renews the lease while the handler runs.
+- Expired rows are ignored and replaced. `purgeExpired()` deletes them and returns how many it deleted.
+- `table` sets another table name: letters, digits and `_`, at most 48 characters. The name is quoted in the SQL, so a reserved word such as `order` works, and on PostgreSQL the name is case-sensitive. `sqlIdempotencyStatements(dialect, table)` gives its statements and its `createTable`. `SqlIdempotencyScripts` holds them for the default table, `tsentials_idempotency`.
+- Earlier examples created a table named `idempotency_records` with other columns. The store does not use it. Drop it once its records no longer matter; records still in it are not carried over.
+- Queries get no abort signal, so a caller abort does not cancel a running query. Bound slow queries on the database side, for example with `statement_timeout` on PostgreSQL.
+- Each statement autocommits. With a client inside your transaction, the record commits or rolls back with the business work (next section). SQLite needs version 3.35 or later (`RETURNING`).
 
 ### Your own store
 
@@ -447,91 +571,34 @@ The suite checks that a payload comes back exactly as stored (the empty string a
 
 For payments, credits and stock, the idempotency record must commit or roll back with the business change. Otherwise a crash between the two either loses the record (the operation runs again) or keeps a record of work that never happened.
 
-tsentials ships no SQL store, because drivers differ (pg, mysql2, better-sqlite3, Drizzle, Prisma). You create a table in your database and a store bound to your transaction's client. [`examples/idempotency-sql`](https://github.com/senrecep/tsentials/blob/main/examples/idempotency-sql) has a complete PostgreSQL store that passes the contract suite.
-
-One row per record, unique on `(namespace, scope, key)`. `expires_at` is epoch milliseconds: the lease end while `payload` is `NULL`, the retention end once the payload is stored.
-
-```sql
-CREATE TABLE idempotency_records (
-  namespace   text   NOT NULL,
-  scope       text   NOT NULL,
-  key         text   NOT NULL,
-  token       text   NOT NULL,
-  fingerprint text   NOT NULL,
-  payload     text   NULL,
-  expires_at  bigint NOT NULL,
-  PRIMARY KEY (namespace, scope, key)
-);
-CREATE INDEX idempotency_records_expires_at_idx ON idempotency_records (expires_at);
--- Periodic cleanup with the database clock; the store already ignores and replaces expired rows:
--- DELETE FROM idempotency_records WHERE expires_at <= (extract(epoch from clock_timestamp()) * 1000)::bigint;
-```
-
-The reservation is one atomic statement, so parallel reserves have exactly one winner. To classify a conflict (mismatch, completed, in flight), the store re-reads the row. All time comparisons use the database clock, `(extract(epoch from clock_timestamp()) * 1000)::bigint`, so clock skew between application servers does not matter. `clock_timestamp()` is used instead of `now()`, because `now()` is frozen for the whole transaction and a store inside a long business transaction would see stale time. `leaseMs` and `retentionMs` are parameters.
-
-```sql
--- reserve: insert, or take over an expired record. No row returned: read the live record
--- (other fingerprint: mismatch, payload: completed, otherwise in flight).
-INSERT INTO idempotency_records AS r (namespace, scope, key, token, fingerprint, payload, expires_at)
-VALUES ($1, $2, $3, $4, $5, NULL, (extract(epoch from clock_timestamp()) * 1000)::bigint + $6::bigint)
-ON CONFLICT (namespace, scope, key) DO UPDATE
-  SET token = excluded.token, fingerprint = excluded.fingerprint, payload = NULL, expires_at = excluded.expires_at
-  WHERE r.expires_at <= (extract(epoch from clock_timestamp()) * 1000)::bigint
-RETURNING token;
-
--- complete: store the payload only while our reservation holds (or after it was swept).
-INSERT INTO idempotency_records AS r (namespace, scope, key, token, fingerprint, payload, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, (extract(epoch from clock_timestamp()) * 1000)::bigint + $7::bigint)
-ON CONFLICT (namespace, scope, key) DO UPDATE
-  SET fingerprint = excluded.fingerprint, payload = excluded.payload, expires_at = excluded.expires_at
-  WHERE r.token = $4 AND r.payload IS NULL
-RETURNING 1;
-
--- release: delete our in-flight reservation, never a completed record.
-DELETE FROM idempotency_records
-WHERE namespace = $1 AND scope = $2 AND key = $3 AND token = $4 AND payload IS NULL;
-
--- extend: move the lease end of our live, in-flight reservation ($5 = leaseMs).
-UPDATE idempotency_records SET expires_at = (extract(epoch from clock_timestamp()) * 1000)::bigint + $5::bigint
-WHERE namespace = $1 AND scope = $2 AND key = $3 AND token = $4
-  AND payload IS NULL AND expires_at > (extract(epoch from clock_timestamp()) * 1000)::bigint
-RETURNING 1;
-```
-
-Use the store inside the transaction of the business work:
+Create the [SQL store](#sql) with the client of the transaction that does the business work. On PostgreSQL it reads `clock_timestamp()`, not `now()`, because `now()` is frozen for the whole transaction and a long business transaction would compare against stale time. [`examples/idempotency-sql`](https://github.com/senrecep/tsentials/blob/main/examples/idempotency-sql) runs the contract suite against a real PostgreSQL.
 
 ```ts no-run
-import { idempotencyKeys, idempotencyScopes, idempotent, type IdempotencyStore } from 'tsentials/idempotency';
+import { idempotencyKeys, idempotencyScopes, idempotent, SqlIdempotencyStore, type SqlExecutor } from 'tsentials/idempotency';
 import type { Result } from 'tsentials/result';
 
-// Stand-ins for pg and for examples/idempotency-sql/store.mjs.
-type PgClient = { query(sql: string): Promise<unknown>; release(): void };
-declare const pool: { connect(): Promise<PgClient> };
-declare class PostgresIdempotencyStore implements IdempotencyStore {
-  constructor(client: PgClient | typeof pool);
-  reserve: IdempotencyStore['reserve'];
-  complete: IdempotencyStore['complete'];
-  release: IdempotencyStore['release'];
-}
+// A stand-in for a pg Pool and its clients.
+type PgClient = SqlExecutor & { release(): void };
+declare const pool: SqlExecutor & { connect(): Promise<PgClient> };
 type ChargeCommand = { orderId: string; tenantId: string; amount: number };
 declare function chargeAccount(client: PgClient, cmd: ChargeCommand): Promise<Result<string>>;
 
 async function charge(cmd: ChargeCommand): Promise<Result<string>> {
   const client = await pool.connect();
   try {
-    await client.query('BEGIN');
+    await client.query('BEGIN', []);
     const run = idempotent((c: ChargeCommand) => chargeAccount(client, c), {
-      store: new PostgresIdempotencyStore(client),
+      store: new SqlIdempotencyStore(client),
       namespace: 'charge',
       key: (c) => idempotencyKeys.for('charge', c.orderId),
       scope: (c) => idempotencyScopes.tenant(c.tenantId),
       storeFailures: false,
     });
     const result = await run(cmd);
-    await client.query(result.ok ? 'COMMIT' : 'ROLLBACK');
+    await client.query(result.ok ? 'COMMIT' : 'ROLLBACK', []);
     return result;
   } catch (error) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK', []);
     throw error;
   } finally {
     client.release();
@@ -556,18 +623,12 @@ Webhook providers deliver at least once, so the same event can arrive several ti
 - A duplicate gets 2xx, so the provider stops retrying. An error rolls back the transaction (the claim included) and returns 5xx, so the provider retries.
 
 ```ts no-run
-import { idempotencyKeys, idempotencyScopes, idempotent, type IdempotencyStore } from 'tsentials/idempotency';
+import { idempotencyKeys, idempotencyScopes, idempotent, SqlIdempotencyStore, type SqlExecutor } from 'tsentials/idempotency';
 import type { Result } from 'tsentials/result';
 
-// Stand-ins for pg, examples/idempotency-sql/store.mjs and your Stripe code.
-type PgClient = { query(sql: string): Promise<unknown>; release(): void };
-declare const pool: { connect(): Promise<PgClient> };
-declare class PostgresIdempotencyStore implements IdempotencyStore {
-  constructor(client: PgClient | typeof pool);
-  reserve: IdempotencyStore['reserve'];
-  complete: IdempotencyStore['complete'];
-  release: IdempotencyStore['release'];
-}
+// Stand-ins for a pg Pool and its clients, and for your Stripe code.
+type PgClient = SqlExecutor & { release(): void };
+declare const pool: SqlExecutor & { connect(): Promise<PgClient> };
 type StripeEvent = { id: string; account?: string };
 declare function verifyStripeSignature(raw: string, signature: string | null): StripeEvent | undefined;
 declare function applyEvent(client: PgClient, event: StripeEvent): Promise<Result<void>>;
@@ -578,9 +639,9 @@ export async function stripeWebhook(request: Request): Promise<Response> {
 
   const client = await pool.connect();
   try {
-    await client.query('BEGIN');
+    await client.query('BEGIN', []);
     const handle = idempotent((e: StripeEvent) => applyEvent(client, e), {
-      store: new PostgresIdempotencyStore(client),
+      store: new SqlIdempotencyStore(client),
       namespace: 'stripe-webhook',
       key: (e) => idempotencyKeys.fromMessage(e.id, 'stripe-webhook'),
       scope: (e) => idempotencyScopes.custom('stripe-account', e.account ?? 'platform'),
@@ -589,13 +650,13 @@ export async function stripeWebhook(request: Request): Promise<Response> {
     });
     const result = await handle(event);
     if (!result.ok) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK', []);
       return new Response(null, { status: 500 });
     }
-    await client.query('COMMIT');
+    await client.query('COMMIT', []);
     return new Response(null, { status: 200 }); // first delivery and duplicates alike
   } catch (error) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK', []);
     throw error; // the framework answers 5xx
   } finally {
     client.release();
@@ -616,8 +677,8 @@ This is not atomic with the business change: a rollback after the handler leaves
 const mode = flags.get('idempotency-mode'); // read once per call
 const handle = idempotent((e: StripeEvent) => applyEvent(client, e), {
   store: mode === 'enforce'
-    ? new PostgresIdempotencyStore(client) // same transaction as the business work
-    : new PostgresIdempotencyStore(pool), // observe: own short statements
+    ? new SqlIdempotencyStore(client) // same transaction as the business work
+    : new SqlIdempotencyStore(pool), // observe: own short statements
   namespace: mode === 'enforce' ? 'stripe-webhook' : 'stripe-webhook.observe',
   mode: () => mode,
   // key, scope, fingerprint and storeFailures as above
@@ -626,47 +687,53 @@ const handle = idempotent((e: StripeEvent) => applyEvent(client, e), {
 
 ## Message inbox
 
-Queues and brokers deliver at least once, so a consumer can get the same message twice. When the broker or messaging framework has no inbox of its own, `idempotent` can serve as one:
+Queues and brokers deliver at least once, so a consumer can get the same message twice. When the broker or messaging framework has no inbox of its own, `processMessage(handler, options)` is one: it runs the handler once per `(consumer, scope, messageId)`.
 
-- Namespace `messaging:{consumer}` and key `idempotencyKeys.fromMessage(message.id, consumer)`, so two consumers of the same message do not deduplicate each other.
-- Scope: the owner of the message, such as the tenant or the sending account. Use `idempotencyScopes.global` when message ids are unique across owners.
-- Fingerprint: a constant. The message id is authoritative, so a redelivery that serializes the message differently is still a duplicate.
-- Retention: a `messaging` profile of 7 days, so a message redelivered from a dead-letter queue days later is still recognized.
-- A success, first or replayed, means the message is done: acknowledge it. `Idempotency.InFlight` means another delivery is processing it: redeliver it later. `storeFailures: false` releases failures, so a redelivery runs the handler again. A handler that throws keeps the key in flight until the lease ends.
+- Namespace `messaging:{consumer}` and key `idempotencyKeys.fromMessage(messageId, consumer)`, so two consumers of the same message do not deduplicate each other.
+- `scope` is required: the owner of the message, such as the tenant or the sending account. Use `idempotencyScopes.global` when message ids are unique across owners. A missing scope rejects with `TypeError`.
+- The fingerprint is a constant. The message id is authoritative, so a redelivery that serializes the message differently is still a duplicate.
+- Retention: `retentionMs` on the call, then the `messaging` profile of `createIdempotency`, then the instance's `retentionMs`, otherwise `DEFAULT_MESSAGING_RETENTION_MS` (7 days), so a message redelivered from a dead-letter queue days later is still recognized.
+- A success is stored. A failure is released, so a redelivery runs the handler again. A handler that throws keeps the message in flight until the lease ends.
+
+| `status` | What the consumer does |
+|----------|------------------------|
+| `executed` or `replayed` | `result` is the handler's `Result`. Acknowledge a success; redeliver a failure |
+| `inFlight` | Another delivery is processing the message. Redeliver later |
+| `reservationLost` | The lease was lost and the handler failed on the abort. The key was released; redeliver |
+| `resultUnavailable` | The handler ran, but its result could not be serialized. Acknowledge: a redelivery does not run it again |
+| `keyReused` | Only when a record with another fingerprint sits under the same namespace and key, which `processMessage` never writes |
 
 ```ts
-import { createIdempotency, idempotencyKeys, idempotencyScopes, InMemoryIdempotencyStore } from 'tsentials/idempotency';
+import { createIdempotency, idempotencyScopes, InMemoryIdempotencyStore } from 'tsentials/idempotency';
 import { Result } from 'tsentials/result';
 
 type InvoiceCreated = { id: string; tenantId: string; total: number };
 
 const idem = createIdempotency({
-  store: new InMemoryIdempotencyStore(), // RedisIdempotencyStore across processes
+  store: new InMemoryIdempotencyStore(), // RedisIdempotencyStore or SqlIdempotencyStore across processes
   profiles: { messaging: { retentionMs: 7 * 86_400_000 } },
 });
 
 let invoices = 0;
-const consumer = 'billing.invoice-created';
-const handleInvoiceCreated = idem.idempotent(
-  (m: InvoiceCreated) => {
-    invoices++;
-    return Result.success(`invoice for ${m.total}`);
-  },
-  {
-    namespace: `messaging:${consumer}`,
-    profile: 'messaging',
-    key: (m) => idempotencyKeys.fromMessage(m.id, consumer),
-    scope: (m) => idempotencyScopes.tenant(m.tenantId),
-    fingerprint: () => 'message',
-    storeFailures: false,
-  },
-);
+async function onInvoiceCreated(message: InvoiceCreated): Promise<'ack' | 'nack'> {
+  const outcome = await idem.processMessage(
+    () => {
+      invoices++;
+      return Result.success(`invoice for ${message.total}`);
+    },
+    {
+      consumer: 'billing.invoice-created',
+      messageId: message.id,
+      scope: idempotencyScopes.tenant(message.tenantId),
+    },
+  );
+  if (outcome.status === 'executed' || outcome.status === 'replayed') return outcome.result.ok ? 'ack' : 'nack';
+  if (outcome.status === 'resultUnavailable') return 'ack'; // it ran; its result could not be stored
+  return 'nack'; // inFlight or reservationLost: redeliver later
+}
 
 const message = { id: 'evt_1', tenantId: 't1', total: 50 };
-for (const delivery of [message, { ...message }]) {
-  const result = await handleInvoiceCreated(delivery);
-  console.log(result.ok ? 'ack' : 'nack'); // ack (both deliveries)
-}
+console.log(await onInvoiceCreated(message), await onInvoiceCreated({ ...message })); // ack ack
 console.log(invoices); // 1
 ```
 

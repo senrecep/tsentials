@@ -45,7 +45,7 @@ src/
   clone/        deepClone, cloneArray, Cloneable<T>
   json/         safeJsonParse, safeJsonStringify, parseAndValidate, defineDiscriminated, Json types and guards
   string/       case conversion (toPascalCase, toCamelCase, toKebabCase, ...)
-  uuid/         uuidv7, monotonicUuidv7, uuidv5, createUuidv5, UuidNamespaces
+  uuid/         uuidv7, monotonicUuidv7, uuidv5, createUuidv5, UuidNamespaces, sqlServerUuid, uuidToBase64Url, uuidFromBase64Url
   function/     pipe, flow, identity, constant
   array/        NonEmptyArray<T>, head, last, isNonEmpty, asNonEmptyArray
   eq/           Eq<T> equality type class
@@ -56,13 +56,16 @@ src/
   pagination/   paginate, keyset paging, cursors                 (subpath-only)
   enums/        defineEnum                                       (subpath-only)
   mediator/     createMediator, pipeline behaviors               (subpath-only)
-  idempotency/  idempotent, withIdempotency, stores, keys        (subpath-only)
+  idempotency/  idempotent, executeIdempotent, processMessage, withIdempotency, stores (InMemory, Redis, SQL), keys   (subpath-only)
+  outbox/       createOutboxEvent, event registry, saveWithOutbox, createOutboxProcessor, runOutboxProcessor, InMemoryOutboxStore   (subpath-only)
+  outbox-sql/   createSqlOutboxStore, outboxClaimSql: SQL OutboxStore for PostgreSQL, SQL Server, SQLite   (subpath-only)
+  db/           createTransactionRunner, createCommitCallbacks, tryDb, translateSqlState, SqlState, isTransientDbError   (subpath-only)
   testing/      expectSuccess/Failure/Error, expectSome/None, expectProblem, expectValidationProblem   (subpath-only)
 
   Deprecated in 4.3, removed in 5.0: entity/, union/, predicate/, these/, record/
 ```
 
-**Subpath-only policy.** `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency` and `testing` are not re-exported from the root `tsentials` entry. From `http`, the root has only `fetchResult`, `responseToResult`, `RequestBuilder`, `HttpCodes` and the status mappers; the server helpers and the SSRF checks are in `tsentials/http` only. `jsonResultSerializer` is in `tsentials/result` only (`tsentials/mediator` re-exports it). The deprecated time helpers are exported from `tsentials/time` only. Everything else is also available from `tsentials`. Keep this split when adding exports; `npm run size` enforces the budgets.
+**Subpath-only policy.** `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `outbox`, `outbox-sql`, `db` and `testing` are not re-exported from the root `tsentials` entry. From `http`, the root has only `fetchResult`, `responseToResult`, `RequestBuilder`, `HttpCodes` and the status mappers; the server helpers and the SSRF checks are in `tsentials/http` only. `jsonResultSerializer` is in `tsentials/result` only (`tsentials/mediator` re-exports it). The deprecated time helpers are exported from `tsentials/time` only. Everything else is also available from `tsentials`. Keep this split when adding exports; `npm run size` enforces the budgets.
 
 ## Naming rules
 
@@ -82,11 +85,13 @@ These names are deliberate. Getting them wrong compiles in some cases and breaks
 
 ## AbortSignal convention
 
-Operations that take `{ signal }` (`Result.tryAsync`, `Result.traverseAsync`, `Result.sequenceAsync`, `Maybe.fromTryAsync`, `RuleEngine.evaluateAsync`, `fetchResult`, `ResiliencePolicy.execute`, `readJsonBody`, `checkOutboundUrl`, `guardedFetch`) follow one rule:
+Operations that take `{ signal }` (`Result.tryAsync`, `Result.traverseAsync`, `Result.sequenceAsync`, `Maybe.fromTryAsync`, `RuleEngine.evaluateAsync`, `fetchResult`, `ResiliencePolicy.execute`, `readJsonBody`, `checkOutboundUrl`, `guardedFetch`, `tryDb`, `saveWithOutbox`, `OutboxProcessor.processBatch`, `runOutboxProcessor`) follow one rule:
 
 - The caller's abort propagates: the promise rejects with `signal.reason`. It never becomes a failure.
 - Any other error, including an abort-like error while the caller's signal is not aborted, becomes a failure (or `None` for `Maybe`).
 - `Validator.validateAsync` differs: a caller abort rejects, and an exception thrown by an async predicate or by `configure` also rejects. A validation failure must come from a predicate that returns `false`. `fromStandardSchemaAsync` behaves the same way: a caller abort rejects, and an exception thrown by the schema rejects too.
+- `runOutboxProcessor` only settles by rejecting: `signal.reason` on stop. `processBatch` on abort releases the messages it has not started and records nothing for the one that was running.
+- `TransactionRunner.execute` (`tsentials/db`): an abort before the start rejects with `signal.reason`; after the start it rolls back and rejects with what `work` throws.
 - `responseToResult(res, { signal })`: when the signal is aborted and reading the body fails, it rejects with the read error, not `signal.reason`.
 
 Helpers in `tsentials/result`: `isAbortError(e)`, `isCallerAbort(e, signal)`, `rethrowIfAborted(e, signal)`, `throwIfAborted(signal)`, `withAbort(promise, signal)`.
@@ -359,9 +364,71 @@ export const POST = idem.withIdempotency(createOrder, { scope: (req) => idempote
 ```
 
 - Codes: `Idempotency.InFlight` (Conflict, 409 + Retry-After), `Idempotency.KeyReused` (Validation, 422), `KeyMissing` / `KeyInvalid` / `ScopeRequired` (Validation, 400), `Idempotency.ResultUnavailable` (Conflict, 409), `Idempotency.ReservationLost` (Unexpected, 503 + Retry-After; the key is released).
-- `RedisLike` needs only `eval`. A custom store must pass `describeIdempotencyStoreContract`.
-- `leaseMs` must cover the client's whole retry and timeout budget. Stores with `extend` (InMemory, Redis) get a heartbeat every `leaseMs / 3` while the handler runs (for at most 15 minutes), so `leaseMs` does not need to cover the run itself. Without `extend`, it must also cover the slowest run.
+- `executeIdempotent(op, { store, namespace, key, scope, fingerprint?, codec?, signal? })` / `idem.execute`: for operations that return plain values; `op` gets the lease signal in `enforce`, else `signal`. Answers `{ status: 'executed' | 'replayed', value }` or `{ status: 'inFlight' | 'keyReused' | 'scopeRequired' | 'reservationLost' | 'resultUnavailable', error }`. The default codec is JSON (a `Date` comes back as a string); `codec.classify(v)` is `'store'`, `'storeAsFailure'` or `'release'`. A `serialize` throw answers `resultUnavailable` on later calls.
+- `processMessage(handler, { store, consumer, messageId, scope, signal? })` / `idem.processMessage`: inbox for message consumers. `handler` returns a `Result`; a success is stored, a failure released. Namespace `messaging:{consumer}`, key `idempotencyKeys.fromMessage(messageId, consumer)`. A missing scope rejects with `TypeError`. Retention: the call, the `messaging` profile, the instance `retentionMs`, else `DEFAULT_MESSAGING_RETENTION_MS` (7 days). Answers `{ status: 'executed' | 'replayed', result }` or a rejection.
+- `RedisLike` needs only `eval`. `new SqlIdempotencyStore(exec, { dialect: 'postgres' | 'sqlite', table? })`: `SqlExecutor` is `{ query(sql, params) => { rows, rowCount? } }` (a `pg` Pool fits); default table `tsentials_idempotency`; DDL in `SqlIdempotencyScripts[dialect].createTable`; uses the database clock; `purgeExpired()` deletes expired rows. Queries are not cancelled mid-run. A custom store must pass `describeIdempotencyStoreContract`.
+- `leaseMs` must cover the client's whole retry and timeout budget. Stores with `extend` (InMemory, Redis, SQL) get a heartbeat every `leaseMs / 3` while the handler runs (for at most 15 minutes), so `leaseMs` does not need to cover the run itself. Without `extend`, it must also cover the slowest run.
 - A lost lease in `enforce` aborts the handler's signal with `IdempotencyReservationLostError`. The handler gets the signal through mediator `ctx.signal`, `idempotent({ bindSignal })`, or `withIdempotency({ bindRequest })`.
+
+### Outbox (`tsentials-outbox`, subpath-only)
+
+Saves events in the business transaction and publishes them later with a leased processor. Delivery is at least once. Full guide: `docs/OUTBOX.md`.
+
+```ts ignore
+import { createOutboxEvent, createOutboxEventRegistry, saveWithOutbox, createOutboxProcessor, runOutboxProcessor,
+  InMemoryOutboxStore, describeOutboxStoreContract, type OutboxEvent } from 'tsentials/outbox';
+
+type OrderPlaced = OutboxEvent<'OrderPlaced'> & { orderId: string };   // OutboxEvent = { eventId, type, occurredAt }
+createOutboxEvent('OrderPlaced', { orderId }, clock?)                   // eventId: monotonicUuidv7
+const registry = createOutboxEventRegistry<OrderPlaced>().add('OrderPlaced', { stringify?, parse? })   // JSON by default
+
+await saveWithOutbox([order], { store, registry, transaction: (work) => db.tx(work), save: (tx) => saveOrder(tx), signal })
+// Promise<Result<R>>: in one tx, save(tx) then store.add(messages, { tx }). A failed save or a throw rolls back.
+
+const processor = createOutboxProcessor({ store, registry, handler: (event, { message, signal }) => publish(event) })
+await processor.processBatch({ signal })                             // number claimed
+await runOutboxProcessor(processor, { pollingIntervalMs: 5_000, signal, onBatchError? })
+```
+
+- Sources have `pullEvents()` and optional `restoreEvents(events)` (called on failure). The `transaction` must rethrow the rejection of `work` unchanged. The store's `add` must write with the `tx` it gets.
+- Processor defaults: `batchSize` 50, `maxAttempts` 10, `leaseMs` 300 000 (must cover the slowest handler), `retryBaseDelayMs` 5 000 doubling to `retryMaxDelayMs` 600 000, `jitter` true, `maxErrorLength` 2 000. A thrown error is stored by name only; `describeError` changes that.
+- Claims are ordered by `occurredAt`, then id. An unknown event type is retried, not dead-lettered. A message whose last attempt crashed is dead-lettered with `OUTBOX_LAST_LEASE_ENDED` without running the handler. Without `onBatchError`, a batch error stops `runOutboxProcessor`.
+- `OutboxStore<Tx>`: `add`, `claim` (adds 1 to `attempts`), `complete`, `retry`, `deadLetter`, `release` (gives the attempt back). Every write is fenced by the claim token and returns `false` / 0 when the token does not hold. Custom stores must pass `describeOutboxStoreContract`.
+- Codes (Failure): `Outbox.UnknownEventType`, `Outbox.InvalidContent`.
+
+### Outbox SQL (`tsentials-outbox-sql`, subpath-only)
+
+```ts ignore
+import { createSqlOutboxStore, outboxClaimSql } from 'tsentials/outbox-sql';
+
+const store = createSqlOutboxStore({ client, dialect: 'postgres' | 'sqlServer' | 'sqlite', table?, columns? })   // OutboxStore<SqlClientLike>
+outboxClaimSql(dialect, { token, batchSize, now, leaseUntil }, { table?, columns? })   // { sql, values }
+// SqlClientLike = { query(sql, values, signal?) => Promise<rows[]> }, written over your driver; tx is a SqlClientLike bound to the transaction
+```
+
+- Default table `outbox_messages`, snake_case columns; DDL per dialect in `docs/OUTBOX.md#sql-stores`. A table or column name that is not a plain identifier (table may be `schema.table`), or two fields mapped to one column, throws `TypeError`.
+- One statement per call. PostgreSQL claims with `FOR UPDATE SKIP LOCKED`, SQL Server with `READPAST`. Dates are `Date` on PostgreSQL and SQL Server, ISO text on SQLite. `release` sends 500 ids per statement.
+- SQL Server: at most 400 messages per `add`, and no enabled triggers on the table. No MySQL or MariaDB. Only SQLite is contract-tested in vitest; `examples/outbox-sql` runs the contract on PostgreSQL.
+
+### Db (`tsentials-db`, subpath-only)
+
+Transactions with after-commit callbacks, and SQLSTATE errors as `Result` failures. Full guide: `docs/DB.md`.
+
+```ts ignore
+import { createTransactionRunner, createCommitCallbacks, tryDb, translateSqlState, composeDbErrorTranslators, isTransientDbError, SqlState } from 'tsentials/db';
+
+const runner = createTransactionRunner<Tx>({ transaction: (fn, signal) => db.tx(fn), nested?: (tx, fn, signal) => savepoint(tx, fn) });   // one per request
+await runner.execute(async (tx, signal) => { await runner.onCommitted(() => sendEmail()); return save(tx); }, { shouldCommit?, signal? });
+runner.current(); runner.depth
+await tryDb((signal) => db.insert(row), { translators?: [translateSqlState], signal })   // Promise<Result<T>>
+await retryIfFailed(async () => Result.flatten(await tryDb(() => runner.execute(work))), { shouldRetry: isTransientDbError })
+```
+
+- `execute` commits unless `work` throws (rolls back, rejects with that error) or `shouldCommit(value)` is false (rolls back, still resolves). The default `shouldCommit` is false only for a failed `Result`.
+- A nested `execute` uses a savepoint when the adapter has `nested`. Without it the unit joins the outer transaction, and a joined unit that rolls back rolls back the whole transaction: the outermost `execute` rejects. Await nested calls one at a time; never `Promise.all`.
+- `onCommitted` callbacks run after the outermost commit, in order; a rollback drops them. With no open unit the callback runs at once. A failing callback makes `execute` reject with an `AggregateError`: the data is committed, so never retry it.
+- An adapter may call `fn` again only for transient errors and must reject with the thrown value unchanged. Retry only the outermost `execute`, always with `shouldRetry: isTransientDbError` (the default retry also retries unique violations).
+- `translateSqlState` reads `sqlState` then `code` along `.cause`: 23505 `Db.UniqueViolation`, 23503 `Db.ForeignKeyViolation` (Conflict); 23514 `Db.CheckViolation`, 23502 `Db.NotNullViolation` (Validation); 40001 `Db.SerializationFailure`, 40P01 `Db.DeadlockDetected` (Conflict, metadata `retryable: true`). Driver messages are never copied. `tryDb` rethrows errors no translator knows; `translators` replaces the default list.
 
 ### Testing (`tsentials-testing`, subpath-only)
 
@@ -384,7 +451,7 @@ No test framework is imported; any runner reports the thrown `ResultAssertionErr
 | Module | Main API | Notes |
 |--------|----------|-------|
 | `time` | `DateTimeProvider` (`utcNow`, `utcNowDate`, `utcNowMs`), `SystemDateTimeProvider`, `createFakeDateTimeProvider(date)` (`advance`, `setTime`) | The UTC calendar helpers are deprecated; use date-fns or `Temporal`. |
-| `uuid` | `uuidv7(at?)`, `monotonicUuidv7()`, `await uuidv5(ns, name)`, `createUuidv5(sha1)`, `UuidNamespaces` | `at` is a `Date`, epoch ms, or a `DateTimeProvider`. `uuidv5` is async (Web Crypto SHA-1); `createUuidv5((d) => createHash('sha1').update(d).digest())` gives a sync version. Namespaces: `dns`, `url`, `oid`, `x500`. |
+| `uuid` | `uuidv7(at?)`, `monotonicUuidv7()`, `await uuidv5(ns, name)`, `createUuidv5(sha1)`, `UuidNamespaces`, `sqlServerUuid()`, `uuidToBase64Url(uuid, { byteOrder? })`, `uuidFromBase64Url(text, { byteOrder? })` | `at` is a `Date`, epoch ms, or a `DateTimeProvider`. `uuidv5` is async (Web Crypto SHA-1); `createUuidv5((d) => createHash('sha1').update(d).digest())` gives a sync version. Namespaces: `dns`, `url`, `oid`, `x500`. `sqlServerUuid()` gives version 8 ids that sort in SQL Server `uniqueidentifier` order, not string order. `byteOrder` is `'guid'` (default) or `'rfc'` (hex order); read with the order you wrote. `uuidToBase64Url` throws `TypeError` for anything but the hyphenated 36-character form. `uuidFromBase64Url` returns `Result<string>`; a bad string is the Validation failure `Uuid.InvalidBase64Url`. |
 | `clone` | `deepClone(v)`, `cloneArray(xs)`, `Cloneable<T>` | Own recursive code, never `structuredClone`. Keeps Error subclasses, clones URL/URLSearchParams, handles cycles; Blob/File/Promise/functions by reference; Symbol becomes `undefined`; a `__proto__` own key is dropped. |
 | `json` | `safeJsonParse`, `safeJsonStringify`, `parseAndValidate(raw, guard \| standardSchema)`, `isJson`, `isJsonObject`, `isJsonArray`, `isJsonPrimitive`, `defineDiscriminated<T>({ name, property?, variants })` | Codes `Json.SyntaxError`, `Json.ValidationError` (a number that parses to ±Infinity), `Json.StringifyFailed`, `Json.TypeValidationError`; Standard Schema issues are `<path>.Invalid`. `isJsonObject` accepts plain objects only. `defineDiscriminated` gives `{ name, property, wireNames, decode, parse, encode }`; the discriminator defaults to `'$type'`; each variant has `decode(fields) => Result`, plus optional `wire`, `aliases` and `encode`. It decodes to `{ type: K } & T[K]` per variant. Failures (Validation): `Json.NotAnObject`, `Json.MissingDiscriminator`, `Json.UnknownDiscriminator`. Matching is case-sensitive. A repeated wire name or alias, or no variants, throws `TypeError`. Pass `T` explicitly. |
 | `string` | `toPascalCase`, `toCamelCase`, `toKebabCase`, `toSnakeCase`, `toMacroCase`, `toTrainCase`, `toTitleCase`, `toUnderscoreCamelCase` | Import from `tsentials/string`. Unicode-aware word splitting; handles runs like `XMLParser`. |
@@ -422,7 +489,7 @@ Do not use these in new code. They still work in 4.x. Each carries a `@deprecate
 
 ## Testing
 
-Vitest. `npm test` runs 3912 tests in 108 files: 3905 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). Test files mirror `src/` under `tests/`. `examples/idempotency-*` are excluded from vitest; they run against real servers.
+Vitest. `npm test` runs 4163 tests in 120 files: 4156 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis or PostgreSQL).
 
 ## Publishing
 
