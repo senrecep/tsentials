@@ -103,11 +103,12 @@ console.log(codes(RuleEngine.evaluate(RuleEngine.if(false, isAdult, hasEmail), a
 
 ### Typed combinators
 
-`linearTyped`, `andTyped`, `orTyped`, `ifTyped` and their `…Async` versions take typed rules and return a typed rule.
+`linearTyped`, `andAllTyped`, `orTyped`, `ifTyped` and their `…Async` versions take typed rules and return a typed rule.
 
-- `andTyped` runs every rule, collects all errors, and on success carries the first rule's value.
+- `andAllTyped` runs every rule, collects all errors, and on success carries the first rule's value.
 - `orTyped` carries the value of the first rule that passes.
-- `linearTyped` stops at the first failure and carries the last rule's value. Pick `andTyped` to report every error, `linearTyped` when later rules must not run after a failure.
+- `linearTyped` stops at the first failure and carries the last rule's value. Pick `andAllTyped` to report every error, `linearTyped` when later rules must not run after a failure.
+- `andTyped` is the deprecated name of `andAllTyped` (removed in 6.0, see docs/MIGRATION-6.md).
 - `ifTyped(cond, onTrue, onFalse?)` returns the chosen branch's result. Without `onFalse`, a failing condition returns its own failure.
 
 ```ts

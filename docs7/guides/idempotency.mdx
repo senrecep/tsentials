@@ -397,7 +397,7 @@ const order = { item: 'book' };
 
 const init = withIdempotencyKey({ method: 'POST', body: JSON.stringify(order) }); // one key, reused by every retry
 const policy = ResiliencePolicy.create<Order>()
-  .withRetry({ maxAttempts: 3, shouldRetry: idempotentRetryClassifier('POST', true) })
+  .withRetry({ maxRetries: 3, shouldRetry: idempotentRetryClassifier('POST', true) })
   .withTimeout(10_000);
 
 const created = await policy.execute((signal) => fetchResult.send<Order>('https://api.example/orders', { ...init, signal }));

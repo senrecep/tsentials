@@ -36,6 +36,55 @@ export type VoidResult = Result<void>;
 // biome-ignore lint/suspicious/noConfusingVoidType: void is required here to match the Result<void> type
 const _success = Object.freeze({ ok: true as const, value: undefined as void });
 
+/** A failed Result, as narrowed by `!r.ok` or {@link Result.isFailure}. */
+type Failure = { readonly ok: false; readonly errors: readonly AppError[] };
+
+/**
+ * Returns the first error of a failed Result. Narrow the result first (`if (!r.ok)` or
+ * `Result.isFailure(r)`).
+ */
+function firstError(result: Failure): AppError;
+/**
+ * Returns the first error, or the Unexpected error `Result.NoFirstError` on a success.
+ *
+ * In 6.0 this signature returns `AppError | undefined`: `undefined` on a success. Narrow the
+ * result first, or read the error with `?.` (`Result.firstError(r)?.code`), so the code keeps
+ * compiling. See docs/MIGRATION-6.md.
+ */
+function firstError<T>(result: Result<T>): AppError;
+function firstError<T>(result: Result<T>): AppError {
+  if (result.ok)
+    return Err.unexpected(
+      'Result.NoFirstError',
+      'First error cannot be retrieved from a successful Result.',
+    );
+  return result.errors[0] ?? Err.unexpected('Result.Empty', 'No errors found.');
+}
+
+/**
+ * Returns the last error of a failed Result. Narrow the result first (`if (!r.ok)` or
+ * `Result.isFailure(r)`).
+ */
+function lastError(result: Failure): AppError;
+/**
+ * Returns the last error, or the Unexpected error `Result.NoLastError` on a success.
+ *
+ * In 6.0 this signature returns `AppError | undefined`: `undefined` on a success. Narrow the
+ * result first, or read the error with `?.` (`Result.lastError(r)?.code`), so the code keeps
+ * compiling. See docs/MIGRATION-6.md.
+ */
+function lastError<T>(result: Result<T>): AppError;
+function lastError<T>(result: Result<T>): AppError {
+  if (result.ok)
+    return Err.unexpected(
+      'Result.NoLastError',
+      'Last error cannot be retrieved from a successful Result.',
+    );
+  return (
+    result.errors[result.errors.length - 1] ?? Err.unexpected('Result.Empty', 'No errors found.')
+  );
+}
+
 export const Result = {
   // ─── FACTORIES ────────────────────────────────────────────────────────────
 
@@ -135,25 +184,9 @@ export const Result = {
 
   // ─── ERROR ACCESSORS ──────────────────────────────────────────────────────
 
-  firstError<T>(result: Result<T>): AppError {
-    if (result.ok)
-      return Err.unexpected(
-        'Result.NoFirstError',
-        'First error cannot be retrieved from a successful Result.',
-      );
-    return result.errors[0] ?? Err.unexpected('Result.Empty', 'No errors found.');
-  },
+  firstError,
 
-  lastError<T>(result: Result<T>): AppError {
-    if (result.ok)
-      return Err.unexpected(
-        'Result.NoLastError',
-        'Last error cannot be retrieved from a successful Result.',
-      );
-    return (
-      result.errors[result.errors.length - 1] ?? Err.unexpected('Result.Empty', 'No errors found.')
-    );
-  },
+  lastError,
 
   // ─── CONDITIONAL CREATION ─────────────────────────────────────────────────
 
@@ -866,6 +899,9 @@ export const Result = {
 
   /**
    * Same as {@link Result.sequenceAsync}.
+   *
+   * @deprecated Use {@link Result.sequenceAsync}. In 6.0, `Result.sequence` becomes sync: it
+   * takes Results, not promises. See docs/MIGRATION-6.md.
    */
   async sequence<T>(
     promises: ReadonlyArray<PromiseLike<Result<T>>>,

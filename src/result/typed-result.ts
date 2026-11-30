@@ -280,7 +280,7 @@ export const TypedResult = {
 
   /**
    * Returns all values in order, or the first failure. Later results are not read.
-   * `TypedResult.sequence` takes results; `Result.sequence` takes promises.
+   * `TypedResult.sequence` takes results; `Result.sequenceAsync` takes promises.
    */
   sequence<T, E extends TypedError>(
     results: ReadonlyArray<TypedResult<T, E>>,

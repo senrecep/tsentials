@@ -644,3 +644,17 @@ describe('retry with delay 0 yields between attempts', () => {
     expect(attempts).toBeLessThan(100);
   });
 });
+
+describe('ResiliencePolicy.withRetry maxRetries', () => {
+  it('throws a TypeError when maxRetries and maxAttempts are both set', () => {
+    expect(() => ResiliencePolicy.create().withRetry({ maxRetries: 1, maxAttempts: 1 })).toThrow(
+      TypeError,
+    );
+  });
+
+  it('accepts backoff in place of the deprecated exponentialBackoff', () => {
+    expect(() =>
+      ResiliencePolicy.create().withRetry({ maxRetries: 1, backoff: 'constant' }),
+    ).not.toThrow();
+  });
+});

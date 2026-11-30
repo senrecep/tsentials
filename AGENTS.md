@@ -11,7 +11,7 @@ This file is the guide for coding agents working in this repository. For depth o
 - Every TypeScript example in README.md, `docs/`, `examples/*/README.md` and the agent skills must type-check and run. `npm run check:docs` checks them against the built package. Use ```` ```ts no-run ```` for code that needs a network or a database (type-checked only) and ```` ```ts ignore ```` for fragments and signatures.
 - `docs7/` is generated. Never edit it by hand. Run `npm run docs7` after changing README.md, `docs/`, an example README or a skill.
 - Do not bump the version or edit CHANGELOG.md by hand. release-please does both.
-- Deprecated APIs: `ResultChain` and `chain()` are deprecated in 5.x and will be removed in 6.0. Do not use them in new code, docs or examples; `docs/MIGRATION-6.md` names the replacement for every method. Do not bring back an API removed in 5.0 (see [Removed in 5.0](#removed-in-50)). Use its replacement from that list or from `docs/MIGRATION-5.md`. When you deprecate something, add a `@deprecated` JSDoc tag that names the replacement, and add before and after code to the migration guide of the next major version.
+- Deprecated APIs: 5.x deprecates `ResultChain` and `chain()`, `Result.sequence`, `RuleEngine.andTyped(Async)` and the resilience `maxAttempts` option; 6.0 removes them. Do not use them in new code, docs or examples; `docs/MIGRATION-6.md` names the replacement for each. Do not bring back an API removed in 5.0 (see [Removed in 5.0](#removed-in-50)). Use its replacement from that list or from `docs/MIGRATION-5.md`. When you deprecate something, add a `@deprecated` JSDoc tag that names the replacement, and add before and after code to the migration guide of the next major version.
 
 ## Commands
 
@@ -115,7 +115,8 @@ await Result.tryAsync((signal) => load(signal), { signal })
 Result.fromJSON<T>(json)   // { ok, value } | { ok, errors } or { isSuccess/isFailure, value, errors }; bad shape → 'Result.InvalidJson'
 
 // Inspect
-Result.isSuccess(r); Result.isFailure(r); Result.firstError(r); Result.lastError(r)
+Result.isSuccess(r); Result.isFailure(r)
+Result.firstError(r); Result.lastError(r)   // AppError on a narrowed failure; on a plain Result write ?. (6.0: undefined on success)
 Result.equals(a, b, eq?)   // successes: eq or ===; failures: same length, Err.equals pairwise in order
 
 // Pipeline (sync; most have an ...Async variant)
@@ -139,7 +140,7 @@ Result.unwrapOr(r, d); Result.unwrapOrElse(r, (errs) => d); Result.deconstruct(r
 Result.and([r1, r2])        // Result<T[]>, collects all errors
 Result.or([r1, r2])         // first success, else all errors
 Result.combine(r1, r2, r3)  // Result<[T1, T2, T3]>
-Result.traverse(items, fn); Result.sequence(results); Result.partition(results); Result.flatten(rr)
+Result.traverse(items, fn); await Result.sequenceAsync(promises); Result.partition(results); Result.flatten(rr)
 await Result.traverseAsync(items, async (item, signal) => r, { concurrency: 4, signal })  // sequential by default, keeps order
 Result.always(r, fn)
 
@@ -176,7 +177,7 @@ equals(a, b, { value?: Eq, error?: Eq })   // default ===, Err.equals for two Ap
 
 - `recover` drops the handled kind only when `type` is one literal; a union or wide `type` keeps every kind (`RecoveredError<E, K>`).
 - `match` needs literal error `type` values; `type: string`, or an error type named `ok`, does not compile. Use `TypedResult.is` instead.
-- `TypedResult.sequence` takes results; `Result.sequence` takes promises.
+- `TypedResult.sequence` takes results; `Result.sequenceAsync` takes promises. `Result.sequence` is a deprecated alias of `sequenceAsync`; in 6.0 it becomes sync and takes results.
 - `fromJSON` needs explicit `<T, E>`. A bad envelope, or an error decoder that returns no object with a string `type`, is the Validation failure `TypedResult.InvalidJson`; an unknown case is `TypedResult.UnknownCase`. `success(undefined)` does not survive `JSON.stringify`.
 - `traverseAsync` is sequential by default and keeps order. After a failure it starts no new item and answers the earliest failure. A caller abort rejects with `signal.reason`.
 
@@ -245,8 +246,9 @@ RuleEngine.and(r1, r2)      // all must pass, stops at the first failure
 RuleEngine.andAll(r1, r2)   // all must pass, collects every error
 RuleEngine.or(r1, r2)
 RuleEngine.if(cond, then, else?)   // cond: Rule | boolean; false with no else → ok
-RuleEngine.andTyped / linearTyped / orTyped / ifTyped   // andTyped collects all errors, keeps the FIRST value;
-                                                        // linearTyped stops at the first failure, keeps the LAST value
+RuleEngine.andAllTyped / linearTyped / orTyped / ifTyped   // andAllTyped collects all errors, keeps the FIRST value;
+                                                           // linearTyped stops at the first failure, keeps the LAST value
+                                                           // andTyped is the deprecated name of andAllTyped
 // ...Async variants of each accept sync rules too
 RuleEngine.evaluate(rule, ctx)                      // Result<TResult> (VoidResult for a plain Rule); never throws
 await RuleEngine.evaluateAsync(rule, ctx, { signal })
@@ -333,14 +335,14 @@ Policies are immutable. Each `with...` returns a new policy and adds the strateg
 import { ResiliencePolicy, retryIfFailed } from 'tsentials/resilience';
 
 const policy = ResiliencePolicy.create<User>()
-  .withRetry({ maxAttempts: 3, delay: 200, backoff: 'exponential', useJitter: true, maxDelay: 5_000 })
+  .withRetry({ maxRetries: 3, delay: 200, backoff: 'exponential', useJitter: true, maxDelay: 5_000 })
   .withTimeout(5_000);                                   // per attempt → 'Resilience.Timeout'
 await policy.execute((signal) => fetchResult.get<User>('/users/42', { signal }), { signal });
 await policy.executeValue((signal) => loadPlainValue(signal));
-await retryIfFailed((signal) => loadOrder(id, signal), { maxAttempts: 2, delay: 100 });
+await retryIfFailed((signal) => loadOrder(id, signal), { maxRetries: 2, delay: 100 });
 ```
 
-- `maxAttempts` counts retries (default 3), so the action runs at most `maxAttempts + 1` times. `delay` default 1000 ms. `backoff`: `'constant' | 'linear' | 'exponential'` (default exponential).
+- `maxRetries` counts retries (default 3), so the action runs at most `maxRetries + 1` times. `maxAttempts` is its deprecated name; setting both throws `TypeError`. `delay` default 1000 ms. `backoff`: `'constant' | 'linear' | 'exponential'` (default exponential).
 - `useJitter` (default false) multiplies each backoff by a random factor in [0.75, 1.25). `maxDelay` caps the delay after jitter.
 - A failure with `retryAfterMs` metadata waits `max(backoff, min(retryAfterMs, maxRetryAfterMs))`; `maxRetryAfterMs` default 30 000. That wait is not jittered.
 - Retryable: a failure whose first error is not Validation, NotFound, Unauthorized, Forbidden or Domain, and any thrown value.
@@ -529,7 +531,7 @@ These were deprecated in 4.3 and are gone in 5.0. Do not use them or add them ba
 
 ## Testing
 
-Vitest. `npm test` runs 3879 tests in 115 files: 3872 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis, PostgreSQL, and SQL Server for `outbox-sql`); the CI `examples` job runs them against Redis 7, PostgreSQL 17 and SQL Server 2022.
+Vitest. `npm test` runs 3886 tests in 115 files: 3879 pass and 7 are skipped by design (the store contract's `extend` scenarios for a store without `extend`). The `node:sqlite` tests (outbox, outbox-sql, db, SQL idempotency store) are skipped below Node 22.13. Test files mirror `src/` under `tests/`. `examples/` (`idempotency-redis`, `idempotency-sql`, `outbox-sql`) is excluded from vitest; each runs against a real server (Redis, PostgreSQL, and SQL Server for `outbox-sql`); the CI `examples` job runs them against Redis 7, PostgreSQL 17 and SQL Server 2022.
 
 `tests/vectors/` holds golden wire vectors: JSON files with fixed inputs and the exact outputs other systems read (ErrorType values, `Err.toJSON`/`fromJSON`, HTTP status mapping, `Retry-After`, enum wire names, `uuidv5`, idempotency keys, problem+json bodies), checked by `tests/vectors/vectors.test.ts`. A vector change is a wire-format change and needs an entry in `docs/BEHAVIOUR-CHANGES.md`. `benchmarks/` imports `tsentials/...` through `benchmarks/tsconfig.json`; `vitest run` does not pick up `*.bench.ts` files.
 

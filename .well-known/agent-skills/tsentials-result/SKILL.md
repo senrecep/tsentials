@@ -42,7 +42,7 @@ const failed = Result.failure<number>(
 
 if (ok.ok) console.log(ok.value); // 42
 if (!failed.ok) console.log(failed.errors.map((e) => e.code)); // [ 'Name.Empty', 'Email.Invalid' ]
-console.log(Result.firstError(failed).description); // Name is required.
+console.log(Result.firstError(failed)?.description); // Name is required.
 console.log(Result.successIf(17 >= 18, 'adult', Err.validation('Age.Invalid', 'Must be 18+')).ok); // false
 console.log(Result.ok().ok); // true
 ```
@@ -124,7 +124,7 @@ import { Result } from 'tsentials/result';
 const failed = await Result.tryAsync(async () => {
   throw new Error('disk full');
 });
-console.log(Result.firstError(failed).code); // Error
+console.log(Result.firstError(failed)?.code); // Error
 
 const ctrl = new AbortController();
 ctrl.abort(new Error('user cancelled'));
@@ -209,13 +209,13 @@ import { Maybe } from 'tsentials/maybe';
 import { maybeToResult, Result, resultToMaybe } from 'tsentials/result';
 
 const found = maybeToResult(Maybe.from<string>(null), Err.notFound('User.NotFound', 'User not found'));
-console.log(Result.firstError(found).code); // User.NotFound
+console.log(Result.firstError(found)?.code); // User.NotFound
 console.log(Maybe.getOrUndefined(resultToMaybe(Result.success(42)))); // 42
 console.log(Maybe.isNone(resultToMaybe(Result.ok()))); // true
 
 const revived = Result.fromJSON<number>(JSON.parse('{"ok":true,"value":3}'));
 console.log(Result.equals(revived, Result.success(3))); // true
-console.log(Result.firstError(Result.fromJSON(JSON.parse('{"value":3}'))).code); // Result.InvalidJson
+console.log(Result.firstError(Result.fromJSON(JSON.parse('{"value":3}')))?.code); // Result.InvalidJson
 ```
 
 ## TypedResult: one typed error
@@ -271,7 +271,7 @@ const reserved = TypedResult.try(
 console.log(reserved); // { ok: false, error: { type: 'OutOfStock', sku: 'b2' } }
 
 // To a Result: an AppError is kept as is; other errors need a mapper.
-console.log(Result.firstError(TypedResult.toResult(place('gone'), (e) => (e.type === 'OutOfStock' ? Err.conflict('Stock', e.sku) : e))).code); // Product.NotFound
+console.log(Result.firstError(TypedResult.toResult(place('gone'), (e) => (e.type === 'OutOfStock' ? Err.conflict('Stock', e.sku) : e)))?.code); // Product.NotFound
 ```
 
 ### Combine and async
@@ -312,7 +312,7 @@ const back = TypedResult.fromJSON<number, NotFoundError>(JSON.parse(text), {
   NotFoundError: (v) => Result.map(Err.fromJSON(v), (e) => e as NotFoundError),
 });
 console.log(back.ok && TypedResult.equals(back.value, r)); // true
-console.log(Result.firstError(TypedResult.fromJSON({ case: 'Nope', value: 1 }, { Success: Result.success })).code); // TypedResult.UnknownCase
+console.log(Result.firstError(TypedResult.fromJSON({ case: 'Nope', value: 1 }, { Success: Result.success }))?.code); // TypedResult.UnknownCase
 ```
 
 - Not an object with exactly the keys `case` (a string) and `value`: Validation failure `TypedResult.InvalidJson`. A case with no decoder: `TypedResult.UnknownCase`. A decoder failure is returned as is.
@@ -437,7 +437,7 @@ These were deprecated in 4.3 and removed in 5.0, also from `ResultChain` and `Re
 
 - `TypedResult` holds one `error`, not `errors`, and its collection functions stop at the first error. Do not pass a `TypedResult` to `Result.*` functions; convert with `TypedResult.toResult`.
 - `TypedResult.match` needs literal error `type` values. With `type: string`, or with an error type named `ok`, the handlers do not compile; use `TypedResult.is` or `isFailure` instead.
-- `TypedResult.sequence` takes results; `Result.sequence` takes promises. `TypedResult.traverse` passes `(item, index)` to `fn`; `traverseAsync` passes `(item, signal)`.
+- `TypedResult.sequence` takes results; `Result.sequenceAsync` takes promises (`Result.sequence` is its deprecated alias). `TypedResult.traverse` passes `(item, index)` to `fn`; `traverseAsync` passes `(item, signal)`.
 - Bind is `Result.then(r, fn)` (static) and `ResultAsync.andThen(fn)` (the deprecated `ResultChain` uses `.bind(fn)`). Never call `.then()` on a `ResultAsync` to bind.
 - Errors use `error.description`, not `.message`. With `noUncheckedIndexedAccess`, read `errors[0]?.code`.
 - `Result.try` exists. `Result.trySync` does not.

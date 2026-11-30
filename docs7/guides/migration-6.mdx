@@ -9,6 +9,10 @@ Each "before" block shows the old call, which will not compile on 6.0. Each "aft
 ## Contents
 
 - [result: ResultChain and chain](#result-resultchain-and-chain)
+- [result: Result.sequence](#result-resultsequence)
+- [result: firstError and lastError on a success](#result-firsterror-and-lasterror-on-a-success)
+- [rules: andTyped and andTypedAsync](#rules-andtyped-and-andtypedasync)
+- [resilience: maxAttempts](#resilience-maxattempts)
 
 ## result: ResultChain and chain
 
@@ -248,4 +252,111 @@ assert.equal(b, 'Item.NotFound');
 // Same result without ResultAsync: match returns the callback's promise
 const c = await Result.match(failed, async (n) => `ok ${n}`, async (errors) => errors[0]?.code);
 assert.equal(c, 'Item.NotFound');
+```
+
+## result: Result.sequence
+
+Why: `Result.sequence` takes promises and returns a promise, while `TypedResult.sequence` and `Maybe.sequence` take plain values and return at once. `Result.sequenceAsync` does the same work under a name that says it is async.
+
+In 6.0, `Result.sequence` comes back as a sync function: it takes `Result<T>[]` and returns `Result<T[]>`, like `Result.and`. Code that still passes promises to it will not compile.
+
+```ts ignore
+const users = await Result.sequence([loadUser(1), loadUser(2)], { signal });
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Result } from 'tsentials/result';
+
+const loadUser = async (id: number) => Result.success({ id });
+
+const users = await Result.sequenceAsync([loadUser(1), loadUser(2)]);
+
+assert.deepEqual(users, { ok: true, value: [{ id: 1 }, { id: 2 }] });
+```
+
+## result: firstError and lastError on a success
+
+Why: on a success, `Result.firstError` and `Result.lastError` return a made-up Unexpected error (`Result.NoFirstError`, `Result.NoLastError`). That error looks like a real failure.
+
+`firstError` and `lastError` stay in 6.0. Called on a failure (after `if (!r.ok)` or `Result.isFailure(r)`), they return `AppError` in 5.x and in 6.0. Called on a plain `Result<T>`, 6.0 returns `AppError | undefined`, and `undefined` on a success. Narrow first, or read the error with `?.`. Both forms compile on 5.x and on 6.0.
+
+```ts ignore
+const code = Result.firstError(result).code;   // a string even on a success: 'Result.NoFirstError'
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err } from 'tsentials/errors';
+import { Result } from 'tsentials/result';
+
+const result: Result<number> = Result.failure(Err.notFound('Item.NotFound', 'No item'));
+
+// Narrow first: AppError, in 5.x and 6.0
+if (!result.ok) assert.equal(Result.firstError(result).code, 'Item.NotFound');
+
+// Or read with ?.: on 6.0 a success gives undefined
+assert.equal(Result.firstError(result)?.code, 'Item.NotFound');
+assert.equal(Result.lastError(result)?.code, 'Item.NotFound');
+```
+
+## rules: andTyped and andTypedAsync
+
+Why: `RuleEngine.and` stops at the first failure and `andAll` collects every error, but `andTyped` collects every error. The new name `andAllTyped` matches `andAll`. The behaviour is the same: every rule runs, all errors are collected, and on success the value is the FIRST rule's value. `linearTyped` stays; it stops at the first failure and keeps the LAST rule's value.
+
+`andTyped` and `andTypedAsync` are removed in 6.0. They do not come back with a new meaning.
+
+```ts ignore
+const rule = RuleEngine.andTyped(toAge, checkAdult);
+const asyncRule = RuleEngine.andTypedAsync(toAge, checkAdult);
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err } from 'tsentials/errors';
+import { Result } from 'tsentials/result';
+import { RuleEngine } from 'tsentials/rules';
+
+type Person = { age: number };
+const toAge = (p: Person) => Result.success(p.age);
+const checkAdult = (p: Person) =>
+  Result.successIf(p.age >= 18, p.age, Err.validation('Age.TooYoung', 'Too young'));
+
+const rule = RuleEngine.andAllTyped(toAge, checkAdult);
+const asyncRule = RuleEngine.andAllTypedAsync(toAge, checkAdult);
+
+assert.deepEqual(rule({ age: 30 }), { ok: true, value: 30 });
+assert.equal((await asyncRule({ age: 10 })).ok, false);
+```
+
+## resilience: maxAttempts
+
+Why: in `withRetry` and `retryIfFailed`, `maxAttempts` counts retries, so the action runs `maxAttempts + 1` times. In the outbox processor, `maxAttempts` counts every run. `maxRetries` names what the resilience option counts. The value means the same, so only the name changes.
+
+Setting both `maxRetries` and `maxAttempts` throws a `TypeError` (`retryIfFailed` rejects with it). The outbox `maxAttempts` option does not change.
+
+```ts ignore
+const policy = ResiliencePolicy.create<number>().withRetry({ maxAttempts: 2, delay: 10 });
+const result = await retryIfFailed(load, { maxAttempts: 2, delay: 10 });
+```
+
+```ts
+import assert from 'node:assert/strict';
+import { Err } from 'tsentials/errors';
+import { ResiliencePolicy, retryIfFailed } from 'tsentials/resilience';
+import { Result } from 'tsentials/result';
+
+let runs = 0;
+const load = async () => {
+  runs++;
+  return Result.failure<number>(Err.unexpected('Load.Failed', 'Load failed'));
+};
+
+const policy = ResiliencePolicy.create<number>().withRetry({ maxRetries: 2, delay: 10 });
+await policy.execute(load);
+assert.equal(runs, 3); // the first run and 2 retries
+
+runs = 0;
+await retryIfFailed(load, { maxRetries: 2, delay: 10 });
+assert.equal(runs, 3);
 ```

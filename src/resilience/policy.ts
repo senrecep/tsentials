@@ -84,7 +84,7 @@ function retryHandle(
  *
  * @example
  * const policy = ResiliencePolicy.create()
- *   .withRetry({ maxAttempts: 3, delay: 200 })
+ *   .withRetry({ maxRetries: 3, delay: 200 })
  *   .withTimeout(5_000);
  *
  * const user = await policy.execute(signal => fetchResult.get<User>('/users/42', { signal }));
@@ -116,8 +116,8 @@ export class ResiliencePolicy<T = never> {
    * 4 s). `useJitter` scales each backoff by a random factor in [0.75, 1.25); `maxDelay` caps it.
    * A failure with `retryAfterMs` metadata waits at least that long, capped at
    * `maxRetryAfterMs` (default 30 s).
-   * @throws RangeError for `maxAttempts < 1`, or `delay` / `maxRetryAfterMs` / `maxDelay` outside
-   * 0 … 1 day.
+   * @throws RangeError for `maxRetries < 1`, or `delay` / `maxRetryAfterMs` / `maxDelay` outside
+   * 0 … 1 day. TypeError when both `maxRetries` and the deprecated `maxAttempts` are set.
    */
   withRetry(options?: RetryOptions): ResiliencePolicy<T> {
     return this.add(
@@ -173,11 +173,11 @@ export class ResiliencePolicy<T = never> {
  * Retries `operation` while it returns a retryable failure or throws.
  * Unauthorized, Forbidden, NotFound, Validation and Domain failures are not retried (unless a custom
  * `shouldRetry` says so). An abort of `options.signal` is never retried and rejects the returned
- * promise with the abort reason. `maxAttempts` counts RETRIES: the operation runs at most
- * `maxAttempts + 1` times.
+ * promise with the abort reason. `maxRetries` counts RETRIES: the operation runs at most
+ * `maxRetries + 1` times.
  *
  * @example
- * const result = await retryIfFailed(signal => loadOrder(id, signal), { maxAttempts: 2, delay: 100 });
+ * const result = await retryIfFailed(signal => loadOrder(id, signal), { maxRetries: 2, delay: 100 });
  */
 export function retryIfFailed<T>(
   operation: ResilienceAction<T>,

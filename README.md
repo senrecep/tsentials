@@ -156,7 +156,7 @@ const small = Result.ensure(
   (n) => n > 5,
   (n) => Err.validation('Value.TooSmall', `Value ${n} is too small`),
 );
-console.log(Result.firstError(small).description); // Value 3 is too small
+console.log(Result.firstError(small)?.description); // Value 3 is too small
 
 // thenEnsure runs a Result-returning check and keeps the original value.
 const checkQuota = (n: number) => (n < 10 ? Result.ok() : Result.failure(Err.conflict('Quota.Full', 'Full')));
@@ -202,7 +202,7 @@ const missing = Err.notFound('User.NotFound', 'No user');
 // compensate recovers from any failure and receives all errors.
 console.log(Result.compensate(Result.failure<number>(invalid), () => Result.success(-1))); // { ok: true, value: -1 }
 const both = Result.failureFrom<string>([invalid, missing]);
-console.log(Result.compensate(both, () => Result.success(Result.firstError(both).code)));
+console.log(Result.compensate(both, () => Result.success(Result.firstError(both)?.code)));
 // { ok: true, value: 'Name.Empty' }
 
 // recover scans ALL errors; the first error matching the ErrorType or predicate goes to fn.
@@ -211,7 +211,7 @@ console.log(guest); // { ok: true, value: 'guest' }
 
 // mapEachError maps every error in order; mapError maps the whole array.
 const wrapped = Result.mapEachError(Result.failure(missing), (e) => Err.with(e, { code: `Api.${e.code}` }));
-console.log(Result.firstError(wrapped).code); // Api.User.NotFound
+console.log(Result.firstError(wrapped)?.code); // Api.User.NotFound
 
 console.log(Result.unwrapOr(Result.failure<number>(missing), 0)); // 0
 console.log(Result.unwrapOrElse(Result.failure<number>(missing), (errs) => errs.length)); // 1
@@ -276,7 +276,7 @@ const name = await fromAsync(fetchUser(1))
 console.log(name); // ALICE
 
 const missing = await fromAsync(fetchUser(2)).map((u) => u.name);
-console.log(Result.firstError(missing).code); // User.NotFound
+console.log(Result.firstError(missing)?.code); // User.NotFound
 
 // Async variants on the namespace
 const loaded = await Result.thenAsync(Result.success(1), fetchUser);
@@ -600,7 +600,7 @@ console.log(codes(asyncResult)); // User.Inactive
 - An empty rule list fails with the `Validation` code `EMPTY_RULE_ARRAY`, in every combinator, sync and async.
 - Every combinator node is guarded: a throwing rule becomes `Rule.EvaluationFailed` (`Unexpected`), so `or` can still pass on a later child and `if` takes the else branch.
 - Async: `andAsync`, `andAllAsync`, `orAsync`, `ifAsync`. `AsyncRule<T>` is `(ctx, signal?) => Promise<VoidResult>`. With `{ signal }`, a caller abort rejects `evaluateAsync` (see [Cancellation](#cancellation-abortsignal)).
-- Typed rules return a value. `andTyped` runs every rule, collects all errors and keeps the first rule's value. `linearTyped` stops at the first failure and keeps the last rule's value. `ifTyped(cond, then, else?)` and `ifTypedAsync` return the condition's failure when there is no else. `evaluate` on a typed rule returns its `Result<T>`.
+- Typed rules return a value. `andAllTyped` runs every rule, collects all errors and keeps the first rule's value (`andTyped` is its deprecated name). `linearTyped` stops at the first failure and keeps the last rule's value. `ifTyped(cond, then, else?)` and `ifTypedAsync` return the condition's failure when there is no else. `evaluate` on a typed rule returns its `Result<T>`.
 
 ---
 
@@ -660,7 +660,7 @@ console.log(Result.fromJSON<number>({ ok: true, value: 5 })); // { ok: true, val
 const r = Result.try(() => {
   throw new DomainError(Err.conflict('Order.Shipped', 'Order is already shipped'));
 });
-console.log(Result.firstError(r).code); // Order.Shipped
+console.log(Result.firstError(r)?.code); // Order.Shipped
 ```
 
 `ErrorType.Domain` (from `Err.domain`) is an error type; the `DomainError` class is an `Error` you throw to carry errors of any type. `AppError<K>` takes the type as a parameter: `NotFoundError`, `ValidationError`, `DomainKindError` and the other aliases are `AppError<'NotFound'>` and so on (the Domain alias is not called `DomainError`, which is the class). `Err.with` and `Err.combine` return the wide `AppError`.
@@ -1121,12 +1121,12 @@ import { safeJsonParse, safeJsonStringify, parseAndValidate, isJson, isJsonObjec
 
 const parsed = safeJsonParse('{"name":"Alice","age":30}');
 console.log(parsed); // { ok: true, value: { name: 'Alice', age: 30 } }
-console.log(Result.firstError(safeJsonParse('{bad')).code); // Json.SyntaxError
+console.log(Result.firstError(safeJsonParse('{bad'))?.code); // Json.SyntaxError
 
 console.log(safeJsonStringify({ id: 1, tags: ['a'] })); // { ok: true, value: '{"id":1,"tags":["a"]}' }
 const cyclic: { [key: string]: Json } = {};
 cyclic['self'] = cyclic;
-console.log(Result.firstError(safeJsonStringify(cyclic)).code); // Json.StringifyFailed
+console.log(Result.firstError(safeJsonStringify(cyclic))?.code); // Json.StringifyFailed
 
 interface User {
   name: string;
@@ -1136,7 +1136,7 @@ const isUser = (v: unknown): v is User => isJsonObject(v) && typeof v['name'] ==
 
 const user = parseAndValidate<User>('{"name":"Alice","age":30}', isUser);
 console.log(user.ok && user.value.name); // Alice
-console.log(Result.firstError(parseAndValidate<User>('{"name":1}', isUser)).code); // Json.TypeValidationError
+console.log(Result.firstError(parseAndValidate<User>('{"name":1}', isUser))?.code); // Json.TypeValidationError
 
 console.log(isJsonPrimitive('hello'), isJsonArray([1, 2])); // true true
 console.log(isJsonObject({ a: 1 }), isJsonObject(new Date())); // true false
@@ -1215,7 +1215,7 @@ const parsed = ShapeJson.parse('{"$type":"rectangle","w":2,"h":3}');
 console.log(parsed.ok && parsed.value); // { w: 2, h: 3, type: 'rect' }
 console.log(parsed.ok && area(parsed.value)); // 6
 console.log(ShapeJson.encode({ type: 'circle', radius: 1 })); // { '$type': 'circle', radius: 1 }
-console.log(Result.firstError(ShapeJson.decode({ $type: 'hexagon' })).description);
+console.log(Result.firstError(ShapeJson.decode({ $type: 'hexagon' }))?.description);
 // Unknown Shape '$type' value 'hexagon'. Allowed: circle, rectangle.
 ```
 
@@ -1555,7 +1555,7 @@ console.log(checked.ok); // true
 - A policy is immutable. Each `with…` returns a new policy and adds its strategy inside the previous ones, so the first one added is the outermost. `withFallback` is always outermost.
 - `execute` never rejects, except with the caller's abort reason.
 - A failure is retried when its first error is not `Validation`, `Domain`, `NotFound`, `Unauthorized` or `Forbidden`. Thrown values are retried too.
-- `maxAttempts` counts retries, so the action runs at most `maxAttempts + 1` times.
+- `maxRetries` counts retries, so the action runs at most `maxRetries + 1` times. (`maxAttempts` is the deprecated name of the same option.)
 
 ```ts
 import { ResiliencePolicy, retryIfFailed } from 'tsentials/resilience';
@@ -1569,7 +1569,7 @@ const flaky = async (signal: AbortSignal) => {
 };
 
 const policy = ResiliencePolicy.create<string>()
-  .withRetry({ maxAttempts: 3, delay: 10 }) // defaults: 3 retries, 1000 ms, exponential
+  .withRetry({ maxRetries: 3, delay: 10 }) // defaults: 3 retries, 1000 ms, exponential
   .withTimeout(5_000); // per attempt; failure code 'Resilience.Timeout'
 
 console.log(await policy.execute(flaky), calls); // { ok: true, value: 'data' } 3
@@ -1586,7 +1586,7 @@ await retryIfFailed(
     validationCalls++;
     return Result.failure(Err.validation('Bad.Input', 'bad'));
   },
-  { maxAttempts: 2, delay: 10 },
+  { maxRetries: 2, delay: 10 },
 );
 console.log(validationCalls); // 1
 ```
@@ -1632,7 +1632,7 @@ async function throughBreaker<T>(action: (signal: AbortSignal) => Promise<Result
 }
 
 const user = await ResiliencePolicy.create()
-  .withRetry({ maxAttempts: 3, delay: 200 })
+  .withRetry({ maxRetries: 3, delay: 200 })
   .execute((signal) => throughBreaker((s) => fetchResult.get<{ id: number }>('/users/42', { signal: s }), signal));
 ```
 
@@ -1661,7 +1661,7 @@ console.log(first.items.map((o) => o.id)); // [ 5, 4 ]
 const next = Result.unwrap(keysetPaginate(orders, { limit: 2, after: first.nextCursor! }, byNewest));
 console.log(next.items.map((o) => o.id)); // [ 3, 2 ]
 
-console.log(Result.firstError(keysetPaginate(orders, { limit: 2, after: 'garbage' }, byNewest)).code); // KeysetPagination.InvalidCursor
+console.log(Result.firstError(keysetPaginate(orders, { limit: 2, after: 'garbage' }, byNewest))?.code); // KeysetPagination.InvalidCursor
 ```
 
 - `paginate` clamps `pageNumber` and `pageSize` (`pageSize` at most 100). With `includeTotalCount: false`, `totalCount` is `-1`.
@@ -1733,9 +1733,9 @@ const mediator = createMediator<Requests>({ behaviors: [exceptionHandlingBehavio
 
 console.log(await mediator.send('GetUser', { id: 1 })); // { ok: true, value: { id: 1, name: 'Alice' } }
 const missing = await mediator.send('GetUser', { id: 2 });
-console.log(Result.firstError(missing).code); // User.NotFound
+console.log(Result.firstError(missing)?.code); // User.NotFound
 const invalid = await mediator.send('GetUser', { id: -1 });
-console.log(Result.firstError(invalid).code); // Id.Invalid
+console.log(Result.firstError(invalid)?.code); // Id.Invalid
 ```
 
 - `send(name, request, { signal })` returns a `Promise<Result<T>>`. It rejects when no handler is registered, and `register` throws on a duplicate name.
