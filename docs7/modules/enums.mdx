@@ -19,6 +19,8 @@ import { defineEnum, enumValueErrorToAppError } from 'tsentials/enums';
 import type { EnumMember, EnumDefinition, EnumParseOptions, EnumNaming, EnumValueError } from 'tsentials/enums';
 ```
 
+The naming helpers `convertEnumName`, `toCamelCaseName` and `toSeparated` are deprecated and will be removed in 5.0. Pick the policy with the `naming` option of `defineEnum`, and read a wire name with `format(member)` or `wireNames`.
+
 ## Define
 
 ```ts
@@ -114,6 +116,21 @@ const Status = defineEnum('Status', { Pending: {}, Active: 'on', Unknown: { fall
 const json = JSON.stringify([Status.format('Active'), 'archived']);
 const read = (JSON.parse(json) as string[]).map((text) => Status.parse(text, { mode: 'data' }));
 console.log(read.map((r) => (r.ok ? r.value : 'failed')).join(', ')); // Active, Unknown
+```
+
+## Standard Schema
+
+Every definition has a `'~standard'` property (vendor `tsentials`), so it is a Standard Schema. Strings go through `parse` and numbers through `parseNumber`, both in input mode. Other values are rejected. A failure becomes one issue with the error description as its message. `fromStandardSchema` then reports the code `Invalid`, not `Enum.InvalidValue`, and drops the enum metadata (`enumType`, `value`, `allowedValues`). Call `parse` when you need the specific code.
+
+```ts
+import { defineEnum } from 'tsentials/enums';
+import { fromStandardSchema } from 'tsentials/validation';
+
+const Color = defineEnum('Color', { Red: {}, Green: {} });
+console.log(Color['~standard'].validate('green')); // { value: 'Green' }
+console.log(fromStandardSchema(Color, 1)); // { ok: true, value: 'Green' }
+const bad = fromStandardSchema(Color, 'blue');
+if (!bad.ok) console.log(bad.errors[0]?.code); // Invalid
 ```
 
 ## Gotchas

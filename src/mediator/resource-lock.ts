@@ -3,7 +3,11 @@ import { throwIfAborted } from '../result/index.js';
 
 const INT32_MAX = 2_147_483_647;
 
-/** Releases a lock. Releasing twice is a no-op. */
+/**
+ * Releases a lock. Releasing twice is a no-op.
+ *
+ * @deprecated Write a small `GenericBehavior` over async-mutex (one process) or redlock or `pg_advisory_xact_lock` (several processes), as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
+ */
 export interface LockHandle {
   release(): void | Promise<void>;
 }
@@ -12,6 +16,8 @@ export interface LockHandle {
  * Named lock over a resource key. Releasing the returned handle
  * releases the lock. Implementations that need a numeric key should derive it with a
  * stable hash (for example FNV-1a 64 over the UTF-8 bytes of the key).
+ *
+ * @deprecated Write a small `GenericBehavior` over async-mutex (one process) or redlock or `pg_advisory_xact_lock` (several processes), as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
  */
 export interface ResourceLock {
   /**
@@ -24,7 +30,11 @@ export interface ResourceLock {
   tryAcquire(key: string, signal?: AbortSignal): Promise<Maybe<LockHandle>>;
 }
 
-/** Thrown when a lock is not acquired in time. */
+/**
+ * Thrown when a lock is not acquired in time.
+ *
+ * @deprecated Write a small `GenericBehavior` over async-mutex (one process) or redlock or `pg_advisory_xact_lock` (several processes), as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
+ */
 export class LockTimeoutError extends Error {
   // Deliberately not 'TimeoutError': that name is treated as an abort by isAbortError.
   override readonly name = 'LockTimeoutError';
@@ -38,6 +48,8 @@ export class LockTimeoutError extends Error {
 
 /**
  * Formats milliseconds as `[-][d.]hh:mm:ss[.fffffff]` for log and error messages.
+ *
+ * @deprecated Format durations in your own code. Removed in 5.0.
  */
 export function formatDuration(ms: number): string {
   let ticks = Math.round(ms * 10_000);
@@ -79,6 +91,8 @@ function validateKey(key: string): void {
  * {@link ResourceLock} for a single process: one FIFO queue per key, removed when no caller
  * holds or waits for it. It does not coordinate several
  * processes. The lock is not reentrant: acquiring a key you already hold waits for yourself.
+ *
+ * @deprecated Write a small `GenericBehavior` over async-mutex (one process) or redlock or `pg_advisory_xact_lock` (several processes), as shown in docs/MEDIATOR-RECIPES.md. Removed in 5.0.
  */
 export class InProcessResourceLock implements ResourceLock {
   readonly #entries = new Map<string, Entry>();

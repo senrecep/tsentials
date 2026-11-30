@@ -1,6 +1,6 @@
 ---
 name: tsentials-http
-description: Use when making HTTP calls that return Result<T> instead of throwing, or answering HTTP requests on the server with tsentials. Client side covers fetchResult (get/post/put/patch/delete/send), RequestBuilder (headers, query, route placeholders, json/raw body, timeout, signal, responseType, idempotencyKey, send<T>()), status-to-AppError mapping (httpStatusToError, httpStatusToErrorType, problemDetailsToErrors, extractErrorDescription), retry metadata and idempotentRetryClassifier. Server side covers problem+json responses (toProblemDetails, toProblemResponse, resultToResponse), conditional requests (computeETag, formatETag, notModified for 304, checkIfMatch for 412/428), isBlockedAddress for SSRF checks, and HttpCodes constants.
+description: Use when making HTTP calls that return Result<T> instead of throwing, or answering HTTP requests on the server with tsentials. Client side covers fetchResult (get/post/put/patch/delete/send), RequestBuilder (headers, query, route placeholders, json/raw body, timeout, signal, responseType, idempotencyKey, send<T>()), status-to-AppError mapping (httpStatusToError, httpStatusToErrorType, problemDetailsToErrors, extractErrorDescription), responseToResult (turn a Response from fetch or another client into a Result), retry metadata and idempotentRetryClassifier. Server side covers problem+json responses (toProblemDetails, toProblemResponse, resultToResponse, resultToCreated, resultToNoContent, defaultErrorStatus, instance and traceId), fetch-style handlers (withProblemDetails for thrown errors, readJsonBody), conditional requests (computeETag, formatETag, etagFromVersion, notModified for 304, withValidators, ifMatches, ifMatchVersion, checkIfMatch for 412/428), SSRF checks (isBlockedAddress, checkOutboundUrl, guardedFetch with per-redirect checks), and HttpCodes constants.
 ---
 
 # tsentials/http
@@ -13,17 +13,20 @@ A `fetch` wrapper that returns `Result<T>`, plus server helpers that turn `AppEr
 - Build a request with headers, query parameters, route placeholders and a body.
 - Retry an HTTP call safely, with or without an idempotency key.
 - Answer a server request with problem+json, a 304, or a 412/428 precondition response.
-- Reject private and loopback IP addresses before an outbound request.
+- Turn a `Response` from native `fetch` or another client into a `Result`.
+- Reject private and loopback addresses before an outbound request, including on redirects.
 
 ## Import
 
 ```ts
-import { fetchResult, RequestBuilder, HttpCodes } from 'tsentials/http';
+import { fetchResult, RequestBuilder, HttpCodes, responseToResult } from 'tsentials/http';
 import { httpStatusToError, httpStatusToErrorType, problemDetailsToErrors, extractErrorDescription } from 'tsentials/http';
 import { HttpErrorMetadataKeys, parseRetryAfter, idempotentRetryClassifier, withIdempotencyKey } from 'tsentials/http';
-import { toProblemDetails, toProblemResponse, resultToResponse, rfc9110TypeUri } from 'tsentials/http';
-import { computeETag, formatETag, notModified, checkIfMatch, parseETagList, compareETags, ConditionalErrorCodes } from 'tsentials/http';
-import { isBlockedAddress } from 'tsentials/http';
+import { toProblemDetails, toProblemResponse, resultToResponse, resultToCreated, resultToNoContent, rfc9110TypeUri, defaultErrorStatus } from 'tsentials/http';
+import { withProblemDetails, readJsonBody, CLIENT_CLOSED_REQUEST } from 'tsentials/http';
+import { computeETag, formatETag, etagFromVersion, notModified, withValidators, checkIfMatch, ifMatches, ifMatchVersion } from 'tsentials/http';
+import { parseETagList, compareETags, ConditionalErrorCodes, ConditionalErrors } from 'tsentials/http';
+import { isBlockedAddress, checkOutboundUrl, guardedFetch } from 'tsentials/http';
 ```
 
 ## fetchResult
@@ -68,6 +71,32 @@ How a response becomes a `Result`:
 - A network error is an `Unexpected` failure whose code is the thrown error's class name, such as `TypeError`.
 - An error status is a failure built from the status and the problem+json body. See [Status mapping](#status-mapping).
 - Bodies that are not read are cancelled, so the connection is released.
+
+## responseToResult
+
+`responseToResult<T>(response, options?)` applies the `fetchResult` rules to a `Response` you already have. Pass the response unread. With ky, set `throwHttpErrors: false` so error responses reach it.
+
+```ts ignore
+responseToResult<T>(response: Response, options?: {
+  responseType?: 'json' | 'text' | 'blob' | 'arrayBuffer'; // default 'json'
+  allowEmptyBody?: boolean; // empty JSON body → success(undefined) instead of NotFound
+  signal?: AbortSignal;     // aborted → a failed body read rejects instead of failing
+}): Promise<Result<T>>
+```
+
+```ts
+import { responseToResult } from 'tsentials/http';
+
+const res = new Response(JSON.stringify({ title: 'Conflict', detail: 'Version 3 is stale.' }), {
+  status: 409,
+  headers: { 'content-type': 'application/problem+json' },
+});
+const r = await responseToResult<{ id: number }>(res);
+console.log(r.ok ? r.value.id : `${r.errors[0]?.code} ${r.errors[0]?.description}`); // Http.409 Version 3 is stale.
+
+const empty = new Response('', { headers: { 'content-type': 'application/json' } });
+console.log((await responseToResult(empty, { allowEmptyBody: true })).ok); // true
+```
 
 ## Timeout and cancellation
 
@@ -248,15 +277,20 @@ The server side of idempotency keys is in `tsentials/idempotency`.
 
 - `toProblemDetails(errors, options?)` builds a plain problem body: `{ type, title, status, detail, ...extensions, errorCodes, errors? }`.
 - `toProblemResponse(errors, options?)` wraps it in a `Response` with `content-type: application/problem+json`.
-- `resultToResponse(result, options?)` answers a success with 200 and the value as JSON, or 204 for `Result.ok()`. A failure goes to `toProblemResponse`.
+- `resultToResponse(result, options?)` answers a success with 200 and the value as JSON, or 204 for `Result.ok()`. A failure goes to `toProblemResponse`. `success: { status, headers }` changes the success response; `headers` can be a function of the value. 204, 205 and 304 never have a body. A value `JSON.stringify` cannot write (a function or symbol) throws a `TypeError`.
+- `resultToCreated(result, (value) => location, options?)` answers 201 with a `Location` header (left out when the function returns `undefined`).
+- `resultToNoContent(result, options?)` answers 204 for every success.
 
 How the body is built:
 
-- The primary error is the one with the highest `errorTypeToHttpStatus` status. The first one wins a tie. It gives `status`, `title` (from its type, such as `Not Found` or `Validation Error`) and `detail`.
+- The primary error is the one with the highest status. The first one wins a tie. It gives `status`, `title` (from its type, such as `Not Found` or `Validation Error`) and `detail`.
+- `statusOf` gives the status of each error. The default is `errorTypeToHttpStatus(e.type)`. Pass `statusOf: defaultErrorStatus` to answer these codes with their own status: a `Conflict` `Http.PreconditionFailed` 412, `Http.PreconditionRequired` 428, `Http.UnsupportedMediaType` 415, `Http.PayloadTooLarge` 413, `Idempotency.KeyReused` 422, `Idempotency.InFlight` 409, `Idempotency.KeyMissing`, `KeyInvalid` and `ScopeRequired` 400.
+- When the status differs from the type's status, `title` is the reason phrase, such as `Precondition Failed`.
 - `type` is the RFC 9110 section link (`rfc9110TypeUri`). It is left out for a status without one.
 - `errorCodes` lists every code once, in order. `errors` lists the `Validation` errors as `{ code, description }` and is left out when there are none.
-- Options: `status` and `title` replace the defaults. An overridden `status` without a `title` gets the reason phrase, such as `Service Unavailable`. `typeUri` replaces the link function, `extensions` adds members, and `headers` (responses only) adds headers.
-- The status comes from the error type only. For codes that need another status, such as `Idempotency.KeyReused` (422), pass `status`.
+- A primary error with an `Idempotency.*` code adds a top-level `code`. `Idempotency.InFlight` with `retryAfterMs` metadata (a finite number, 0 or more) adds a `retry-after` header in whole seconds.
+- `request` adds `instance` (the URL path; `instance: 'methodAndPath'` gives `PUT /items/1`, `'none'` leaves it out) and `traceId` (the trace id of a valid `traceparent` header; `traceId: 'none'` leaves it out). The query string is never written.
+- Options: `status`, `title` and `detail` replace the defaults. An overridden `status` without a `title` gets the reason phrase, such as `Service Unavailable`. `typeUri` replaces the link function, `extensions` adds members (they win over `instance`, `traceId` and `code`), and `headers` (responses only) adds headers.
 - `toProblemDetails([])` throws `TypeError`.
 - `fetchResult` and `problemDetailsToErrors` read the body back with the same codes, order and types. A non-validation error that is not the primary one comes back with the primary error's description and the type of the status.
 
@@ -285,6 +319,90 @@ const body = (await res.json()) as { traceId: string; errorCodes: string[] };
 console.log(body.traceId, body.errorCodes); // abc [ 'User.NotFound' ]
 
 console.log(resultToResponse(Result.ok()).status, resultToResponse(Result.success({ id: 1 })).status); // 204 200
+```
+
+Status codes, request context and success responses:
+
+```ts
+import { Err } from 'tsentials/errors';
+import { Result } from 'tsentials/result';
+import { defaultErrorStatus, resultToCreated, resultToNoContent, resultToResponse, toProblemDetails } from 'tsentials/http';
+
+const request = new Request('https://example.com/items/7?page=2', {
+  method: 'PUT',
+  headers: { traceparent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01' },
+});
+const stale = Err.conflict('Http.PreconditionFailed', 'The item has changed.');
+
+console.log(toProblemDetails([stale]).status); // 409
+console.log(toProblemDetails([stale], { statusOf: defaultErrorStatus, request }));
+// {
+//   type: 'https://tools.ietf.org/html/rfc9110#section-15.5.13',
+//   title: 'Precondition Failed',
+//   status: 412,
+//   detail: 'The item has changed.',
+//   instance: '/items/7',
+//   traceId: '0af7651916cd43dd8448eb211c80319c',
+//   errorCodes: [ 'Http.PreconditionFailed' ]
+// }
+
+const created = resultToCreated(Result.success({ id: 7 }), (item) => `/items/${item.id}`);
+console.log(created.status, created.headers.get('location')); // 201 /items/7
+console.log(resultToNoContent(Result.success({ id: 7 })).status); // 204
+
+const accepted = Result.success({ jobId: 'j1' });
+const res = resultToResponse(accepted, {
+  success: { status: 202, headers: (job) => ({ location: `/jobs/${job.jobId}` }) },
+});
+console.log(res.status, res.headers.get('location')); // 202 /jobs/j1
+```
+
+## Handlers and request bodies (server)
+
+- `withProblemDetails(handler, options?)` wraps a fetch-style handler `(request, ...rest)`. The wrapped handler always resolves to a `Response`:
+  - a returned `Response` is sent as is, and a returned `Result` goes through `resultToResponse`;
+  - a throw caused by the request's own abort (`request.signal`) answers 499 (`CLIENT_CLOSED_REQUEST`);
+  - any other throw goes to `onError` (an error it throws is ignored), then to the first of `mappers` that returns `{ status?, title?, detail?, errors? }`, then a `DomainError` answers its errors, and anything else answers 500 `An unexpected error occurred.`. The thrown message is never written to the body.
+  - The other options go to every problem response, with `request` set, so the body has `instance` and `traceId`.
+- `readJsonBody(request, { maxBytes?, guard?, signal? })` reads a JSON body as `Promise<Result<T>>` (`T` defaults to `Json`):
+  - a content type other than `application/json` or `application/*+json` fails with `Http.UnsupportedMediaType`;
+  - a body over `maxBytes` (default 1 MiB; `0` or `Infinity` turns it off; NaN or a negative value rejects with a `RangeError`) fails with `Http.PayloadTooLarge`. Reading stops at the limit;
+  - an empty body, bad UTF-8 or JSON, or a value the `guard` rejects fails with code `$` and `The value is invalid.`;
+  - every failure is `Validation` (400). With `statusOf: defaultErrorStatus` the problem answers 415 and 413;
+  - the caller's abort (`signal`) rejects with `signal.reason`.
+- To validate the body, pass the result to `Validator.validateWith(await readJsonBody(req), ...)` from `tsentials/validation`.
+
+```ts
+import { DomainError, Err } from 'tsentials/errors';
+import { Result } from 'tsentials/result';
+import { defaultErrorStatus, readJsonBody, withProblemDetails } from 'tsentials/http';
+
+type NewItem = { name: string };
+const isNewItem = (v: unknown): v is NewItem =>
+  typeof v === 'object' && v !== null && typeof (v as NewItem).name === 'string';
+
+const createItem = withProblemDetails(
+  async (request: Request) => {
+    const body = await readJsonBody(request, { guard: isNewItem, maxBytes: 1_000 });
+    if (!body.ok) return body;
+    if (body.value.name === 'taken') throw new DomainError(Err.conflict('Item.Exists', 'The item exists.'));
+    if (body.value.name === 'boom') throw new Error('database password leaked');
+    return Result.success({ id: 1, name: body.value.name });
+  },
+  { statusOf: defaultErrorStatus, onError: (error) => logged.push((error as Error).message) },
+);
+const logged: string[] = [];
+
+const post = (body: string, type = 'application/json') =>
+  new Request('https://example.com/items', { method: 'POST', body, headers: { 'content-type': type } });
+
+console.log((await createItem(post('{"name":"pen"}'))).status); // 200
+console.log((await createItem(post('pen', 'text/plain'))).status); // 415
+console.log((await createItem(post('{"name":'))).status); // 400
+console.log((await createItem(post('{"name":"taken"}'))).status); // 409
+const failed = await createItem(post('{"name":"boom"}'));
+console.log(failed.status, ((await failed.json()) as { detail: string }).detail); // 500 An unexpected error occurred.
+console.log(logged); // [ 'The item exists.', 'database password leaked' ]
 ```
 
 ## Conditional requests (server)
@@ -317,6 +435,31 @@ console.log(checkIfMatch(put('"7"'), { etag })); // undefined
 console.log(checkIfMatch(put('"6"'), { etag })?.status); // 412
 console.log(checkIfMatch(put(), { etag }, { required: true })?.status); // 428
 console.log(checkIfMatch(put('W/"7"'), { etag })?.status); // 412
+```
+
+The 412, 428 and 400 bodies are built by `toProblemResponse` with `statusOf: defaultErrorStatus`. They have `title`, `status`, `detail`, `code` and `errorCodes`; 412 and 400 have `type`; 400 and 428 also list the error in `errors`.
+
+- `ifMatches(request, current, { required }?)` runs the same check and returns a `VoidResult`. The failure is one of `ConditionalErrors.preconditionFailed` (`Conflict`), `preconditionRequired` or `invalidIfMatch` (both `Validation`). Use it inside a `Result` pipeline.
+- `ifMatchVersion(request)` returns the opaque value of `If-Match` when it holds exactly one strong tag: `"7"` gives `'7'`. Otherwise `undefined`. For a version that `etagFromVersion` hashes (one with a space, a quote or a non-ASCII character) it returns the hash, not the version; compare with `ifMatches` against `etagFromVersion(version)` instead.
+- `etagFromVersion(version, { weak }?)` returns a promise of a tag for a version: `formatETag` for a valid opaque value, `computeETag` of the text for anything else, and `undefined` for `null`, `undefined` or `''`.
+- `withValidators(response, { etag, lastModified })` returns a copy of the response with `ETag` and `Last-Modified`. Pair it with `notModified`: `notModified(req, current) ?? withValidators(res, current)`.
+
+```ts
+import { Result } from 'tsentials/result';
+import { defaultErrorStatus, etagFromVersion, ifMatches, ifMatchVersion, notModified, resultToResponse, withValidators } from 'tsentials/http';
+
+const item = { id: 1, version: 7 };
+const etag = await etagFromVersion(item.version);
+console.log(etag, await etagFromVersion(null)); // "7" undefined
+
+const get = new Request('https://example.com/items/1');
+const res = notModified(get, { etag }) ?? withValidators(Response.json(item), { etag });
+console.log(res.status, res.headers.get('etag')); // 200 "7"
+
+const put = new Request('https://example.com/items/1', { method: 'PUT', headers: { 'if-match': '"6"' } });
+console.log(ifMatchVersion(put)); // 6
+const update = Result.then(ifMatches(put, { etag }), () => Result.success({ ...item, version: 8 }));
+console.log(resultToResponse(update, { statusOf: defaultErrorStatus }).status); // 412
 ```
 
 `parseETagList(header)` returns `'*'`, the tags as written, `[]` for a missing header, or `undefined` when malformed. `compareETags(a, b, 'strong' | 'weak')` follows RFC 9110 section 8.8.3.2.
@@ -365,7 +508,59 @@ const data = await fetchResult.get<unknown>(target, { redirect: 'manual' });
 console.log(data.ok);
 ```
 
-This is a pure check, not a full SSRF defence. `fetch` resolves the host again, so a DNS rebinding answer can still reach a blocked address. Pin the checked address in the connection to prevent that. `fetch` follows redirects by default: pass `redirect: 'manual'` and check each `Location` yourself.
+This is a pure check, not a full SSRF defence. Use `guardedFetch` below, which also checks redirects.
+
+### checkOutboundUrl and guardedFetch
+
+```ts ignore
+checkOutboundUrl(url: string | URL, options?: SsrfOptions & { signal?: AbortSignal | null }): Promise<Result<URL>>
+guardedFetch(url: string | URL, init?: RequestInit & SsrfOptions & { maxRedirects?: number; timeout?: number }): Promise<Result<Response>>
+// SsrfOptions = { allowHttp?, allowedPorts?, blockedHosts?, allowedHosts?, blockedNetworks?, allowedNetworks?,
+//                 resolve?: (host, signal?) => Promise<readonly string[]> }
+```
+
+A refused request is a `Forbidden` failure with code `Http.SsrfBlocked`. Its metadata `reason` is one of:
+
+| reason | When |
+|--------|------|
+| `RequestNotAllowed` | Not an absolute URL; scheme not `https:` (`http:` needs `allowHttp`); port not in `allowedPorts`; invalid or hidden (`opaqueredirect`) redirect target |
+| `HostNotAllowed` | Host in `blockedHosts`; a host name with no `resolve`, no addresses or a resolver error (fail closed) |
+| `AddressNotAllowed` | An address blocked by `isBlockedAddress` or `blockedNetworks` and not in `allowedNetworks` |
+| `RedirectLimitExceeded` | More than `maxRedirects` (default 5) redirects |
+
+- Host names compare case-insensitively, without a trailing dot; an internationalized name matches its punycode form (`'bücher.example'` = `xn--bcher-kva.example`). `allowedHosts` skips the address checks for those hosts; it is not an allowlist.
+- IP literals are checked as `URL` normalizes them, so `https://0x7f000001/` is `127.0.0.1`.
+- An invalid CIDR in `blockedNetworks` or `allowedNetworks` throws a `TypeError`.
+- `guardedFetch` always uses `redirect: 'manual'` and checks each hop. 303 (except HEAD), and 301/302 after POST, become GET without a body. A cross-origin hop drops `Authorization`, `Cookie` and `Proxy-Authorization`.
+- `guardedFetch` returns the final `Response` for any status. Pass it to `responseToResult`. A network error is an `Unexpected` failure. A caller abort rejects.
+- `guardedFetch` `timeout` (default 30000 ms; `0`/`Infinity` off) covers `resolve` and every hop up to the final headers, not the body. It ends in an `Unexpected` failure `Http.Timeout`. Do not pass `AbortSignal.timeout(...)` as `signal` for this: that rejects like a caller abort. An invalid CIDR throws a `TypeError`, an invalid `maxRedirects` or `timeout` a `RangeError`, before any request.
+
+```ts
+import { checkOutboundUrl } from 'tsentials/http';
+
+const resolve = async (host: string) => (host === 'metadata.internal' ? ['169.254.169.254'] : ['93.184.215.14']);
+
+const a = await checkOutboundUrl('https://api.example/v1', { resolve });
+console.log(a.ok); // true
+const b = await checkOutboundUrl('https://metadata.internal/', { resolve });
+console.log(b.ok ? '' : `${b.errors[0]?.code} ${b.errors[0]?.metadata?.get('reason')}`); // Http.SsrfBlocked AddressNotAllowed
+const c = await checkOutboundUrl('https://example.com/');
+console.log(c.ok ? '' : c.errors[0]?.metadata?.get('reason')); // HostNotAllowed
+```
+
+```ts no-run
+import { lookup } from 'node:dns/promises';
+import { guardedFetch, responseToResult } from 'tsentials/http';
+import { fromAsync } from 'tsentials/result';
+
+const resolve = async (host: string) => (await lookup(host, { all: true })).map((a) => a.address);
+
+const page = await fromAsync(guardedFetch('https://example.com/', { resolve, maxRedirects: 3, timeout: 5_000 }))
+  .andThen((res) => responseToResult<string>(res, { responseType: 'text' }));
+console.log(page.ok); // true
+```
+
+DNS rebinding is not prevented. `fetch` resolves the host again, so a second DNS answer can still reach a blocked address. Closing that gap needs a DNS lookup hook in the HTTP client itself.
 
 ## HttpCodes
 

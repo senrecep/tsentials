@@ -32,15 +32,14 @@ const user: User = { name: 'Ann', email: 'ann', address: { city: '' }, items: [{
 
 const r = Validator.validate(user, (rules) => {
   rules.for('name').notEmpty().maxLength(50);
-  rules.for('email').notEmpty().emailAddress();
+  rules.for('email').notEmpty().matches(/^[^@\s]+@[^@\s]+\.[^@\s]+$/);
   rules.for('address.city').notEmpty();
   rules.forEach('items', (item) => {
     item.for('sku').notEmpty();
   });
 });
 console.log(r.ok ? 'ok' : r.errors.map((e) => e.code).join(', '));
-// email.EmailAddress, address.city.NotEmpty, items[1].sku.NotEmpty
-console.log(r.ok ? '' : r.errors[0]?.description); // 'email' is not a valid email address.
+// email.Matches, address.city.NotEmpty, items[1].sku.NotEmpty
 ```
 
 Other context methods:
@@ -73,7 +72,7 @@ console.log(r.ok ? 'ok' : r.errors.map((e) => e.code)); // [ 'name.MinLength', '
 | Group | Rules |
 |-------|-------|
 | Presence | `notNull`, `null`, `notEmpty` |
-| String | `maxLength`, `minLength`, `length(min, max)`, `emailAddress`, `matches(pattern)`, `contains`, `startsWith`, `endsWith` |
+| String | `maxLength`, `minLength`, `length(min, max)`, `matches(pattern)`, `contains`, `startsWith`, `endsWith` |
 | Comparison | `equal`, `notEqual`, `greaterThan`, `greaterThanOrEqualTo`, `lessThan`, `lessThanOrEqualTo`, `inclusiveBetween`, `exclusiveBetween` |
 | Collection | `minCount`, `maxCount`, `countBetween` |
 | Enum | `isDefinedEnum`, `isOneOf`, `hasOnlyDefinedFlags` |
@@ -196,8 +195,37 @@ const failed = Validator.validateWith(Result.failure<{ name: string }>(Err.notFo
 console.log(ok.ok, failed.ok ? '' : failed.errors[0]?.code); // true User.NotFound
 ```
 
+## Standard Schema
+
+`fromStandardSchema(schema, value)` validates with any Standard Schema (zod, valibot, arktype, effect Schema) and returns `Result<Output>`. Each issue becomes `Err.validation('<path>.Invalid', message)`. Paths use the `Validator` format: `address.city`, `items[0].sku`. An issue without a path has the code `Invalid`. The sync form throws a `TypeError` when the schema is async; `fromStandardSchemaAsync(schema, value, { signal })` handles both and rejects on a caller abort or when the schema throws.
+
+```ts
+import { fromStandardSchema, fromStandardSchemaAsync, type StandardSchemaV1 } from 'tsentials/validation';
+
+const orderSchema: StandardSchemaV1<unknown, { items: { sku: string }[] }> = {
+  '~standard': {
+    version: 1,
+    vendor: 'example',
+    validate: (value) => {
+      const items = (value as { items?: { sku?: unknown }[] }).items ?? [];
+      const issues = items.flatMap((item, i) =>
+        typeof item.sku === 'string' ? [] : [{ message: 'SKU is required.', path: ['items', i, 'sku'] }],
+      );
+      return issues.length > 0 ? { issues } : { value: value as { items: { sku: string }[] } };
+    },
+  },
+};
+
+const r = fromStandardSchema(orderSchema, { items: [{ sku: 'A1' }, {}] });
+console.log(r.ok ? 'ok' : r.errors.map((e) => e.code)); // [ 'items[1].sku.Invalid' ]
+
+const ok = await fromStandardSchemaAsync(orderSchema, { items: [{ sku: 'A1' }] });
+console.log(ok.ok); // true
+```
+
 ## Gotchas
 
+- `emailAddress` is deprecated and will be removed in 5.0. Check the shape with `matches(pattern)` or `must(predicate, code, message)`, and confirm the address by sending mail to it.
 - `configure` in a subclass may be sync or async. Call `validate` only when every rule is sync.
 - `null` or `undefined` as the instance makes `validate` throw a `TypeError`.
 - Errors use `description`, not `message`.

@@ -1,9 +1,25 @@
 ---
 name: tsentials-predicate
-description: Use when composing reusable boolean conditions. Predicate<T> is { test(value) } with and/or/not/all/any combinators, refinement/andRefinement for type guards, and toRule() to turn a predicate into a tsentials/rules Rule<T>.
+description: "Deprecated (removed in 5.0): use plain (value) => boolean functions and type guards combined with &&, ||, !, every and some, and RuleEngine.fromPredicate instead of toRule. Predicate<T> is { test(value) } with and/or/not/all/any combinators, refinement/andRefinement for type guards, and toRule() to turn a predicate into a Rule<T>."
 ---
 
 # tsentials/predicate
+
+> **Deprecated, removed in 5.0.** Do not use `tsentials/predicate` in new code. Use plain functions: `p(x)` replaces `p.test(x)`; `&&`, `||`, `!`, `every` and `some` replace `and`, `or`, `not`, `all` and `any`; a hand-written guard `(v): v is B & C => isB(v) && isC(v)` replaces `andRefinement`; `RuleEngine.fromPredicate(p, err)` replaces `toRule(p, err)`.
+
+```ts
+import { Err } from 'tsentials/errors';
+import { RuleEngine } from 'tsentials/rules';
+
+const isAdult = (u: { age: number }) => u.age >= 18;
+const isPositive = (u: { age: number }) => u.age > 0;
+console.log([isAdult, isPositive].every((p) => p({ age: 20 }))); // true
+
+const adultRule = RuleEngine.fromPredicate(isAdult, Err.validation('User.Minor', 'Must be 18 or older'));
+console.log(RuleEngine.evaluate(adultRule, { age: 16 }).ok); // false
+```
+
+The rest of this page documents the deprecated API for existing code.
 
 `Predicate<A>` is an object `{ test(value): boolean }`. Name a condition once, combine it with others, and turn it into a validation rule.
 

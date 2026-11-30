@@ -31,11 +31,15 @@ describe('sync callbacks that return a promise', () => {
       (cb) => Result.tapErrorFirst(fail, cb),
       /Result\.tapErrorFirst callback.*Result\.tapErrorAsync\(\)/,
     ],
-    ['Result.tapIf', (cb) => Result.tapIf(ok, true, cb), /Result\.tapIf callback.*tapIf\(\)/],
+    [
+      'Result.tapIf',
+      (cb) => Result.tapIf(ok, true, cb),
+      /Result\.tapIf callback.*Result\.tapAsync\(\)/,
+    ],
     [
       'Result.tapErrorIf',
       (cb) => Result.tapErrorIf(fail, true, cb),
-      /Result\.tapErrorIf callback.*tapErrorIf\(\)/,
+      /Result\.tapErrorIf callback.*Result\.tapErrorAsync\(\)/,
     ],
     [
       'Result.switch success',

@@ -18,7 +18,7 @@ import type { AsyncRule, Rule, TypedAsyncRule, TypedRule } from './rule.js';
  * The async combinators and `evaluateAsync` accept sync rules too (`Rule` / `TypedRule`), so
  * sync and async rules mix in one call.
  *
- * Every combinator built from an empty rule list (`and()`, `or()`, `linear()`, ...) evaluates to
+ * Every combinator built from an empty rule list (`and()`, `andAll()`, `or()`, ...) evaluates to
  * a Validation failure with code `EMPTY_RULE_ARRAY`; it never throws and never succeeds.
  *
  * @example
@@ -41,34 +41,21 @@ export const RuleEngine = {
   // ─── COMBINATORS ──────────────────────────────────────────────────────────
 
   /**
-   * Sequential chain: stops on first failure.
+   * Sequential chain: stops on first failure. Same as {@link RuleEngine.and}.
    *
-   * Use when rules must pass in order and later rules depend on earlier ones.
+   * @deprecated Use {@link RuleEngine.and}, which behaves the same. Removed in 5.0.
    */
   linear<TContext>(...rules: Rule<TContext>[]): Rule<TContext> {
-    return (context: TContext) => {
-      if (rules.length === 0) return emptyRuleArray();
-      for (const rule of rules) {
-        const result = guard(rule, context);
-        if (!result.ok) return result;
-      }
-      return Result.ok();
-    };
+    return RuleEngine.and(...rules);
   },
 
   /**
-   * Async sequential chain: stops on first failure.
+   * Async sequential chain: stops on first failure. Same as {@link RuleEngine.andAsync}.
+   *
+   * @deprecated Use {@link RuleEngine.andAsync}, which behaves the same. Removed in 5.0.
    */
   linearAsync<TContext>(...rules: (AsyncRule<TContext> | Rule<TContext>)[]): AsyncRule<TContext> {
-    return async (context: TContext, signal?: AbortSignal) => {
-      if (rules.length === 0) return emptyRuleArray();
-      for (const rule of rules) {
-        throwIfAborted(signal);
-        const result = await guardAsync(rule, context, signal);
-        if (!result.ok) return result;
-      }
-      return Result.ok();
-    };
+    return RuleEngine.andAsync(...rules);
   },
 
   /**
@@ -170,7 +157,10 @@ export const RuleEngine = {
   // ─── TYPED RULE COMBINATORS ───────────────────────────────────────────────
 
   /**
-   * Sequential chain for typed rules: stops on first failure.
+   * Sequential chain for typed rules: stops at the first failure and returns only its errors;
+   * later rules are not evaluated. On success the value is the LAST rule's value.
+   * {@link RuleEngine.andTyped} differs: it runs every rule, collects all errors and returns the
+   * FIRST rule's value.
    */
   linearTyped<TContext, TResult>(
     ...rules: TypedRule<TContext, TResult>[]
@@ -188,7 +178,8 @@ export const RuleEngine = {
   },
 
   /**
-   * Async sequential chain for typed rules: stops on first failure.
+   * Async version of linearTyped: stops at the first failure; on success returns the last
+   * rule's value.
    */
   linearTypedAsync<TContext, TResult>(
     ...rules: (TypedAsyncRule<TContext, TResult> | TypedRule<TContext, TResult>)[]
@@ -209,6 +200,8 @@ export const RuleEngine = {
   /**
    * All typed rules must pass: evaluates every rule and collects ALL errors (does not
    * short-circuit). On success the value is the FIRST rule's value.
+   * {@link RuleEngine.linearTyped} differs: it stops at the first failure and returns the LAST
+   * rule's value.
    */
   andTyped<TContext, TResult>(
     ...rules: TypedRule<TContext, TResult>[]

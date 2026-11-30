@@ -147,6 +147,17 @@ describe('Maybe pipeline', () => {
     );
   });
 
+  it('getOrThrow throws the error built by a factory when none', () => {
+    const error = new RangeError('No user');
+    expect(() => Maybe.getOrThrow(Maybe.none<number>(), () => error)).toThrow(error);
+  });
+
+  it('getOrThrow does not call the factory when some', () => {
+    const factory = vi.fn(() => new Error('unused'));
+    expect(Maybe.getOrThrow(Maybe.some(42), factory)).toBe(42);
+    expect(factory).not.toHaveBeenCalled();
+  });
+
   it('getOrUndefined returns value when some', () => {
     expect(Maybe.getOrUndefined(Maybe.some(42))).toBe(42);
   });

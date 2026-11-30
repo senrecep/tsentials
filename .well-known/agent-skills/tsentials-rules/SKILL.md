@@ -1,6 +1,6 @@
 ---
 name: tsentials-rules
-description: Use when composing business rules in TypeScript with tsentials/rules. A Rule<T> is a function returning VoidResult. Combine rules with RuleEngine.and/andAll/linear/or/if (sync) or their Async variants, build them with fromPredicate, and run them with evaluate (sync, never throws) or evaluateAsync (AbortSignal-aware).
+description: Use when composing business rules in TypeScript with tsentials/rules. A Rule<T> is a function returning VoidResult. Combine rules with RuleEngine.and/andAll/or/if (sync) or their Async variants, build them with fromPredicate, and run them with evaluate (sync, never throws) or evaluateAsync (AbortSignal-aware).
 ---
 
 # tsentials/rules
@@ -77,7 +77,6 @@ Each combinator returns a new rule. Nothing runs until you evaluate it.
 | Combinator | Passes when | On failure |
 |------------|-------------|------------|
 | `and(...rules)` | all pass | stops at the first failure |
-| `linear(...rules)` | all pass | stops at the first failure; use it when later rules depend on earlier ones |
 | `andAll(...rules)` | all pass | runs every rule and collects all errors |
 | `or(...rules)` | one passes | collects the errors of every rule |
 | `if(cond, onTrue, onFalse?)` | the chosen branch passes | `cond` is a rule or a boolean; false with no `onFalse` is ok |
@@ -108,7 +107,7 @@ console.log(codes(RuleEngine.evaluate(RuleEngine.if(false, isAdult, hasEmail), a
 
 - `andTyped` runs every rule, collects all errors, and on success carries the first rule's value.
 - `orTyped` carries the value of the first rule that passes.
-- `linearTyped` stops at the first failure and carries the last rule's value.
+- `linearTyped` stops at the first failure and carries the last rule's value. Pick `andTyped` to report every error, `linearTyped` when later rules must not run after a failure.
 - `ifTyped(cond, onTrue, onFalse?)` returns the chosen branch's result. Without `onFalse`, a failing condition returns its own failure.
 
 ```ts
@@ -130,7 +129,7 @@ console.log(a.ok && a.value, b.ok && b.value); // 50 100
 
 ### Async rules
 
-`andAsync`, `andAllAsync`, `linearAsync`, `orAsync`, `ifAsync`, `fromPredicateAsync` and the typed async combinators return async rules. They accept sync and async rules mixed in one call. Run them with `await RuleEngine.evaluateAsync(rule, ctx, { signal })`. For a typed (async) rule, `evaluateAsync` resolves to its `Result<R>`.
+`andAsync`, `andAllAsync`, `orAsync`, `ifAsync`, `fromPredicateAsync` and the typed async combinators return async rules. They accept sync and async rules mixed in one call. Run them with `await RuleEngine.evaluateAsync(rule, ctx, { signal })`. For a typed (async) rule, `evaluateAsync` resolves to its `Result<R>`.
 
 ```ts
 import { Err } from 'tsentials/errors';
@@ -186,7 +185,8 @@ console.log(outcome); // cancelled
 
 - `RuleEngine.if(...)` builds a rule. It does not take a context. Evaluate the returned rule.
 - `evaluate` is sync, so do not `await` it. Fold it into an async pipeline with `fromAsync(p).andThen((v) => RuleEngine.evaluate(rule, v))`.
-- `and` and `linear` both stop at the first failure. Only `andAll` collects every error.
+- `and` stops at the first failure. Only `andAll` collects every error.
+- `linear` and `linearAsync` are deprecated and will be removed in 5.0. They behave exactly like `and` and `andAsync`; use those.
 - Errors use `description`, not `message`.
 
 ## Related skills

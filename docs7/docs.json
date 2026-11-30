@@ -51,6 +51,7 @@
           "modules/result",
           "modules/rules",
           "modules/string",
+          "modules/testing",
           "modules/these",
           "modules/time",
           "modules/tree",
@@ -63,7 +64,9 @@
         "group": "Guides",
         "pages": [
           "guides/behaviour-changes",
-          "guides/idempotency"
+          "guides/idempotency",
+          "guides/mediator-recipes",
+          "guides/migration-5"
         ]
       },
       {

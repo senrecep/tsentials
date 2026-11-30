@@ -3,6 +3,7 @@ import * as jsonGuards from '../../src/json/json-guards.js';
 import { isJson, isJsonArray, isJsonObject, isJsonPrimitive } from '../../src/json/json-guards.js';
 import { parseAndValidate, safeJsonParse, safeJsonStringify } from '../../src/json/json-utils.js';
 import { Result } from '../../src/result/result.js';
+import type { StandardSchemaV1 } from '../../src/validation/standard-schema.js';
 
 // ─── Type Guards ──────────────────────────────────────────────────────────────
 
@@ -176,6 +177,16 @@ describe('safeJsonParse (ValidationError branch)', () => {
     }
   });
 
+  it('returns Json.ValidationError for a number that overflows to Infinity', () => {
+    for (const text of ['1e400', '{"n":[-1e999]}']) {
+      const error = Result.firstError(safeJsonParse(text));
+      expect(error?.code).toBe('Json.ValidationError');
+      expect(error?.description).toBe(
+        'The JSON text contains a number too large to represent (it parses to Infinity or -Infinity).',
+      );
+    }
+  });
+
   it('uses fallback message when JSON.parse throws a non-Error value', () => {
     vi.spyOn(JSON, 'parse').mockImplementation(() => {
       throw 'string error';
@@ -260,5 +271,47 @@ describe('isJson edge cases', () => {
   it('accepts a shared reference that is not a cycle', () => {
     const shared = { x: 1 };
     expect(isJson({ a: shared, b: shared, c: [shared, shared] })).toBe(true);
+  });
+});
+
+describe('parseAndValidate with a Standard Schema', () => {
+  const idSchema: StandardSchemaV1<unknown, { id: number }> = {
+    '~standard': {
+      version: 1,
+      vendor: 'test',
+      validate: (value) =>
+        typeof (value as { id?: unknown }).id === 'number'
+          ? { value: value as { id: number } }
+          : { issues: [{ message: 'id must be a number', path: ['id'] }] },
+    },
+  };
+
+  it('returns the schema output', () => {
+    const r = parseAndValidate('{"id":1}', idSchema);
+    expect(r).toEqual({ ok: true, value: { id: 1 } });
+  });
+
+  it('maps issues to <path>.Invalid', () => {
+    const r = parseAndValidate('{"id":"x"}', idSchema);
+    expect(r.ok ? [] : r.errors.map((e) => [e.code, e.description])).toEqual([
+      ['id.Invalid', 'id must be a number'],
+    ]);
+  });
+
+  it('uses the schema even when it is a callable function', () => {
+    const callable = Object.assign(() => true, idSchema);
+    expect(parseAndValidate('{"id":"x"}', callable).ok).toBe(false);
+  });
+
+  it('throws a TypeError for an async schema', () => {
+    const asyncSchema: StandardSchemaV1<unknown, number> = {
+      '~standard': { version: 1, vendor: 'test', validate: async () => ({ value: 1 }) },
+    };
+    expect(() => parseAndValidate('{}', asyncSchema)).toThrow(TypeError);
+  });
+
+  it('still reports JSON syntax errors', () => {
+    const r = parseAndValidate('{', idSchema);
+    expect(r.ok ? '' : r.errors[0]?.code).toBe('Json.SyntaxError');
   });
 });

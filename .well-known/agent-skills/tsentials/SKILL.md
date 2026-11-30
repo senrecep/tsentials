@@ -1,6 +1,6 @@
 ---
 name: tsentials
-description: Master skill for tsentials, a railway-oriented programming toolkit for TypeScript. Load it first when working with any tsentials module. It has the naming rules that cause bugs when missed, the core Result/Err/RuleEngine patterns, the abort convention, and a table that maps each problem to one of the 26 module skills.
+description: Master skill for tsentials, a railway-oriented programming toolkit for TypeScript. Load it first when working with any tsentials module. It has the naming rules that cause bugs when missed, the core Result/Err/RuleEngine patterns, the abort convention, and a table that maps each problem to one of the 27 module skills.
 ---
 
 # tsentials
@@ -29,13 +29,13 @@ Getting these wrong breaks `await` or fails at runtime.
 | Sync try | `Result.trySync(fn)` | `Result.try(fn, onError?)` | There is no `trySync` |
 | `fromAsync` input | `fromAsync(Result.success(x))` | `fromAsync(Promise.resolve(Result.success(x)))` | It takes `Promise<Result<T>>` |
 | `Maybe` check | `m.kind === 'some'` | `m.hasValue` or `Maybe.isSome(m)` | The discriminant is `hasValue: boolean` |
-| Entity base | `class X extends EntityBase` | `private _base = createEntityBase()` | A factory, used by composition |
+| Entity base | `createEntityBase()` (deprecated, removed in 5.0) | Plain fields on the class and `readonly events: DomainEvent[] = []` drained with `splice(0)` | `tsentials/entity` is deprecated |
 | System clock | `new SystemDateTimeProvider()` | `SystemDateTimeProvider.utcNow()` | A const object, not a class |
 | Clock methods | `.now()` / `.nowMs()` | `.utcNow()` / `.utcNowMs()` | All clock methods are UTC-prefixed |
 | HTTP call | `fetchResult<T>(url)` | `fetchResult.get<T>(url)` | One method per HTTP verb |
 | `RequestBuilder` terminal | `.fetchResult<T>()` | `.send<T>()` | |
-| `Predicate.and` | `Predicate.and(a, b, c)` | `Predicate.all(a, b, c)` | `and` and `or` take exactly two; `all` and `any` are variadic |
-| Subpath-only modules | `import { Validator } from 'tsentials'` | `from 'tsentials/validation'` | `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency` are not in the root entry |
+| Combining predicates | `Predicate.and(a, b)` (deprecated, removed in 5.0) | `(v) => a(v) && b(v)`, `[a, b].every((p) => p(v))` | `tsentials/predicate` is deprecated |
+| Subpath-only modules | `import { Validator } from 'tsentials'` | `from 'tsentials/validation'` | `validation`, `resilience`, `pagination`, `enums`, `mediator`, `idempotency`, `testing` are not in the root entry |
 | String case | `toCamelCase(s, opts)` | `toCamelCase(s)` | One argument, no options |
 
 ## Result and Err
@@ -88,7 +88,7 @@ type User = { age: number; active: boolean };
 const isAdult = RuleEngine.fromPredicate<User>((u) => u.age >= 18, Err.validation('Age', 'Must be 18+'));
 const isActive = RuleEngine.fromPredicate<User>((u) => u.active, Err.validation('Inactive', 'Not active'));
 
-// andAll collects every error; and/linear stop at the first one
+// andAll collects every error; and stops at the first one
 const result = RuleEngine.evaluate(RuleEngine.andAll(isAdult, isActive), { age: 12, active: false });
 console.log(result.ok ? [] : result.errors.map((e) => e.code)); // [ 'Age', 'Inactive' ]
 ```
@@ -107,23 +107,25 @@ Functions that take `{ signal }` follow one rule. If the caller aborts, the prom
 | Optional values | `tsentials/maybe` | `tsentials-maybe` |
 | Business rules | `tsentials/rules` | `tsentials-rules` |
 | Fluent model validation | `tsentials/validation` | `tsentials-validation` |
-| One of several tagged outcomes | `tsentials/union` | `tsentials-union` |
-| Partial success (value plus warnings) | `tsentials/these` | `tsentials-these` |
-| DDD entities and domain events | `tsentials/entity` | `tsentials-entity` |
+| One of several tagged outcomes | Native discriminated union and `switch` (`tsentials/union` is deprecated, removed in 5.0) | `tsentials-union` |
+| Partial success (value plus warnings) | `Result<{ value: T; warnings: AppError[] }>` (`tsentials/these` is deprecated, removed in 5.0) | `tsentials-these` |
+| DDD entities and domain events | Plain class fields (`tsentials/entity` is deprecated, removed in 5.0) | `tsentials-entity` |
 | HTTP calls that return `Result` | `tsentials/http` | `tsentials-http` |
 | JSON parse and stringify without throwing | `tsentials/json` | `tsentials-json` |
-| Testable clock, date helpers | `tsentials/time` | `tsentials-time` |
+| Testable clock | `tsentials/time` | `tsentials-time` |
 | Deep copies | `tsentials/clone` | `tsentials-clone` |
 | `pipe` and `flow` | `tsentials/function` | `tsentials-function` |
 | Arrays with at least one element | `tsentials/array` | `tsentials-array` |
 | Recursive hierarchies | `tsentials/tree` | `tsentials-tree` |
-| Object utilities | `tsentials/record` | `tsentials-record` |
-| Equality, ordering, predicates | `tsentials/eq`, `tsentials/ord`, `tsentials/predicate` | `tsentials-eq`, `tsentials-ord`, `tsentials-predicate` |
+| Object utilities | Native `Object` functions (`tsentials/record` is deprecated, removed in 5.0) | `tsentials-record` |
+| Equality, ordering | `tsentials/eq`, `tsentials/ord` | `tsentials-eq`, `tsentials-ord` |
+| Predicates | Plain functions (`tsentials/predicate` is deprecated, removed in 5.0) | `tsentials-predicate` |
 | Naming-convention conversion | `tsentials/string` | `tsentials-string` |
 | UUIDv7 (time-ordered) and UUIDv5 (name-based) ids | `tsentials/uuid` | `tsentials-uuid` |
-| Retry, circuit breaker, timeout, fallback | `tsentials/resilience` | `tsentials-resilience` |
+| Retry, timeout, fallback | `tsentials/resilience` | `tsentials-resilience` |
 | Offset and keyset paging | `tsentials/pagination` | `tsentials-pagination` |
 | Enums with wire names and safe parsing | `tsentials/enums` | `tsentials-enums` |
 | In-process request/response with behaviors | `tsentials/mediator` | `tsentials-mediator` |
 | Run an operation once per idempotency key | `tsentials/idempotency` | `tsentials-idempotency` |
+| Test assertions for `Result`, `Maybe` and problem responses | `tsentials/testing` | `tsentials-testing` |
 | Every subpath and its exports | | `tsentials-meta` |

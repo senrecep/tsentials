@@ -1,6 +1,6 @@
 import { ErrorType } from '../errors/index.js';
-import type { ResultSerializer } from '../mediator/behaviors.js';
 import type { Result } from '../result/index.js';
+import type { ResultSerializer } from '../result/serializer.js';
 import type { IdempotencyCompletion } from './engine.js';
 import type { ResolvedIdempotencySettings } from './options.js';
 

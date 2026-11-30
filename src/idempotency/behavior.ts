@@ -1,6 +1,6 @@
-import { jsonResultSerializer, type ResultSerializer } from '../mediator/behaviors.js';
 import type { GenericBehavior, NextHandler, RequestContext } from '../mediator/mediator.js';
 import { Result } from '../result/index.js';
+import { jsonResultSerializer, type ResultSerializer } from '../result/serializer.js';
 import { fingerprintOf } from './encoding.js';
 import { runPreparedIdempotent } from './engine.js';
 import { idempotencyErrors } from './errors.js';

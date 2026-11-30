@@ -22,14 +22,22 @@ export interface NormalizedPaginationRequest {
   readonly search?: string | undefined;
 }
 
-/** A cursor / limit request. */
+/**
+ * A cursor / limit request.
+ *
+ * @deprecated Use keyset paging (`KeysetPaginationRequest` with `planKeysetPage` or `keysetPaginate`), which validates the cursor. Removed in 5.0.
+ */
 export interface CursorPaginationRequest<TCursor> {
   readonly cursor?: TCursor | undefined;
   readonly limit?: number | undefined;
   readonly search?: string | undefined;
 }
 
-/** A cursor request after {@link normalizeCursorRequest}. */
+/**
+ * A cursor request after {@link normalizeCursorRequest}.
+ *
+ * @deprecated Use keyset paging (`KeysetPaginationRequest` with `planKeysetPage` or `keysetPaginate`), which validates the cursor. Removed in 5.0.
+ */
 export interface NormalizedCursorPaginationRequest<TCursor> {
   readonly cursor?: TCursor | undefined;
   readonly limit: number;
@@ -97,6 +105,8 @@ export function skipCount(request: PaginationRequest): number {
  * trimmed and `limit` is at least 1 (default 10), and at most `maxLimit` when given.
  *
  * @throws RangeError when `maxLimit` is given and less than 1.
+ *
+ * @deprecated Use keyset paging (`KeysetPaginationRequest` with `planKeysetPage` or `keysetPaginate`), which validates the cursor. Removed in 5.0.
  */
 export function normalizeCursorRequest<TCursor>(
   request: CursorPaginationRequest<TCursor>,

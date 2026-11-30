@@ -166,6 +166,8 @@ export const Result = {
 
   /**
    * Returns failure if condition is true, success otherwise.
+   *
+   * @deprecated Use `Result.successIf(!condition, value, error)`, which gives the same result. Removed in 5.0.
    */
   failIf<T>(condition: boolean, value: T, error: AppError): Result<T> {
     return condition ? Result.failure(error) : Result.success(value);
@@ -288,7 +290,7 @@ export const Result = {
   /**
    * Returns the success value, or computes one from the errors.
    *
-   * @deprecated Returns `T`, not a Result, use {@link Result.unwrapOrElse}, which is identical.
+   * @deprecated Use {@link Result.unwrapOrElse}, which is identical. Removed in 5.0.
    */
   elseWith<T>(result: Result<T>, factory: (errors: readonly AppError[]) => T): T {
     return Result.unwrapOrElse(result, factory);
@@ -465,6 +467,8 @@ export const Result = {
    * const [ok, value, errors] = Result.tryGet(result);
    * if (ok) console.log(value);
    * else console.error(errors[0].description);
+   *
+   * @deprecated Use {@link Result.deconstruct}, which returns `null` instead of `undefined` for the missing parts. Removed in 5.0.
    */
   tryGet<T>(
     result: Result<T>,
@@ -487,6 +491,8 @@ export const Result = {
    * Warning: the callbacks are not awaited. A promise one returns is dropped, and its
    * rejection surfaces as an unhandled rejection (a TypeError with the original error as
    * `cause`). For async work use `await Result.match(result, onSuccess, onError)`.
+   *
+   * @deprecated Use {@link Result.match}, and `await` it when a callback is async. Removed in 5.0.
    */
   switch<T>(
     result: Result<T>,
@@ -503,6 +509,8 @@ export const Result = {
   /**
    * Pattern match using only the first error.
    * Useful when you want to handle the primary failure reason.
+   *
+   * @deprecated Use `Result.match(result, onSuccess, () => onFirstError(Result.firstError(result)))`. Removed in 5.0.
    */
   matchFirst<T, U>(
     result: Result<T>,
@@ -517,6 +525,8 @@ export const Result = {
   /**
    * Pattern match using only the last error.
    * Useful when the last error represents the most specific failure.
+   *
+   * @deprecated Use `Result.match(result, onSuccess, () => onLastError(Result.lastError(result)))`. Removed in 5.0.
    */
   matchLast<T, U>(
     result: Result<T>,
@@ -534,6 +544,8 @@ export const Result = {
   /**
    * Void-only switch using only the first error.
    * Warning: the callbacks are not awaited, see {@link Result.switch}.
+   *
+   * @deprecated Use `Result.match(result, onSuccess, () => onFirstError(Result.firstError(result)))`. Removed in 5.0.
    */
   switchFirst<T>(
     result: Result<T>,
@@ -552,6 +564,8 @@ export const Result = {
   /**
    * Void-only switch using only the last error.
    * Warning: the callbacks are not awaited, see {@link Result.switch}.
+   *
+   * @deprecated Use `Result.match(result, onSuccess, () => onLastError(Result.lastError(result)))`. Removed in 5.0.
    */
   switchLast<T>(
     result: Result<T>,
@@ -600,6 +614,8 @@ export const Result = {
    *
    * @example
    * Result.failWhen(result, n => n < 0, Err.validation('Value.Negative', 'Must be non-negative'));
+   *
+   * @deprecated Use `Result.ensure(result, (value) => !predicate(value), error)`. Removed in 5.0.
    */
   failWhen<T>(
     result: Result<T>,
@@ -797,7 +813,9 @@ export const Result = {
    *
    * Warning: `fn` is not awaited. A promise it returns is dropped, and its rejection surfaces
    * as an unhandled rejection (a TypeError with the original error as `cause`). For async
-   * work use `ResultAsync.fromResult(result).tapIf(...)`, which awaits it.
+   * work use {@link Result.tapAsync} with the condition inside the callback, which awaits it.
+   *
+   * @deprecated Use {@link Result.tap} and check the condition inside the callback. Removed in 5.0.
    */
   tapIf<T>(
     result: Result<T>,
@@ -806,7 +824,7 @@ export const Result = {
   ): Result<T> {
     if (result.ok) {
       const cond = typeof condition === 'function' ? condition(result.value) : condition;
-      if (cond) reportAsyncCallback(fn(result.value), 'Result.tapIf', TAP_IF_ASYNC);
+      if (cond) reportAsyncCallback(fn(result.value), 'Result.tapIf', TAP_ASYNC);
     }
     return result;
   },
@@ -817,7 +835,9 @@ export const Result = {
    *
    * Warning: `fn` is not awaited. A promise it returns is dropped, and its rejection surfaces
    * as an unhandled rejection (a TypeError with the original error as `cause`). For async
-   * work use `ResultAsync.fromResult(result).tapErrorIf(...)`, which awaits it.
+   * work use {@link Result.tapErrorAsync} with the condition inside the callback, which awaits it.
+   *
+   * @deprecated Use {@link Result.tapError} and check the condition inside the callback. Removed in 5.0.
    */
   tapErrorIf<T>(
     result: Result<T>,
@@ -826,7 +846,7 @@ export const Result = {
   ): Result<T> {
     if (!result.ok) {
       const cond = typeof condition === 'function' ? condition(result.errors) : condition;
-      if (cond) reportAsyncCallback(fn(result.errors), 'Result.tapErrorIf', TAP_ERROR_IF_ASYNC);
+      if (cond) reportAsyncCallback(fn(result.errors), 'Result.tapErrorIf', TAP_ERROR_ASYNC);
     }
     return result;
   },
@@ -836,6 +856,8 @@ export const Result = {
   /**
    * Recovers from failure using only the first error.
    * Passes through success unchanged.
+   *
+   * @deprecated Use `Result.compensate(result, () => fn(Result.firstError(result)))`. Removed in 5.0.
    */
   compensateFirst<T>(result: Result<T>, fn: (firstError: AppError) => Result<T>): Result<T> {
     if (result.ok) return result;
@@ -845,6 +867,8 @@ export const Result = {
 
   /**
    * Async version of compensateFirst.
+   *
+   * @deprecated Use `Result.compensateAsync(result, () => fn(Result.firstError(result)))`. Removed in 5.0.
    */
   async compensateFirstAsync<T>(
     result: Result<T>,
@@ -859,8 +883,6 @@ export const Result = {
    * Targeted recovery. Scans ALL errors in order; the first error matching `match`
    * (an `ErrorType` or a predicate) is passed to `fn`. If none matches, the failure
    * passes through unchanged.
-   *
-   * Use {@link Result.recoverFirst} to look at the first error only.
    *
    * @example
    * Result.recover(r, ErrorType.NotFound, () => Result.success(defaultUser));
@@ -892,6 +914,8 @@ export const Result = {
   /**
    * Recovers only if the FIRST error matches `match` (an `ErrorType` or a predicate).
    * Otherwise passes through unchanged.
+   *
+   * @deprecated Use {@link Result.recover}, which scans every error, or {@link Result.compensate} with a check of `Result.firstError(result)` when only the first error may match. Removed in 5.0.
    */
   recoverFirst<T>(
     result: Result<T>,
@@ -905,6 +929,8 @@ export const Result = {
 
   /**
    * Async version of recoverFirst.
+   *
+   * @deprecated Use {@link Result.recoverAsync}, which scans every error, or {@link Result.compensateAsync} with a check of `Result.firstError(result)` when only the first error may match. Removed in 5.0.
    */
   async recoverFirstAsync<T>(
     result: Result<T>,
@@ -1120,8 +1146,6 @@ export interface TraverseOptions extends AbortOptions {
 
 const TAP_ASYNC = 'use Result.tapAsync() instead';
 const TAP_ERROR_ASYNC = 'use Result.tapErrorAsync() instead';
-const TAP_IF_ASYNC = 'use ResultAsync.fromResult(result).tapIf() instead';
-const TAP_ERROR_IF_ASYNC = 'use ResultAsync.fromResult(result).tapErrorIf() instead';
 const AWAIT_MATCH = 'use await Result.match() instead';
 
 /**

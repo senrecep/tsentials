@@ -1,6 +1,6 @@
 ---
 name: tsentials-meta
-description: Use when deciding which tsentials module to use or what to import. Lists all 26 subpath imports by concern with their main exports and skills, marks the subpath-only modules, and gives one import block that covers every module.
+description: Use when deciding which tsentials module to use or what to import. Lists all 27 subpath imports by concern with their main exports and skills, marks the subpath-only modules, and gives one import block that covers every module.
 ---
 
 # tsentials module index
@@ -19,32 +19,33 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. ESM only.
 |--------|--------------|-------|
 | `tsentials/result` | `Result`, `chain`/`ResultChain`, `fromAsync`/`ResultAsync`, `maybeToResult`, `resultToMaybe`, abort helpers | `tsentials-result` |
 | `tsentials/errors` | `Err`, `AppError`, `ErrorType`, `ErrorMetadata`, `DomainError` | `tsentials-errors` |
-| `tsentials/maybe` | `Maybe`, `MaybeAsync`, `tryFirst`, `tryLast`, `tryFind`, `choose`, `asMaybe` | `tsentials-maybe` |
+| `tsentials/maybe` | `Maybe`, `MaybeAsync` (deprecated), `tryFirst`, `tryLast`, `tryFind`, `choose`, `asMaybe` | `tsentials-maybe` |
 | `tsentials/rules` | `RuleEngine`, `Rule`, `AsyncRule`, `TypedRule` | `tsentials-rules` |
 | `tsentials/union` | `Union` tagged unions | `tsentials-union` |
 | `tsentials/these` | `These` (Left, Right or Both) | `tsentials-these` |
-| `tsentials/function` | `pipe`, `flow`, `identity`, `constant`, `flip` | `tsentials-function` |
+| `tsentials/function` | `pipe`, `flow`, `identity`, `constant` | `tsentials-function` |
 | `tsentials/array` | `NonEmptyArray`, `head`, `last`, `isNonEmpty`, `asNonEmptyArray` | `tsentials-array` |
 | `tsentials/tree` | `Tree`, `drawTree` | `tsentials-tree` |
 | `tsentials/record` | `Record` object utilities | `tsentials-record` |
 | `tsentials/eq` | `Eq` | `tsentials-eq` |
-| `tsentials/ord` | `Ord`, `sortBy`, `min`, `max`, `clamp`, `between` | `tsentials-ord` |
+| `tsentials/ord` | `Ord`, `reverse`, `contramap`, `struct` | `tsentials-ord` |
 | `tsentials/predicate` | `Predicate`, `Refinement` | `tsentials-predicate` |
 | `tsentials/string` | `toPascalCase`, `toCamelCase`, `toKebabCase`, `toSnakeCase`, `toMacroCase`, `toTrainCase`, `toTitleCase`, `toUnderscoreCamelCase` | `tsentials-string` |
 | `tsentials/uuid` | `uuidv7`, `monotonicUuidv7`, `uuidv5`, `createUuidv5`, `UuidNamespaces` | `tsentials-uuid` |
 | `tsentials/entity` | `createEntityBase`, `createEntityBaseWithId`, `createSoftDeletable`, `DomainEvent`, audit types | `tsentials-entity` |
-| `tsentials/http` | `fetchResult`, `RequestBuilder`, `HttpCodes`, `httpStatusToError`, `problemDetailsToErrors`, `toProblemResponse` | `tsentials-http` |
+| `tsentials/http` | `fetchResult`, `RequestBuilder`, `HttpCodes`, `httpStatusToError`, `problemDetailsToErrors`, `toProblemResponse`, `withProblemDetails`, `readJsonBody` | `tsentials-http` |
 | `tsentials/json` | `safeJsonParse`, `safeJsonStringify`, `parseAndValidate`, `isJson` guards, `Json` types | `tsentials-json` |
-| `tsentials/time` | `DateTimeProvider`, `SystemDateTimeProvider`, `createFakeDateTimeProvider`, `nextDayOfWeek`, `getAge`, `toDateOnly`, `msToDate` | `tsentials-time` |
+| `tsentials/time` | `DateTimeProvider`, `SystemDateTimeProvider`, `createFakeDateTimeProvider`; deprecated: `nextDayOfWeek`, `getAge`, `toDateOnly`, `msToDate` | `tsentials-time` |
 | `tsentials/clone` | `deepClone`, `cloneArray`, `Cloneable` | `tsentials-clone` |
 | `tsentials/validation` * | `Validator`, `CascadeMode`, `RuleContext`, `RuleChain` | `tsentials-validation` |
 | `tsentials/resilience` * | `ResiliencePolicy`, `retryIfFailed`, `isRetryable`, `ResilienceErrorCode` | `tsentials-resilience` |
 | `tsentials/pagination` * | `paginate`, `keysetOrdering`, `keysetPaginate`, `planKeysetPage`, cursor helpers | `tsentials-pagination` |
 | `tsentials/enums` * | `defineEnum`, `EnumMember` | `tsentials-enums` |
-| `tsentials/mediator` * | `createMediator`, `pipeline`, behaviors, `InProcessResourceLock` | `tsentials-mediator` |
+| `tsentials/mediator` * | `createMediator`, `pipeline`, behaviors; deprecated: `InProcessResourceLock` | `tsentials-mediator` |
 | `tsentials/idempotency` * | `createIdempotency`, `idempotent`, `withIdempotency`, `idempotencyBehavior`, stores, `idempotencyKeys`, `idempotencyScopes` | `tsentials-idempotency` |
+| `tsentials/testing` * | `expectSuccess`, `expectFailure`, `expectError`, `expectSome`, `expectNone`, `expectProblem`, `expectValidationProblem`, `ResultAssertionError` | `tsentials-testing` |
 
-\* Subpath-only: not re-exported from the root `tsentials` entry. `import { Validator } from 'tsentials'` fails; use `tsentials/validation`. The time helpers (`nextDayOfWeek`, `getAge`, ...) are also exported from `tsentials/time` only.
+\* Subpath-only: not re-exported from the root `tsentials` entry. `import { Validator } from 'tsentials'` fails; use `tsentials/validation`. The deprecated time helpers (`nextDayOfWeek`, `getAge`, ...) are also exported from `tsentials/time` only.
 
 ## Import reference
 
@@ -57,12 +58,12 @@ import { asMaybe, choose, Maybe, tryFind, tryFirst, tryLast } from 'tsentials/ma
 import { type AsyncRule, type Rule, RuleEngine } from 'tsentials/rules';
 import { Union } from 'tsentials/union';
 import { These } from 'tsentials/these';
-import { constant, flip, flow, identity, pipe } from 'tsentials/function';
+import { constant, flow, identity, pipe } from 'tsentials/function';
 import { asNonEmptyArray, head, isNonEmpty, last, NonEmptyArray } from 'tsentials/array';
 import { drawTree, Tree } from 'tsentials/tree';
 import { Record } from 'tsentials/record';
 import { Eq } from 'tsentials/eq';
-import { between, clamp, max, min, Ord, sortBy } from 'tsentials/ord';
+import { contramap, Ord, reverse, struct } from 'tsentials/ord';
 import { Predicate } from 'tsentials/predicate';
 import { toCamelCase, toKebabCase, toPascalCase, toSnakeCase } from 'tsentials/string';
 import { createUuidv5, monotonicUuidv7, UuidNamespaces, uuidv5, uuidv7 } from 'tsentials/uuid';
@@ -78,6 +79,7 @@ import { keysetOrdering, keysetPaginate, paginate } from 'tsentials/pagination';
 import { defineEnum, type EnumMember } from 'tsentials/enums';
 import { createMediator, exceptionHandlingBehavior, validationBehavior } from 'tsentials/mediator';
 import { createIdempotency, idempotencyKeys, idempotencyScopes, withIdempotency } from 'tsentials/idempotency';
+import { expectError, expectFailure, expectSuccess } from 'tsentials/testing';
 ```
 
 ## Common mistakes

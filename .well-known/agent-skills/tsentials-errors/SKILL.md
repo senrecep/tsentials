@@ -82,7 +82,7 @@ if (!r.ok) console.log(r.errors[0]?.code, r.errors[0]?.description); // User.Not
 
 - The code defaults to the exception's constructor name and the description to its message. A thrown non-`Error` value is wrapped in an `Error` first.
 - Pass `{ code, description }` instead of a code string to replace both.
-- The metadata holds `exceptionType`, `exceptionMessage` and `exceptionStackTrace`. When `error.cause` is an `Error`, it also holds a nested `innerException` map. On a key collision these win over the `metadata` you pass.
+- The metadata holds `exceptionType`, `exceptionMessage` and `exceptionStackTrace`. When `error.cause` is an `Error`, it also holds a nested `innerException` map. For an `AggregateError` it holds `innerExceptions`, a map from each index of `errors` to that error's details (a non-Error entry becomes a string). It also copies the error's own enumerable string, number and boolean fields, such as `code`, `errno`, `syscall` and `detail`, without replacing the keys above. On a key collision these win over the `metadata` you pass.
 
 ```ts
 import { Err, ErrorType } from 'tsentials/errors';
@@ -165,7 +165,7 @@ Nested metadata maps such as `innerException` come back as plain objects, so an 
 | `ErrorMetadata.empty()` | empty map |
 | `ErrorMetadata.forField(name)` | `{ field: name }` (the key is `ErrorMetadata.FIELD_KEY`) |
 | `ErrorMetadata.getField(metadata)` | the `field` value when it is a string, else `undefined` |
-| `ErrorMetadata.fromException(e)` | `exceptionType`, `exceptionMessage`, `exceptionStackTrace`, optional nested `innerException` |
+| `ErrorMetadata.fromException(e)` | `exceptionType`, `exceptionMessage`, `exceptionStackTrace`, optional nested `innerException` and `innerExceptions` (AggregateError), plus own primitive fields such as `code`, `errno`, `syscall`, `detail` |
 | `ErrorMetadata.withStackTrace()` | the current stack under `stackTrace` |
 | `ErrorMetadata.combine(base, extra?)` | new map; `base` wins on a key collision (returns `base` itself when `extra` is omitted) |
 | `ErrorMetadata.toRecord(metadata)` | plain object, nested maps converted too |

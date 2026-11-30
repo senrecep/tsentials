@@ -21,6 +21,8 @@ type MaybeLike<T> = Maybe<T> | PromiseLike<Maybe<T>>;
  *   .bind((user, signal) => loadProfile(user.id, { signal }), { signal })
  *   .map(profile => profile.displayName)
  *   .getOrElse(() => 'anonymous');
+ *
+ * @deprecated Await the Maybe and use `Maybe.mapAsync`, `Maybe.bindAsync` and the other `Maybe.*Async` functions, or `Maybe.fromTryAsync` in place of `MaybeAsync.try`; those take no per-step signal, so pass it into your callbacks or call `signal.throwIfAborted()` between steps. Removed in 5.0.
  */
 export class MaybeAsync<T> implements PromiseLike<Maybe<T>> {
   private constructor(private readonly _promise: Promise<Maybe<T>>) {}

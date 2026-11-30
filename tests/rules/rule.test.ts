@@ -118,7 +118,7 @@ describe('Rule types runtime behavior', () => {
   });
 
   describe('Rule composition compatibility', () => {
-    it('Rule can be composed manually like RuleEngine.linear', () => {
+    it('Rule can be composed manually like RuleEngine.and', () => {
       const r1: Rule<{ value: number }> = (c) =>
         c.value > 0 ? Result.ok() : Result.failure(Err.validation('A', 'must be positive'));
       const r2: Rule<{ value: number }> = (c) =>

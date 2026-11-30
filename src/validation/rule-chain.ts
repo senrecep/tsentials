@@ -414,7 +414,11 @@ export class RuleChain<TProp> {
 
   // ─── STRING FORMAT ──────────────────────────────────────────────────────────
 
-  /** Fails when the string is not `local@domain.tld` shaped → `<path>.EmailAddress`. */
+  /**
+   * Fails when the string is not `local@domain.tld` shaped → `<path>.EmailAddress`.
+   *
+   * @deprecated Check the shape with `matches(pattern)` or `must(predicate, code, message)`, and confirm the address by sending mail to it. Removed in 5.0.
+   */
   emailAddress<S extends string | null | undefined>(
     this: RuleChain<S>,
     message?: ValidationMessage,

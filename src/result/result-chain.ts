@@ -77,7 +77,7 @@ export class ResultChain<T> {
   /**
    * Returns the success value, or computes one from the errors.
    *
-   * @deprecated Returns `T`, not a ResultChain, use {@link ResultChain.unwrapOrElse}.
+   * @deprecated Use {@link ResultChain.unwrapOrElse}, which is identical. Removed in 5.0.
    */
   elseWith(factory: (errors: readonly AppError[]) => T): T {
     return this.unwrapOrElse(factory);
@@ -94,10 +94,12 @@ export class ResultChain<T> {
     return new ResultChain(Result.bindIf(this._result, condition, fn));
   }
 
+  /** @deprecated Use `.tap()` and check the condition inside the callback. Removed in 5.0. */
   tapIf(condition: boolean | ((value: T) => boolean), fn: (value: T) => void): ResultChain<T> {
     return new ResultChain(Result.tapIf(this._result, condition, fn));
   }
 
+  /** @deprecated Use `.tapError()` and check the condition inside the callback. Removed in 5.0. */
   tapErrorIf(
     condition: boolean | ((errors: readonly AppError[]) => boolean),
     fn: (errors: readonly AppError[]) => void,
@@ -105,6 +107,7 @@ export class ResultChain<T> {
     return new ResultChain(Result.tapErrorIf(this._result, condition, fn));
   }
 
+  /** @deprecated Use `.compensate()` and read the first error from its `errors` array. Removed in 5.0. */
   compensateFirst(fn: (firstError: AppError) => Result<T>): ResultChain<T> {
     return new ResultChain(Result.compensateFirst(this._result, fn));
   }
@@ -117,7 +120,11 @@ export class ResultChain<T> {
     return new ResultChain(Result.recover(this._result, match, fn));
   }
 
-  /** Recovers only if the first error matches. See {@link Result.recoverFirst}. */
+  /**
+   * Recovers only if the first error matches.
+   *
+   * @deprecated Use `.recover()`, which scans every error, or `.compensate()` with a check of `errors[0]` when only the first error may match. Removed in 5.0.
+   */
   recoverFirst(
     match: ErrorType | ((error: AppError) => boolean),
     fn: (error: AppError) => Result<T>,
@@ -140,6 +147,7 @@ export class ResultChain<T> {
     return ResultAsync.from(Result.bindIfAsync(this._result, condition, fn));
   }
 
+  /** @deprecated Use `.compensateAsync()` and read the first error from its `errors` array. Removed in 5.0. */
   compensateFirstAsync(fn: (firstError: AppError) => Promise<Result<T>>): ResultAsync<T> {
     return ResultAsync.from(Result.compensateFirstAsync(this._result, fn));
   }
@@ -151,6 +159,7 @@ export class ResultChain<T> {
     return ResultAsync.from(Result.recoverAsync(this._result, match, fn));
   }
 
+  /** @deprecated Use `.recoverAsync()`, which scans every error, or `.compensateAsync()` with a check of `errors[0]` when only the first error may match. Removed in 5.0. */
   recoverFirstAsync(
     match: ErrorType | ((error: AppError) => boolean),
     fn: (error: AppError) => Promise<Result<T>>,

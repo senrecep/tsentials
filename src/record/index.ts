@@ -1,6 +1,8 @@
 /**
  * Record<K, V> utilities, functional operations on plain objects.
  *
+ * The whole `tsentials/record` module is deprecated. Native `Object.fromEntries` creates a `__proto__` key as an own property, so it is as safe as these helpers.
+ *
  * @example
  * import { Record as R } from 'tsentials/record';
  *
@@ -8,12 +10,17 @@
  *
  * const names = R.map(users, u => u.name); // { a: 'Alice', b: 'Bob' }
  * const renamed = R.upsert(users, 'b', { name: 'Bobby' }); // key must belong to the record's key union
+ *
+ * @deprecated Use the native `Object` functions (`Object.keys`, `Object.entries`, `Object.fromEntries`, `Object.hasOwn`, `Object.groupBy`) and spread syntax. Removed in 5.0.
+ * @module
  */
 
 // ─── Query ───────────────────────────────────────────────────────────────────
 
 /**
  * Gets the keys of a record as a typed array.
+ *
+ * @deprecated Use `Object.keys(record)`, which returns `string[]`; cast with `as K[]` if you need the key union. Removed in 5.0.
  */
 export function keys<K extends string>(record: Readonly<Record<K, unknown>>): ReadonlyArray<K> {
   return Object.keys(record) as Array<K>;
@@ -21,6 +28,8 @@ export function keys<K extends string>(record: Readonly<Record<K, unknown>>): Re
 
 /**
  * Gets the values of a record.
+ *
+ * @deprecated Use `Object.values(record)`. Removed in 5.0.
  */
 export function values<V>(record: Readonly<Record<string, V>>): ReadonlyArray<V> {
   return Object.values(record);
@@ -28,6 +37,8 @@ export function values<V>(record: Readonly<Record<string, V>>): ReadonlyArray<V>
 
 /**
  * Gets the entries of a record as [key, value] pairs.
+ *
+ * @deprecated Use `Object.entries(record)`, which returns `[string, V][]`; cast with `as [K, V][]` if you need the key union. Removed in 5.0.
  */
 export function entries<K extends string, V>(
   record: Readonly<Record<K, V>>,
@@ -37,6 +48,8 @@ export function entries<K extends string, V>(
 
 /**
  * Checks if a key exists in a record.
+ *
+ * @deprecated Use `Object.hasOwn(record, key)`. Removed in 5.0.
  */
 export function has<K extends string>(record: Readonly<Record<K, unknown>>, key: string): boolean {
   return Object.hasOwn(record, key);
@@ -44,6 +57,8 @@ export function has<K extends string>(record: Readonly<Record<K, unknown>>, key:
 
 /**
  * Returns the number of entries in a record.
+ *
+ * @deprecated Use `Object.keys(record).length`. Removed in 5.0.
  */
 export function size(record: Readonly<Record<string, unknown>>): number {
   return Object.keys(record).length;
@@ -51,6 +66,8 @@ export function size(record: Readonly<Record<string, unknown>>): number {
 
 /**
  * Checks if a record has no entries.
+ *
+ * @deprecated Use `Object.keys(record).length === 0`. Removed in 5.0.
  */
 export function isEmpty(record: Readonly<Record<string, unknown>>): boolean {
   return Object.keys(record).length === 0;
@@ -74,6 +91,8 @@ function set(target: object, key: string, value: unknown): void {
 
 /**
  * Maps over the values of a record, preserving keys.
+ *
+ * @deprecated Use `Object.fromEntries(Object.entries(record).map(([k, v]) => [k, f(v, k)]))`, or `mapValues` from remeda or es-toolkit. Removed in 5.0.
  */
 export function map<K extends string, V, U>(
   record: Readonly<Record<K, V>>,
@@ -88,6 +107,8 @@ export function map<K extends string, V, U>(
 
 /**
  * Maps over the keys and values, optionally changing keys.
+ *
+ * @deprecated Use `Object.fromEntries(Object.entries(record).map(([k, v]) => f(k, v)))`. Removed in 5.0.
  */
 export function mapWithKey<K extends string, V, L extends string>(
   record: Readonly<Record<K, V>>,
@@ -103,6 +124,8 @@ export function mapWithKey<K extends string, V, L extends string>(
 
 /**
  * Filters a record by value predicate.
+ *
+ * @deprecated Use `Object.fromEntries(Object.entries(record).filter(([k, v]) => p(v, k)))`, or `pickBy` from remeda or es-toolkit. Removed in 5.0.
  */
 export function filter<K extends string, V>(
   record: Readonly<Record<K, V>>,
@@ -119,6 +142,8 @@ export function filter<K extends string, V>(
 
 /**
  * Filters a record by value predicate, keeping only entries that match.
+ *
+ * @deprecated Map `Object.entries(record)`, drop the `null` and `undefined` values and rebuild the object with `Object.fromEntries`. Removed in 5.0.
  */
 export function filterMap<K extends string, V, U>(
   record: Readonly<Record<K, V>>,
@@ -138,6 +163,8 @@ export function filterMap<K extends string, V, U>(
 
 /**
  * Inserts or updates a key in a record.
+ *
+ * @deprecated Use spread syntax: `{ ...record, [key]: value }`. Removed in 5.0.
  */
 export function upsert<K extends string, V>(
   record: Readonly<Record<K, V>>,
@@ -149,6 +176,8 @@ export function upsert<K extends string, V>(
 
 /**
  * Removes a key from a record.
+ *
+ * @deprecated Use rest destructuring (`const { [key]: _, ...rest } = record`), or `omit` from remeda or es-toolkit. Removed in 5.0.
  */
 export function remove<K extends string, L extends string, V>(
   record: Readonly<Record<K | L, V>>,
@@ -165,6 +194,8 @@ export function remove<K extends string, L extends string, V>(
 
 /**
  * Picks a subset of keys from a record.
+ *
+ * @deprecated Use `pick` from remeda or es-toolkit, or `Object.fromEntries` over the kept keys. Removed in 5.0.
  */
 export function pick<K extends string, L extends K, V>(
   record: Readonly<Record<K, V>>,
@@ -181,6 +212,8 @@ export function pick<K extends string, L extends K, V>(
 
 /**
  * Omits a set of keys from a record.
+ *
+ * @deprecated Use rest destructuring, or `omit` from remeda or es-toolkit. Removed in 5.0.
  */
 export function omit<K extends string, L extends K, V>(
   record: Readonly<Record<K, V>>,
@@ -200,6 +233,8 @@ export function omit<K extends string, L extends K, V>(
 
 /**
  * Reduces a record to a single value.
+ *
+ * @deprecated Use `Object.entries(record).reduce(...)`. Removed in 5.0.
  */
 export function reduce<K extends string, V, U>(
   record: Readonly<Record<K, V>>,
@@ -215,6 +250,8 @@ export function reduce<K extends string, V, U>(
 
 /**
  * Partitions a record into two based on a predicate.
+ *
+ * @deprecated Use `Object.groupBy(Object.entries(record), ([k, v]) => (p(v, k) ? 'pass' : 'fail'))` and rebuild each group with `Object.fromEntries`. Removed in 5.0.
  */
 export function partition<K extends string, V>(
   record: Readonly<Record<K, V>>,
@@ -234,21 +271,38 @@ export function partition<K extends string, V>(
 
 // ─── Namespace ───────────────────────────────────────────────────────────────
 
+/** @deprecated Use the native `Object` functions (`Object.keys`, `Object.entries`, `Object.fromEntries`, `Object.hasOwn`, `Object.groupBy`) and spread syntax. Removed in 5.0. */
 export const Record = {
+  /** @deprecated Use `Object.keys(record)`, which returns `string[]`; cast with `as K[]` if you need the key union. Removed in 5.0. */
   keys,
+  /** @deprecated Use `Object.values(record)`. Removed in 5.0. */
   values,
+  /** @deprecated Use `Object.entries(record)`, which returns `[string, V][]`; cast with `as [K, V][]` if you need the key union. Removed in 5.0. */
   entries,
+  /** @deprecated Use `Object.hasOwn(record, key)`. Removed in 5.0. */
   has,
+  /** @deprecated Use `Object.keys(record).length`. Removed in 5.0. */
   size,
+  /** @deprecated Use `Object.keys(record).length === 0`. Removed in 5.0. */
   isEmpty,
+  /** @deprecated Use `Object.fromEntries(Object.entries(record).map(([k, v]) => [k, f(v, k)]))`, or `mapValues` from remeda or es-toolkit. Removed in 5.0. */
   map,
+  /** @deprecated Use `Object.fromEntries(Object.entries(record).map(([k, v]) => f(k, v)))`. Removed in 5.0. */
   mapWithKey,
+  /** @deprecated Use `Object.fromEntries(Object.entries(record).filter(([k, v]) => p(v, k)))`, or `pickBy` from remeda or es-toolkit. Removed in 5.0. */
   filter,
+  /** @deprecated Map `Object.entries(record)`, drop the `null` and `undefined` values and rebuild the object with `Object.fromEntries`. Removed in 5.0. */
   filterMap,
+  /** @deprecated Use spread syntax: `{ ...record, [key]: value }`. Removed in 5.0. */
   upsert,
+  /** @deprecated Use rest destructuring (`const { [key]: _, ...rest } = record`), or `omit` from remeda or es-toolkit. Removed in 5.0. */
   remove,
+  /** @deprecated Use `pick` from remeda or es-toolkit, or `Object.fromEntries` over the kept keys. Removed in 5.0. */
   pick,
+  /** @deprecated Use rest destructuring, or `omit` from remeda or es-toolkit. Removed in 5.0. */
   omit,
+  /** @deprecated Use `Object.entries(record).reduce(...)`. Removed in 5.0. */
   reduce,
+  /** @deprecated Use `Object.groupBy(Object.entries(record), ([k, v]) => (p(v, k) ? 'pass' : 'fail'))` and rebuild each group with `Object.fromEntries`. Removed in 5.0. */
   partition,
 } as const;

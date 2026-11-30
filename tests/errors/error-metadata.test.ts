@@ -1,3 +1,4 @@
+import { Err } from '../../src/errors/app-error.js';
 import { ErrorMetadata } from '../../src/errors/error-metadata.js';
 
 describe('ErrorMetadata field helpers', () => {
@@ -254,5 +255,107 @@ describe('ErrorMetadata.fromException with values String() rejects', () => {
     const meta = ErrorMetadata.fromException(Object.create(null));
     expect(meta.get('exceptionType')).toBe('Error');
     expect(meta.get('exceptionMessage')).toBe('[object Object]');
+  });
+});
+
+describe('ErrorMetadata.fromException — own fields and AggregateError', () => {
+  it('copies own enumerable primitive fields such as code, errno, syscall and detail', () => {
+    const err = Object.assign(new Error('connect failed'), {
+      code: 'ECONNREFUSED',
+      errno: -111,
+      syscall: 'connect',
+      detail: 'Key (id)=(1) already exists.',
+      fatal: false,
+    });
+    const record = ErrorMetadata.toRecord(ErrorMetadata.fromException(err));
+    expect(record).toMatchObject({
+      code: 'ECONNREFUSED',
+      errno: -111,
+      syscall: 'connect',
+      detail: 'Key (id)=(1) already exists.',
+      fatal: false,
+    });
+  });
+
+  it('skips non-primitive, bigint, non-enumerable and getter fields', () => {
+    const err = Object.assign(new Error('x'), {
+      big: 1n,
+      obj: { a: 1 },
+      fn: () => 1,
+      nothing: undefined,
+    });
+    Object.defineProperty(err, 'hidden', { value: 'h', enumerable: false });
+    Object.defineProperty(err, 'boom', {
+      enumerable: true,
+      get() {
+        throw new Error('getter ran');
+      },
+    });
+    const meta = ErrorMetadata.fromException(err);
+    for (const key of ['big', 'obj', 'fn', 'nothing', 'hidden', 'boom']) {
+      expect(meta.has(key)).toBe(false);
+    }
+    expect(() => JSON.stringify(Err.fromException(err))).not.toThrow();
+  });
+
+  it('never overwrites the exception keys', () => {
+    const err = Object.assign(new Error('real'), {
+      exceptionMessage: 'fake',
+      exceptionType: 'Fake',
+    });
+    const meta = ErrorMetadata.fromException(err);
+    expect(meta.get('exceptionMessage')).toBe('real');
+    expect(meta.get('exceptionType')).toBe('Error');
+  });
+
+  it('skips own name, message and stack fields of a custom error', () => {
+    class NamedError extends Error {
+      readonly code = 'E_NAMED';
+      constructor(message: string) {
+        super(message);
+        this.name = 'NamedError';
+        this.message = `${message}!`;
+        this.stack = 'custom stack';
+      }
+    }
+    const meta = ErrorMetadata.fromException(new NamedError('boom'));
+    for (const key of ['name', 'message', 'stack']) expect(meta.has(key)).toBe(false);
+    expect(meta.get('exceptionType')).toBe('NamedError');
+    expect(meta.get('code')).toBe('E_NAMED');
+  });
+
+  it('adds AggregateError.errors as innerExceptions keyed by index', () => {
+    const agg = new AggregateError([new TypeError('a'), 'plain', 42], 'many');
+    const meta = ErrorMetadata.fromException(agg);
+    const inner = meta.get('innerExceptions') as ErrorMetadata;
+    expect((inner.get('0') as ErrorMetadata).get('exceptionType')).toBe('TypeError');
+    expect(inner.get('1')).toBe('plain');
+    expect(inner.get('2')).toBe('42');
+
+    const record = ErrorMetadata.toRecord(meta);
+    expect(record['innerExceptions']).toMatchObject({
+      '0': { exceptionMessage: 'a' },
+      '1': 'plain',
+    });
+    const json = JSON.parse(JSON.stringify(Err.fromException(agg))) as {
+      metadata: Record<string, unknown>;
+    };
+    expect(json.metadata['innerExceptions']).toMatchObject({ '0': { exceptionType: 'TypeError' } });
+  });
+
+  it('treats separately built aggregates as equal', () => {
+    const make = () => new AggregateError([new Error('a')], 'many');
+    const a = make();
+    const b = make();
+    b.stack = a.stack ?? '';
+    (b.errors[0] as Error).stack = (a.errors[0] as Error).stack ?? '';
+    expect(Err.equals(Err.fromException(a), Err.fromException(b))).toBe(true);
+  });
+
+  it('skips an aggregate entry that is already in the chain', () => {
+    const agg = new AggregateError([], 'self');
+    agg.errors.push(agg);
+    const inner = ErrorMetadata.fromException(agg).get('innerExceptions') as ErrorMetadata;
+    expect(inner.size).toBe(0);
   });
 });

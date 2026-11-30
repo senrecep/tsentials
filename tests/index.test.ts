@@ -214,3 +214,13 @@ describe('index runtime integration', () => {
     expect(record).toEqual({ key: 'value' });
   });
 });
+
+describe('root string converters', () => {
+  it('are the same functions as tsentials/string', async () => {
+    const root = await import('../src/index.js');
+    const str = await import('../src/string/index.js');
+    for (const name of Object.keys(str) as (keyof typeof str)[]) {
+      expect(root[name]).toBe(str[name]);
+    }
+  });
+});

@@ -29,11 +29,46 @@ export type FetchResultInit = RequestInit & {
 /** Value of {@link FetchResultInit.responseType}. */
 export type ResponseBodyType = 'json' | 'text' | 'blob' | 'arrayBuffer';
 
-/** Default request timeout in milliseconds (30 seconds). */
-const DEFAULT_HTTP_TIMEOUT_MS = 30_000;
-const HTTP_TIMEOUT_CODE = 'Http.Timeout';
+/** @internal Default request timeout in milliseconds (30 seconds). */
+export const DEFAULT_HTTP_TIMEOUT_MS = 30_000;
+/** @internal Error code of a request that ran past its timeout. */
+export const HTTP_TIMEOUT_CODE = 'Http.Timeout';
 
 const MAX_TIMEOUT_MS = 2_147_483_647; // setTimeout upper bound
+
+/** @internal Throws a RangeError for a negative, NaN or too-large timeout. */
+export const assertTimeout = (timeout: number): void => {
+  if (
+    Number.isNaN(timeout) ||
+    timeout < 0 ||
+    (Number.isFinite(timeout) && timeout > MAX_TIMEOUT_MS)
+  ) {
+    throw new RangeError(
+      `timeout must be between 0 and ${MAX_TIMEOUT_MS} ms, or Infinity (got ${timeout}).`,
+    );
+  }
+};
+
+/**
+ * @internal Aborts `controller` with a `TimeoutError` after `timeout` ms and calls `onTimeout`
+ * first. Returns the timer, or `undefined` when `timeout` is `0` or `Infinity`.
+ */
+export const startTimeout = (
+  timeout: number,
+  controller: AbortController,
+  onTimeout: () => void = () => undefined,
+): ReturnType<typeof setTimeout> | undefined =>
+  timeout > 0 && Number.isFinite(timeout)
+    ? setTimeout(() => {
+        onTimeout();
+        controller.abort(
+          new DOMException(
+            `The request was canceled due to the configured timeout of ${timeout} ms elapsing.`,
+            'TimeoutError',
+          ),
+        );
+      }, timeout)
+    : undefined;
 
 /** NotFound description for an empty / `null` JSON body. */
 const EMPTY_BODY_DESCRIPTION = 'Response body was empty or could not be deserialized.';
@@ -47,8 +82,8 @@ const isAbortError = (e: unknown): boolean =>
   ((e as { name?: unknown }).name === 'AbortError' ||
     (e as { name?: unknown }).name === 'TimeoutError');
 
-/** Releases an unread body so the connection can be reused; cancel errors are irrelevant. */
-const discardBody = (response: Response): void => {
+/** @internal Releases an unread body so the connection can be reused; cancel errors are irrelevant. */
+export const discardBody = (response: Response): void => {
   try {
     response.body?.cancel().catch(() => undefined);
   } catch {
@@ -56,17 +91,36 @@ const discardBody = (response: Response): void => {
   }
 };
 
+/** Options of {@link responseToResult}. */
+export type ResponseToResultOptions = {
+  /** How a 2xx body is read; see {@link FetchResultInit.responseType}. Default `'json'`. */
+  responseType?: ResponseBodyType;
+  /** A 2xx JSON response with an empty or `null` body is a void success instead of NotFound. */
+  allowEmptyBody?: boolean;
+  /** When this signal is aborted, a body read that fails rejects instead of becoming a failure. */
+  signal?: AbortSignal;
+};
+
 /**
- * Converts a fetch Response to a Result<T>. A body that cannot be read or parsed is a failure;
- * an abort while reading (caller or timeout) propagates to `execute`.
- * With `allowEmptyBody`, an empty / `null` JSON body is a void success instead of NotFound.
+ * Converts a `Response` to a `Result<T>` with the same rules as {@link fetchResult}: an error
+ * status becomes a failure mapped by {@link problemDetailsToErrors} (ProblemDetails bodies are
+ * read) with response metadata; a 2xx body is read as described by `responseType`. A body that
+ * cannot be read or parsed is a failure. Use it with a `Response` from native `fetch` or any
+ * other client; pass the response unread.
+ *
+ * @example
+ * const res = await fetch('https://api.example.com/users/42');
+ * const user = await responseToResult<User>(res);
  */
-async function responseToResult<T>(
+export async function responseToResult<T>(
   response: Response,
-  signal: AbortSignal,
-  allowEmptyBody: boolean,
-  responseType: ResponseBodyType,
+  options: ResponseToResultOptions = {},
 ): Promise<Result<T>> {
+  const {
+    responseType = 'json',
+    allowEmptyBody = false,
+    signal = new AbortController().signal,
+  } = options;
   const isJson = isJsonContentType(response.headers.get('content-type') ?? '');
 
   if (!response.ok) {
@@ -146,15 +200,7 @@ async function execute<T>(
     signal: callerSignal,
     ...rest
   } = init ?? {};
-  if (
-    Number.isNaN(timeout) ||
-    timeout < 0 ||
-    (Number.isFinite(timeout) && timeout > MAX_TIMEOUT_MS)
-  ) {
-    throw new RangeError(
-      `timeout must be between 0 and ${MAX_TIMEOUT_MS} ms, or Infinity (got ${timeout}).`,
-    );
-  }
+  assertTimeout(timeout);
   callerSignal?.throwIfAborted();
 
   let request: RequestInit;
@@ -169,23 +215,18 @@ async function execute<T>(
   callerSignal?.addEventListener('abort', onCallerAbort, { once: true });
 
   let timedOut = false;
-  const timer =
-    timeout > 0 && Number.isFinite(timeout)
-      ? setTimeout(() => {
-          timedOut = true;
-          controller.abort(
-            new DOMException(
-              `The request was canceled due to the configured timeout of ${timeout} ms elapsing.`,
-              'TimeoutError',
-            ),
-          );
-        }, timeout)
-      : undefined;
+  const timer = startTimeout(timeout, controller, () => {
+    timedOut = true;
+  });
 
   let response: Response | undefined;
   try {
     response = await fetch(url, { ...rest, ...request, signal: controller.signal });
-    return await responseToResult<T>(response, controller.signal, allowEmptyBody, responseType);
+    return await responseToResult<T>(response, {
+      signal: controller.signal,
+      allowEmptyBody,
+      responseType,
+    });
   } catch (e) {
     if (callerSignal?.aborted && (e === callerSignal.reason || isAbortError(e))) throw e;
     const error = timedOut

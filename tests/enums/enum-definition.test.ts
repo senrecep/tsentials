@@ -6,6 +6,7 @@ import {
   toCamelCaseName,
 } from '../../src/enums/index.js';
 import { ErrorType } from '../../src/errors/index.js';
+import { fromStandardSchema } from '../../src/validation/index.js';
 
 const ParserStatus = defineEnum('ParserStatus', {
   Pending: { description: 'Waiting for work' },
@@ -28,6 +29,41 @@ const STRICT: EnumParseOptions = {
   acceptMemberNames: false,
   acceptNumbers: false,
 };
+
+describe('Standard Schema', () => {
+  const std = StrictStatus['~standard'];
+
+  it('declares version 1 and the tsentials vendor', () => {
+    expect([std.version, std.vendor]).toEqual([1, 'tsentials']);
+  });
+
+  it('parses strings and numbers', () => {
+    expect(std.validate('open')).toEqual({ value: 'Open' });
+    expect(std.validate(1)).toEqual({ value: 'Closed' });
+  });
+
+  it('turns errors into issues', () => {
+    const out = std.validate('nope');
+    expect('issues' in out && out.issues?.[0]?.message).toContain(
+      "'nope' is not a valid StrictStatus",
+    );
+  });
+
+  it('names the wrong type instead of treating it as the input', () => {
+    expect(std.validate(null)).toEqual({
+      issues: [{ message: 'Expected a string or number for StrictStatus, got null.' }],
+    });
+    expect(std.validate(true)).toEqual({
+      issues: [{ message: 'Expected a string or number for StrictStatus, got boolean.' }],
+    });
+  });
+
+  it('works with fromStandardSchema', () => {
+    expect(fromStandardSchema(StrictStatus, 'closed')).toEqual({ ok: true, value: 'Closed' });
+    const r = fromStandardSchema(StrictStatus, 'x');
+    expect(r.ok ? '' : r.errors[0]?.code).toBe('Invalid');
+  });
+});
 
 function okValue<T>(r: { ok: true; value: T } | { ok: false }): T | undefined {
   return r.ok ? r.value : undefined;

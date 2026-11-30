@@ -113,11 +113,15 @@
     "./idempotency": {
       "types": "./dist/idempotency/index.d.ts",
       "import": "./dist/idempotency/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js"
     }
   },
   "sideEffects": false,
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && tsc --emitDeclarationOnly --removeComments false",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
@@ -140,6 +144,7 @@
     "CHANGELOG.md",
     "docs/BEHAVIOUR-CHANGES.md",
     "docs/IDEMPOTENCY.md",
+    "docs/MEDIATOR-RECIPES.md",
     ".well-known/agent-skills",
     "LICENSE"
   ],

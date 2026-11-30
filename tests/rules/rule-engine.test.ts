@@ -99,32 +99,15 @@ describe('RuleEngine.andAll', () => {
   });
 });
 
-describe('RuleEngine.linear', () => {
-  it('passes when all rules pass in sequence', () => {
-    const rule = RuleEngine.linear(isAdult, hasEmail, acceptedTerms);
-    expect(rule(validUser).ok).toBe(true);
-  });
-
-  it('stops on first failure (short-circuits)', () => {
-    const called: string[] = [];
-    const r1 = RuleEngine.fromPredicate<UserContext>(
-      () => false,
-      Err.validation('Step1.Fail', 'Step 1 failed'),
+describe('RuleEngine.linear (deprecated)', () => {
+  it('behaves like RuleEngine.and', () => {
+    const rules = [isAdult, hasEmail, acceptedTerms] as const;
+    for (const user of [validUser, invalidUser, minorUser]) {
+      expect(RuleEngine.linear(...rules)(user)).toEqual(RuleEngine.and(...rules)(user));
+    }
+    expect(RuleEngine.linear<UserContext>()(validUser)).toEqual(
+      RuleEngine.and<UserContext>()(validUser),
     );
-    const r2 = RuleEngine.fromPredicate<UserContext>(
-      () => {
-        called.push('r2');
-        return true;
-      },
-      Err.validation('Step2.Fail', 'Step 2 failed'),
-    );
-    const rule = RuleEngine.linear(r1, r2);
-    rule(validUser);
-    expect(called).toHaveLength(0);
-  });
-
-  it('returns EMPTY_RULE_ARRAY for empty rules (never throws)', () => {
-    expect(RuleEngine.linear<UserContext>()(validUser)).toEqual({ ok: false, errors: [emptyErr] });
   });
 });
 
@@ -191,23 +174,13 @@ describe('RuleEngine.if', () => {
 });
 
 describe('RuleEngine async', () => {
-  it('linearAsync works', async () => {
+  it('linearAsync (deprecated) behaves like andAsync', async () => {
     const asyncAdult = RuleEngine.fromPredicateAsync<UserContext>(async (u) => u.age >= 18, ageErr);
-    const rule = RuleEngine.linearAsync(asyncAdult);
-    expect((await rule(validUser)).ok).toBe(true);
-    expect((await rule(minorUser)).ok).toBe(false);
-  });
-
-  it('linearAsync short-circuits', async () => {
-    const called: string[] = [];
-    const r1 = RuleEngine.fromPredicateAsync<UserContext>(async () => false, ageErr);
-    const r2 = RuleEngine.fromPredicateAsync<UserContext>(async () => {
-      called.push('r2');
-      return true;
-    }, emailErr);
-    const rule = RuleEngine.linearAsync(r1, r2);
-    await rule(validUser);
-    expect(called).toHaveLength(0);
+    for (const user of [validUser, invalidUser, minorUser]) {
+      expect(await RuleEngine.linearAsync(asyncAdult, hasEmail)(user)).toEqual(
+        await RuleEngine.andAsync(asyncAdult, hasEmail)(user),
+      );
+    }
   });
 
   it('andAsync stops at the first async failure', async () => {
@@ -237,7 +210,6 @@ describe('RuleEngine async', () => {
     expect(await RuleEngine.andAsync<UserContext>()(validUser)).toEqual(expected);
     expect(await RuleEngine.andAllAsync<UserContext>()(validUser)).toEqual(expected);
     expect(await RuleEngine.orAsync<UserContext>()(validUser)).toEqual(expected);
-    expect(await RuleEngine.linearAsync<UserContext>()(validUser)).toEqual(expected);
     expect(await RuleEngine.andTypedAsync<UserContext, number>()(validUser)).toEqual(expected);
     expect(await RuleEngine.orTypedAsync<UserContext, number>()(validUser)).toEqual(expected);
   });
@@ -585,9 +557,9 @@ describe('RuleEngine async combinators with sync rules', () => {
     return hasEmail(u);
   };
 
-  it('andAsync / linearAsync / andAllAsync / orAsync accept sync and async rules together', async () => {
+  it('andAsync / andAllAsync / orAsync accept sync and async rules together', async () => {
     expect((await RuleEngine.andAsync(isAdult, asyncEmail)(validUser)).ok).toBe(true);
-    expect(await RuleEngine.linearAsync(isAdult, asyncEmail)(minorUser)).toEqual(
+    expect(await RuleEngine.andAsync(isAdult, asyncEmail)(minorUser)).toEqual(
       Result.failure(ageErr),
     );
     expect(await RuleEngine.andAllAsync(isAdult, asyncEmail, acceptedTerms)(invalidUser)).toEqual(

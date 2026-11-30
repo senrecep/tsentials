@@ -1,9 +1,35 @@
 ---
 name: tsentials-entity
-description: Use when building DDD aggregate roots in TypeScript. createEntityBase() and createEntityBaseWithId() give audit fields and a domain event list, createSoftDeletable() gives soft and hard delete state, and DomainEvent is the event marker type. You compose them as private fields; there is no base class.
+description: "Deprecated (removed in 5.0): declare the fields on your class, keep domain events in a readonly array drained with splice(0), and use your ORM for audit and soft delete. createEntityBase() and createEntityBaseWithId() give audit fields and a domain event list, createSoftDeletable() gives soft and hard delete state, and DomainEvent is the event marker type."
 ---
 
 # tsentials/entity
+
+> **Deprecated, removed in 5.0.** Do not use `tsentials/entity` in new code. Declare the fields on your class: that is shorter than forwarding getters, and ORMs can persist plain fields but not closure-backed getters. Use your ORM for audit and soft delete (TypeORM `@CreateDateColumn`/`@DeleteDateColumn`, MikroORM filters, Prisma `@updatedAt`, Drizzle `$onUpdate`). Known issues, not fixed before removal: `markAsDeleted` does not check its date, and nothing reads `DomainEvent.timing`.
+
+```ts
+interface DomainEvent {
+  readonly occurredOn: Date;
+}
+
+class Order {
+  readonly events: DomainEvent[] = [];
+
+  place(at: Date) {
+    this.events.push({ occurredOn: at });
+  }
+
+  pullEvents() {
+    return this.events.splice(0);
+  }
+}
+
+const order = new Order();
+order.place(new Date('2024-06-01T00:00:00Z'));
+console.log(order.pullEvents().length, order.events.length); // 1 0
+```
+
+The rest of this page documents the deprecated API for existing code.
 
 Building blocks for aggregate roots: audit fields, domain events and soft deletion. Each factory returns a plain object. Keep it in a private field and delegate the members you want to expose.
 
