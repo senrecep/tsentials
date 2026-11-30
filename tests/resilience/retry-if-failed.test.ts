@@ -473,3 +473,33 @@ describe('retryIfFailed with values String() rejects', () => {
     });
   });
 });
+
+describe('retryIfFailed maxRetries', () => {
+  it('runs at most maxRetries + 1 times, like the deprecated maxAttempts', async () => {
+    let attempts = 0;
+    const failing = () => {
+      attempts++;
+      return Result.failure<number>(Err.unexpected());
+    };
+    expect((await run(retryIfFailed(failing, { maxRetries: 2, delay: 10 }))).ok).toBe(false);
+    expect(attempts).toBe(3);
+    attempts = 0;
+    await run(retryIfFailed(failing, { maxAttempts: 2, delay: 10 }));
+    expect(attempts).toBe(3);
+  });
+
+  it('rejects with a TypeError when maxRetries and maxAttempts are both set', async () => {
+    const outcome = await settle(
+      retryIfFailed(() => Result.ok(), { maxRetries: 2, maxAttempts: 2 }),
+    );
+    expect(outcome.status).toBe('rejected');
+    if (outcome.status === 'rejected') expect(outcome.reason).toBeInstanceOf(TypeError);
+  });
+
+  it('names the option it got in the RangeError', async () => {
+    const retries = await settle(retryIfFailed(() => Result.ok(), { maxRetries: 0 }));
+    const attempts = await settle(retryIfFailed(() => Result.ok(), { maxAttempts: 0 }));
+    expect(retries.status === 'rejected' && String(retries.reason)).toMatch(/maxRetries/);
+    expect(attempts.status === 'rejected' && String(attempts.reason)).toMatch(/maxAttempts/);
+  });
+});

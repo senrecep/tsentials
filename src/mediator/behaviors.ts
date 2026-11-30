@@ -69,7 +69,7 @@ export function exceptionHandlingBehavior(): GenericBehavior {
     } catch (error) {
       if (isCancellation(error, context.signal)) throw error;
       if (error instanceof DomainError && error.errors.length > 0) {
-        return Result.failureFrom(error.errors);
+        return Result.failure(error.errors);
       }
       return Result.failure(Err.fromException(error));
     }
@@ -242,7 +242,7 @@ export function validationBehavior<TReq>(
     }
 
     if (mode === 'logOnly') return next();
-    return Result.failureFrom<TRes>(errors);
+    return Result.failure<TRes>(errors);
   };
 }
 

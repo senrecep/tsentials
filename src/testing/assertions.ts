@@ -72,11 +72,19 @@ export function expectFailureOf<T, E extends TypedError, K extends E['type']>(
   return result.error as ErrorOfType<E, K>;
 }
 
-/** Returns the errors of a failure; throws {@link ResultAssertionError} on a success. */
-export function expectFailure<T>(result: Result<T>): readonly AppError[] {
-  return result.ok
-    ? fail(`Expected a failure, got a success: ${show(result.value)}`)
-    : result.errors;
+/**
+ * Returns the errors of a `Result` failure, or the one error of a `TypedResult` failure. Throws
+ * {@link ResultAssertionError} on a success.
+ */
+// Result first so an `any` argument keeps the 5.1 type; Result last again for point-free `map`.
+export function expectFailure<T>(result: Result<T>): readonly AppError[];
+export function expectFailure<T, E extends TypedError>(result: TypedResult<T, E>): E;
+export function expectFailure<T>(result: Result<T>): readonly AppError[];
+export function expectFailure<T>(
+  result: Result<T> | TypedResult<T, TypedError>,
+): readonly AppError[] | TypedError {
+  if (result.ok) return fail(`Expected a failure, got a success: ${show(result.value)}`);
+  return 'errors' in result ? result.errors : result.error;
 }
 
 const ERROR_TYPES = new Set<string>(Object.values(ErrorType));

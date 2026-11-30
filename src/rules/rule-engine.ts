@@ -83,7 +83,7 @@ export const RuleEngine = {
         const result = guard(rule, context);
         if (!result.ok) errors.push(...result.errors);
       }
-      return errors.length > 0 ? Result.failureFrom(errors) : Result.ok();
+      return errors.length > 0 ? Result.failure(errors) : Result.ok();
     };
   },
 
@@ -99,7 +99,7 @@ export const RuleEngine = {
         const result = await guardAsync(rule, context, signal);
         if (!result.ok) errors.push(...result.errors);
       }
-      return errors.length > 0 ? Result.failureFrom(errors) : Result.ok();
+      return errors.length > 0 ? Result.failure(errors) : Result.ok();
     };
   },
 
@@ -115,7 +115,7 @@ export const RuleEngine = {
         if (result.ok) return result;
         errors.push(...result.errors);
       }
-      return Result.failureFrom(errors);
+      return Result.failure(errors);
     };
   },
 
@@ -132,7 +132,7 @@ export const RuleEngine = {
         if (result.ok) return result;
         errors.push(...result.errors);
       }
-      return Result.failureFrom(errors);
+      return Result.failure(errors);
     };
   },
 
@@ -141,8 +141,8 @@ export const RuleEngine = {
   /**
    * Sequential chain for typed rules: stops at the first failure and returns only its errors;
    * later rules are not evaluated. On success the value is the LAST rule's value.
-   * {@link RuleEngine.andTyped} differs: it runs every rule, collects all errors and returns the
-   * FIRST rule's value.
+   * {@link RuleEngine.andAllTyped} differs: it runs every rule, collects all errors and returns
+   * the FIRST rule's value.
    */
   linearTyped<TContext, TResult>(
     ...rules: TypedRule<TContext, TResult>[]
@@ -185,7 +185,7 @@ export const RuleEngine = {
    * {@link RuleEngine.linearTyped} differs: it stops at the first failure and returns the LAST
    * rule's value.
    */
-  andTyped<TContext, TResult>(
+  andAllTyped<TContext, TResult>(
     ...rules: TypedRule<TContext, TResult>[]
   ): TypedRule<TContext, TResult> {
     return (context: TContext) => {
@@ -203,15 +203,15 @@ export const RuleEngine = {
         }
       }
       return errors.length > 0
-        ? Result.failureFrom<TResult>(errors)
+        ? Result.failure<TResult>(errors)
         : Result.success(firstValue as TResult);
     };
   },
 
   /**
-   * Async version of andTyped: collects all errors; on success returns the first rule's value.
+   * Async version of andAllTyped: collects all errors; on success returns the first rule's value.
    */
-  andTypedAsync<TContext, TResult>(
+  andAllTypedAsync<TContext, TResult>(
     ...rules: (TypedAsyncRule<TContext, TResult> | TypedRule<TContext, TResult>)[]
   ): TypedAsyncRule<TContext, TResult> {
     return async (context: TContext, signal?: AbortSignal) => {
@@ -230,9 +230,34 @@ export const RuleEngine = {
         }
       }
       return errors.length > 0
-        ? Result.failureFrom<TResult>(errors)
+        ? Result.failure<TResult>(errors)
         : Result.success(firstValue as TResult);
     };
+  },
+
+  /**
+   * Same as {@link RuleEngine.andAllTyped}: collects all errors; on success returns the first
+   * rule's value.
+   *
+   * @deprecated Use {@link RuleEngine.andAllTyped}. The name `andTyped` suggests the
+   * stop-at-first behaviour of `and`; `andAllTyped` matches `andAll`. Removed in 6.0; see
+   * docs/MIGRATION-6.md.
+   */
+  andTyped<TContext, TResult>(
+    ...rules: TypedRule<TContext, TResult>[]
+  ): TypedRule<TContext, TResult> {
+    return RuleEngine.andAllTyped(...rules);
+  },
+
+  /**
+   * Same as {@link RuleEngine.andAllTypedAsync}.
+   *
+   * @deprecated Use {@link RuleEngine.andAllTypedAsync}. Removed in 6.0; see docs/MIGRATION-6.md.
+   */
+  andTypedAsync<TContext, TResult>(
+    ...rules: (TypedAsyncRule<TContext, TResult> | TypedRule<TContext, TResult>)[]
+  ): TypedAsyncRule<TContext, TResult> {
+    return RuleEngine.andAllTypedAsync(...rules);
   },
 
   /**
@@ -249,7 +274,7 @@ export const RuleEngine = {
         if (result.ok) return result;
         errors.push(...result.errors);
       }
-      return Result.failureFrom<TResult>(errors);
+      return Result.failure<TResult>(errors);
     };
   },
 
@@ -268,7 +293,7 @@ export const RuleEngine = {
         if (result.ok) return result;
         errors.push(...result.errors);
       }
-      return Result.failureFrom<TResult>(errors);
+      return Result.failure<TResult>(errors);
     };
   },
 

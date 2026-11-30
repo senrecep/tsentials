@@ -267,7 +267,7 @@ import { ResiliencePolicy } from 'tsentials/resilience';
 
 const init = withIdempotencyKey({ method: 'POST', body: JSON.stringify({ sku: 'A1' }), headers: { 'content-type': 'application/json' } });
 const order = await ResiliencePolicy.create()
-  .withRetry({ maxAttempts: 3, delay: 200, shouldRetry: idempotentRetryClassifier('POST', true) })
+  .withRetry({ maxRetries: 3, delay: 200, shouldRetry: idempotentRetryClassifier('POST', true) })
   .execute((signal) => fetchResult.send<{ id: string }>('https://api.example.com/orders', { ...init, signal }));
 console.log(order.ok);
 ```

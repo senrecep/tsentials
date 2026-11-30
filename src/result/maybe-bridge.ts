@@ -8,6 +8,9 @@ import type { Result } from './result.js';
  *
  * @example
  * const result = maybeToResult(Maybe.from(user), Err.notFound('User.NotFound', '...'));
+ *
+ * @deprecated Use {@link Maybe.toResult}: `Maybe.toResult(maybe, noneError)`. Removed in 6.0;
+ * see docs/MIGRATION-6.md.
  */
 export function maybeToResult<T>(maybe: Maybe<T>, noneError: AppError): Result<T> {
   return Maybe.toResult(maybe, noneError);

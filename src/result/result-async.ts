@@ -1,17 +1,15 @@
 import type { AppError } from '../errors/app-error.js';
 import type { ErrorType } from '../errors/error-type.js';
 import type { AbortOptions } from './abort.js';
-import { Result, settleInOrder } from './result.js';
+import { Result, type ResultPartition, settleInOrder } from './result.js';
 
 type ResultLike<T> = Result<T> | ResultAsync<T> | PromiseLike<Result<T>>;
 
 /**
  * ResultAsync<T> wraps a Promise<Result<T>> and provides a fully pipeable async API.
  *
- * Unlike ResultChain whose async methods return Promise<ResultChain<U>> and require
- * await at each step, ResultAsync lets you build the entire pipeline without
- * intermediate awaits: all operations return ResultAsync<U> synchronously, and
- * the whole chain resolves once at the end.
+ * Every pipeline method returns a ResultAsync<U> synchronously, so the whole
+ * pipeline is built without intermediate awaits and resolves once at the end.
  *
  * Implements PromiseLike<Result<T>> so it can be awaited directly to get Result<T>.
  *
@@ -45,14 +43,14 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
   // ─── FACTORIES ────────────────────────────────────────────────────────────
 
   /**
-   * Wraps a Promise<Result<T>> into a ResultAsync pipeline.
-   * Primary entry point when you have an existing async operation.
+   * Starts a ResultAsync pipeline from a Result, or from a promise of one.
    *
    * @example
    * ResultAsync.from(fetchUser(id)).map(u => u.name)
+   * ResultAsync.from(Result.success(5)).map(n => n * 2)
    */
-  static from<T>(promise: Promise<Result<T>>): ResultAsync<T> {
-    return new ResultAsync(promise);
+  static from<T>(result: Result<T> | PromiseLike<Result<T>>): ResultAsync<T> {
+    return new ResultAsync(Promise.resolve(result));
   }
 
   /**
@@ -78,6 +76,9 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
 
   /**
    * Lifts a sync Result<T> into a ResultAsync<T> for pipeline entry.
+   *
+   * @deprecated Use {@link ResultAsync.from}, which also takes a plain Result:
+   * `ResultAsync.from(result)`. Removed in 6.0; see docs/MIGRATION-6.md.
    */
   static fromResult<T>(result: Result<T>): ResultAsync<T> {
     return new ResultAsync(Promise.resolve(result));
@@ -109,7 +110,7 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
    * const user = await safeGetUser(userId).map(u => u.profile);
    */
   static fromThrowable<A extends readonly unknown[], T>(
-    fn: (...args: A) => Promise<T>,
+    fn: (...args: A) => PromiseLike<T>,
     onError?: (e: unknown) => AppError,
   ): (...args: A) => ResultAsync<T> {
     return (...args: A) => new ResultAsync(Result.tryAsync(() => fn(...args), onError));
@@ -128,14 +129,12 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
    *   .andThen(order => validateOrder(order))   // Result<Order> or ResultAsync<Order>
    *   .andThen(order => fulfillOrder(order))
    */
-  andThen<U>(fn: (value: T) => Result<U> | ResultAsync<U> | Promise<Result<U>>): ResultAsync<U> {
+  andThen<U>(fn: (value: T) => ResultLike<U>): ResultAsync<U> {
     return new ResultAsync(
       this._promise.then((r) => {
-        if (!r.ok) return Promise.resolve(Result.failureFrom<U>(r.errors));
+        if (!r.ok) return Promise.resolve(Result.failure<U>(r.errors));
         const next = fn(r.value);
-        if (next instanceof ResultAsync) return (next as ResultAsync<U>)._promise;
-        if (next instanceof Promise) return next;
-        return Promise.resolve(next);
+        return toPromise(next);
       }),
     );
   }
@@ -143,10 +142,10 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
   /**
    * Transforms the success value (sync or async).
    */
-  map<U>(fn: (value: T) => U | Promise<U>): ResultAsync<U> {
+  map<U>(fn: (value: T) => U | PromiseLike<U>): ResultAsync<U> {
     return new ResultAsync(
       this._promise.then(async (r) =>
-        r.ok ? Result.success(await fn(r.value)) : Result.failureFrom<U>(r.errors),
+        r.ok ? Result.success(await fn(r.value)) : Result.failure<U>(r.errors),
       ),
     );
   }
@@ -155,7 +154,7 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
    * Guards the success value with a sync or async predicate.
    */
   ensure(
-    predicate: (value: T) => boolean | Promise<boolean>,
+    predicate: (value: T) => boolean | PromiseLike<boolean>,
     error: AppError | ((value: T) => AppError),
   ): ResultAsync<T> {
     return new ResultAsync(
@@ -171,14 +170,12 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
    * Validates the success value with a validator returning Result<unknown>, ResultAsync or
    * Promise<Result>. Keeps the original value on success. See {@link Result.thenEnsure}.
    */
-  thenEnsure(
-    validator: (value: T) => Result<unknown> | ResultAsync<unknown> | Promise<Result<unknown>>,
-  ): ResultAsync<T> {
+  thenEnsure(validator: (value: T) => ResultLike<unknown>): ResultAsync<T> {
     return new ResultAsync(
       this._promise.then(async (r) => {
         if (!r.ok) return r;
         const check = await validator(r.value);
-        return check.ok ? r : Result.failureFrom<T>(check.errors);
+        return check.ok ? r : Result.failure<T>(check.errors);
       }),
     );
   }
@@ -195,7 +192,7 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
   /**
    * Runs a sync or async side effect on success without altering the result.
    */
-  tap(fn: (value: T) => void | Promise<void>): ResultAsync<T> {
+  tap(fn: (value: T) => void | PromiseLike<void>): ResultAsync<T> {
     return new ResultAsync(
       this._promise.then(async (r) => {
         if (r.ok) await fn(r.value);
@@ -207,7 +204,7 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
   /**
    * Runs a sync or async side effect on failure without altering the result.
    */
-  tapError(fn: (errors: readonly AppError[]) => void | Promise<void>): ResultAsync<T> {
+  tapError(fn: (errors: readonly AppError[]) => void | PromiseLike<void>): ResultAsync<T> {
     return new ResultAsync(
       this._promise.then(async (r) => {
         if (!r.ok) await fn(r.errors);
@@ -219,11 +216,13 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
   /**
    * Transforms errors on failure (sync or async).
    */
-  mapError(fn: (errors: readonly AppError[]) => AppError[] | Promise<AppError[]>): ResultAsync<T> {
+  mapError(
+    fn: (errors: readonly AppError[]) => AppError[] | PromiseLike<AppError[]>,
+  ): ResultAsync<T> {
     return new ResultAsync(
       this._promise.then(async (r) => {
         if (r.ok) return r;
-        return Result.failureFrom<T>(await fn(r.errors));
+        return Result.failure<T>(await fn(r.errors));
       }),
     );
   }
@@ -239,16 +238,12 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
   /**
    * Recovers from failure by returning a new Result or ResultAsync.
    */
-  compensate(
-    fn: (errors: readonly AppError[]) => Result<T> | ResultAsync<T> | Promise<Result<T>>,
-  ): ResultAsync<T> {
+  compensate(fn: (errors: readonly AppError[]) => ResultLike<T>): ResultAsync<T> {
     return new ResultAsync(
       this._promise.then((r) => {
         if (r.ok) return Promise.resolve(r);
         const next = fn(r.errors);
-        if (next instanceof ResultAsync) return (next as ResultAsync<T>)._promise;
-        if (next instanceof Promise) return next;
-        return Promise.resolve(next);
+        return toPromise(next);
       }),
     );
   }
@@ -257,13 +252,13 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
    * Returns a fallback value on failure. A function-typed `fallback` is always called with
    * the errors; to recover with a function value, wrap it: `.else(() => fn)`.
    */
-  else(fallback: T | ((errors: readonly AppError[]) => T | Promise<T>)): ResultAsync<T> {
+  else(fallback: T | ((errors: readonly AppError[]) => T | PromiseLike<T>)): ResultAsync<T> {
     return new ResultAsync(
       this._promise.then(async (r) => {
         if (r.ok) return r;
         const value =
           typeof fallback === 'function'
-            ? await (fallback as (errors: readonly AppError[]) => T | Promise<T>)(r.errors)
+            ? await (fallback as (errors: readonly AppError[]) => T | PromiseLike<T>)(r.errors)
             : fallback;
         return Result.success(value);
       }),
@@ -272,7 +267,7 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
 
   bindIf(
     condition: boolean | ((value: T) => boolean),
-    fn: (value: T) => Result<T> | ResultAsync<T> | Promise<Result<T>>,
+    fn: (value: T) => ResultLike<T>,
   ): ResultAsync<T> {
     return new ResultAsync(
       this._promise.then(async (r) => {
@@ -280,9 +275,7 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
         const cond = typeof condition === 'function' ? condition(r.value) : condition;
         if (!cond) return r;
         const next = fn(r.value);
-        if (next instanceof ResultAsync) return (next as ResultAsync<T>)._promise;
-        if (next instanceof Promise) return next;
-        return Promise.resolve(next);
+        return toPromise(next);
       }),
     );
   }
@@ -306,7 +299,7 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
 
   // ─── TERMINAL ─────────────────────────────────────────────────────────────
 
-  async always<U>(fn: (result: Result<T>) => U | Promise<U>): Promise<U> {
+  async always<U>(fn: (result: Result<T>) => U | PromiseLike<U>): Promise<U> {
     const r = await this._promise;
     return fn(r);
   }
@@ -319,8 +312,8 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
    * const name = await fromAsync(getUser(id)).match(u => u.name, () => 'anonymous');
    */
   async match<U>(
-    onSuccess: (value: T) => U | Promise<U>,
-    onError: (errors: readonly AppError[]) => U | Promise<U>,
+    onSuccess: (value: T) => U | PromiseLike<U>,
+    onError: (errors: readonly AppError[]) => U | PromiseLike<U>,
   ): Promise<U> {
     const r = await this._promise;
     return r.ok ? onSuccess(r.value) : onError(r.errors);
@@ -351,7 +344,7 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
   /**
    * Resolves to the success value, or computes one (sync or async) from the errors.
    */
-  async unwrapOrElse(fn: (errors: readonly AppError[]) => T | Promise<T>): Promise<T> {
+  async unwrapOrElse(fn: (errors: readonly AppError[]) => T | PromiseLike<T>): Promise<T> {
     const r = await this._promise;
     return r.ok ? r.value : fn(r.errors);
   }
@@ -386,7 +379,7 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
   static async partition<T>(
     results: ReadonlyArray<ResultAsync<T> | PromiseLike<Result<T>>>,
     options?: AbortOptions,
-  ): Promise<{ ok: Array<T>; err: Array<AppError> }> {
+  ): Promise<ResultPartition<T>> {
     return Result.partition(await settleInOrder(results, options?.signal));
   }
 
@@ -419,7 +412,7 @@ export class ResultAsync<T> implements PromiseLike<Result<T>> {
  *   .map(user => user.name)
  *   .match(name => name, () => 'anonymous');
  */
-export const fromAsync = <T>(promise: Promise<Result<T>>): ResultAsync<T> =>
+export const fromAsync = <T>(promise: PromiseLike<Result<T>>): ResultAsync<T> =>
   ResultAsync.from(promise);
 
 function matchesError(error: AppError, match: ErrorType | ((error: AppError) => boolean)): boolean {

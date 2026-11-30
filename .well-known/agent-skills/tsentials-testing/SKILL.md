@@ -49,7 +49,7 @@ console.log(expectSome(Maybe.from('a'))); // a
 expectNone(Maybe.from(null)); // passes, returns undefined
 ```
 
-- `expectSuccess(r)` returns the value. `expectFailure(r)` returns the errors.
+- `expectSuccess(r)` returns the value. `expectFailure(r)` returns the errors of a `Result`, or the one error of a `TypedResult`.
 - `expectError(r, match)` returns the first error that matches. A string matches the error code. An `ErrorType` name also matches the error type, so `'NotFound'` matches both the code `NotFound` and any `NotFound` error.
 - `expectSome(m)` returns the value. `expectNone(m)` returns nothing.
 
@@ -58,7 +58,7 @@ expectNone(Maybe.from(null)); // passes, returns undefined
 ```ts
 import { Err, type NotFoundError } from 'tsentials/errors';
 import { TypedResult } from 'tsentials/result';
-import { expectFailureOf, expectSuccess } from 'tsentials/testing';
+import { expectFailure, expectFailureOf, expectSuccess } from 'tsentials/testing';
 
 type OutOfStock = { type: 'OutOfStock'; sku: string };
 const find = (sku: string): TypedResult<string, NotFoundError | OutOfStock> =>
@@ -69,9 +69,10 @@ const find = (sku: string): TypedResult<string, NotFoundError | OutOfStock> =>
 console.log(expectSuccess(find('a1'))); // a1
 console.log(expectFailureOf(find('empty'), 'OutOfStock').sku); // empty
 console.log(expectFailureOf(find('gone'), 'NotFound').code); // Product.NotFound
+console.log(expectFailure(find('empty')).type); // OutOfStock
 ```
 
-- `expectSuccess(r)` also takes a `TypedResult` and returns its value.
+- `expectSuccess(r)` also takes a `TypedResult` and returns its value. `expectFailure(r)` returns its one error, typed as the whole error union.
 - `expectFailureOf(r, type)` returns the error narrowed to that kind. It throws `ResultAssertionError` on a success or on an error of another type.
 
 ## Failure messages

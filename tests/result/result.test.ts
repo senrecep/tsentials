@@ -1111,3 +1111,16 @@ describe('Result.fromJSON', () => {
     ]);
   });
 });
+
+describe('Result.firstError / lastError on a narrowed failure', () => {
+  it('returns the first and last error', () => {
+    const a = Err.validation('A', 'a');
+    const b = Err.validation('B', 'b');
+    const r: Result<number> = Result.failure(a, b);
+    if (!r.ok) {
+      expect(Result.firstError(r)).toBe(a);
+      expect(Result.lastError(r)).toBe(b);
+    }
+    expect.assertions(2);
+  });
+});

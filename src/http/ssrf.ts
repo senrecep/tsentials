@@ -234,7 +234,7 @@ async function follow(
 
   for (let redirects = 0; ; redirects++) {
     const checked = await checkCompiled(current, options, rules, signal);
-    if (!checked.ok) return R.failureFrom(checked.errors);
+    if (!checked.ok) return R.failure(checked.errors);
     const target = checked.value;
 
     let response: Response;

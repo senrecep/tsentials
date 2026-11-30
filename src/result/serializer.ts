@@ -28,6 +28,6 @@ export const jsonResultSerializer: ResultSerializer = {
       if (!error.ok) return undefined;
       revived.push(error.value);
     }
-    return Result.failureFrom(revived);
+    return Result.failure(revived);
   },
 };

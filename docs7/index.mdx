@@ -17,7 +17,7 @@ Railway-oriented programming for TypeScript. Functions return `Result<T>` or `Ma
 > **[Your Function Signature Is Lying →](https://www.senrecep.com/en/blog/your-function-signature-is-lying)**
 > Why `try/catch` falls short in TypeScript, and the design decisions behind `tsentials`.
 
-Upgrading to 5.0? Read the [migration guide](/guides/migration-5) for every removed API and what to use instead.
+Upgrading to 5.0? Read the [migration guide](/guides/migration-5) for every removed API and what to use instead. [MIGRATION-6.md](/guides/migration-6) lists what 5.x deprecates for removal in 6.0.
 
 ## Contents
 
@@ -63,7 +63,7 @@ Requires Node.js 22 or later and TypeScript 5.0 or later. The package is ESM onl
 
 | Import | Contents |
 |--------|----------|
-| `tsentials/result` | `Result<T>`, `ResultAsync<T>`, `ResultChain<T>`, `fromAsync`, `maybeToResult`, `resultToMaybe`, abort helpers |
+| `tsentials/result` | `Result<T>`, `ResultAsync<T>`, `fromAsync`, `ResultChain<T>` (deprecated), `resultToMaybe`, abort helpers |
 | `tsentials/maybe` | `Maybe<T>`, `tryFirst`, `tryLast`, `tryFind`, `choose`, `asMaybe` |
 | `tsentials/errors` | `AppError`, `ErrorType`, `Err`, `ErrorMetadata`, `DomainError` |
 | `tsentials/rules` | `Rule<T>`, `RuleEngine` |
@@ -100,7 +100,7 @@ A `Result<T>` is the plain object `{ ok: true; value: T }` or `{ ok: false; erro
 Naming rules:
 
 - `Result.then(r, fn)` is the sync bind on the static namespace.
-- `ResultChain` binds with `.bind()` and `ResultAsync` binds with `.andThen()`. Neither has a `.then()` method, because `await` would treat it as a promise.
+- `ResultAsync` binds with `.andThen()`, and the deprecated `ResultChain` with `.bind()`. Neither has a `.then()` method, because `await` would treat it as a promise.
 - An `AppError` has `description`, not `message`.
 
 ### Creating results
@@ -133,7 +133,7 @@ console.log(parsed.ok); // false
 console.log(Result.ok()); // { ok: true, value: undefined }
 ```
 
-`Result.failureFrom(errors)` builds a failure from an array of at least one error.
+`Result.failure(errors)` also takes an array of at least one error.
 
 ### Sync pipeline
 
@@ -155,7 +155,7 @@ const small = Result.ensure(
   (n) => n > 5,
   (n) => Err.validation('Value.TooSmall', `Value ${n} is too small`),
 );
-console.log(Result.firstError(small).description); // Value 3 is too small
+console.log(Result.firstError(small)?.description); // Value 3 is too small
 
 // thenEnsure runs a Result-returning check and keeps the original value.
 const checkQuota = (n: number) => (n < 10 ? Result.ok() : Result.failure(Err.conflict('Quota.Full', 'Full')));
@@ -167,7 +167,7 @@ Result.tapError(small, (errs) => console.log('failed', errs[0]?.code)); // faile
 console.log(Result.match(doubled, (v) => `ok ${v}`, (errs) => `${errs.length} errors`)); // ok 8
 ```
 
-The sync `tap`, `tapError` and `tapErrorFirst` methods do not await their callback. A promise returned to them is dropped, and if it rejects, the unhandled rejection is a `TypeError` that names the method and carries the original error as `cause`. For async work use `Result.tapAsync`, `Result.tapErrorAsync` or a `ResultAsync` chain. The typescript-eslint rule [`no-misused-promises`](https://typescript-eslint.io/rules/no-misused-promises/) catches this at lint time.
+The sync `tap` and `tapError` methods do not await their callback. A promise returned to them is dropped, and if it rejects, the unhandled rejection is a `TypeError` that names the method and carries the original error as `cause`. For async work use `Result.tapAsync`, `Result.tapErrorAsync` or a `ResultAsync` chain. The typescript-eslint rule [`no-misused-promises`](https://typescript-eslint.io/rules/no-misused-promises/) catches this at lint time.
 
 ### Conditional steps
 
@@ -200,17 +200,17 @@ const missing = Err.notFound('User.NotFound', 'No user');
 
 // compensate recovers from any failure and receives all errors.
 console.log(Result.compensate(Result.failure<number>(invalid), () => Result.success(-1))); // { ok: true, value: -1 }
-const both = Result.failureFrom<string>([invalid, missing]);
-console.log(Result.compensate(both, () => Result.success(Result.firstError(both).code)));
+const both = Result.failure<string>([invalid, missing]);
+console.log(Result.compensate(both, () => Result.success(Result.firstError(both)?.code)));
 // { ok: true, value: 'Name.Empty' }
 
 // recover scans ALL errors; the first error matching the ErrorType or predicate goes to fn.
-const guest = Result.recover(Result.failureFrom<string>([invalid, missing]), ErrorType.NotFound, () => Result.success('guest'));
+const guest = Result.recover(Result.failure<string>([invalid, missing]), ErrorType.NotFound, () => Result.success('guest'));
 console.log(guest); // { ok: true, value: 'guest' }
 
 // mapEachError maps every error in order; mapError maps the whole array.
 const wrapped = Result.mapEachError(Result.failure(missing), (e) => Err.with(e, { code: `Api.${e.code}` }));
-console.log(Result.firstError(wrapped).code); // Api.User.NotFound
+console.log(Result.firstError(wrapped)?.code); // Api.User.NotFound
 
 console.log(Result.unwrapOr(Result.failure<number>(missing), 0)); // 0
 console.log(Result.unwrapOrElse(Result.failure<number>(missing), (errs) => errs.length)); // 1
@@ -230,7 +230,7 @@ try {
 }
 ```
 
-`Result.unwrap(r)` throws a `ResultUnwrapError` carrying the errors when `r` is a failure. `unwrapOrThrow` takes your own message or your own `Error` instance, which it throws as is.
+`Result.unwrap(r)` throws a `ResultUnwrapError` carrying the errors when `r` is a failure. `Result.unwrapOrThrow(r, messageOrError)` takes your own message or your own `Error` instance, which it throws as is. `Result.unwrap` takes one argument, so `results.map(Result.unwrap)` works.
 
 ### Removed Result methods
 
@@ -275,7 +275,7 @@ const name = await fromAsync(fetchUser(1))
 console.log(name); // ALICE
 
 const missing = await fromAsync(fetchUser(2)).map((u) => u.name);
-console.log(Result.firstError(missing).code); // User.NotFound
+console.log(Result.firstError(missing)?.code); // User.NotFound
 
 // Async variants on the namespace
 const loaded = await Result.thenAsync(Result.success(1), fetchUser);
@@ -290,24 +290,28 @@ console.log(Result.unwrap(recovered).name); // Alice
 
 The namespace also has `mapAsync`, `ensureAsync`, `thenEnsureAsync`, `tapAsync`, `tapErrorAsync`, `bindIfAsync`, `compensateAsync`, `mapErrorAsync` and `alwaysAsync`.
 
-### ResultChain\<T\>
+### Fluent pipelines
 
-`chain(r)` wraps a result in a fluent sync API. Its async methods (`thenAsync`, `mapAsync`, `ensureAsync`, `recoverAsync`, …) return a `ResultAsync`, so `await` gives a plain `Result<T>`, not a `ResultChain`.
+For sync code, call the `Result.*` functions one step at a time, or pass the result through `pipe` from `tsentials/function`. For a fluent pipeline, use `ResultAsync`: `fromAsync(promise)` wraps a `Promise<Result<T>>` and `ResultAsync.from(r)` lifts a plain `Result` (or a promise of one). Every method returns a `ResultAsync`, and one `await` at the end gives a plain `Result<T>`.
 
 ```ts
-import { Result, chain } from 'tsentials/result';
+import { Result, ResultAsync } from 'tsentials/result';
 import { Err } from 'tsentials/errors';
+import { pipe } from 'tsentials/function';
 
-const r = chain(Result.success(5))
-  .bind((n) => Result.success(n * 2))
-  .ensure((n) => n > 5, Err.validation('Value.TooSmall', 'Too small'))
-  .map((n) => `value: ${n}`)
-  .unwrap(); // the wrapped Result
+const r = pipe(
+  Result.success(5),
+  (x) => Result.then(x, (n) => Result.success(n * 2)),
+  (x) => Result.ensure(x, (n) => n > 5, Err.validation('Value.TooSmall', 'Too small')),
+  (x) => Result.map(x, (n) => `value: ${n}`),
+);
 console.log(r); // { ok: true, value: 'value: 10' }
 
-const doubled = await chain(Result.success(2)).mapAsync(async (n) => n + 1).map((n) => n * 2);
+const doubled = await ResultAsync.from(Result.success(2)).map(async (n) => n + 1).map((n) => n * 2);
 console.log(doubled); // { ok: true, value: 6 }
 ```
+
+`ResultChain` and `chain(r)` are deprecated and will be removed in 6.0. See the [migration guide](/guides/migration-6#result-resultchain-and-chain).
 
 ### Combining results
 
@@ -528,15 +532,15 @@ console.log(Maybe.getOrUndefined(asMaybe('x'))); // x
 ## Result and Maybe bridge
 
 ```ts
-import { Result, maybeToResult, resultToMaybe } from 'tsentials/result';
+import { Result, resultToMaybe } from 'tsentials/result';
 import { Maybe } from 'tsentials/maybe';
 import { Err } from 'tsentials/errors';
 
 const missing = Err.notFound('User.NotFound', 'Missing');
 
-// Maybe → Result (same as Maybe.toResult)
-console.log(maybeToResult(Maybe.some('Alice'), missing)); // { ok: true, value: 'Alice' }
-console.log(maybeToResult(Maybe.none<string>(), missing).ok); // false
+// Maybe → Result
+console.log(Maybe.toResult(Maybe.some('Alice'), missing)); // { ok: true, value: 'Alice' }
+console.log(Maybe.toResult(Maybe.none<string>(), missing).ok); // false
 
 // Result → Maybe: errors are dropped
 console.log(Maybe.getOrUndefined(resultToMaybe(Result.success(42)))); // 42
@@ -595,7 +599,7 @@ console.log(codes(asyncResult)); // User.Inactive
 - An empty rule list fails with the `Validation` code `EMPTY_RULE_ARRAY`, in every combinator, sync and async.
 - Every combinator node is guarded: a throwing rule becomes `Rule.EvaluationFailed` (`Unexpected`), so `or` can still pass on a later child and `if` takes the else branch.
 - Async: `andAsync`, `andAllAsync`, `orAsync`, `ifAsync`. `AsyncRule<T>` is `(ctx, signal?) => Promise<VoidResult>`. With `{ signal }`, a caller abort rejects `evaluateAsync` (see [Cancellation](#cancellation-abortsignal)).
-- Typed rules return a value. `andTyped` runs every rule, collects all errors and keeps the first rule's value. `linearTyped` stops at the first failure and keeps the last rule's value. `ifTyped(cond, then, else?)` and `ifTypedAsync` return the condition's failure when there is no else. `evaluate` on a typed rule returns its `Result<T>`.
+- Typed rules return a value. `andAllTyped` runs every rule, collects all errors and keeps the first rule's value (`andTyped` is its deprecated name). `linearTyped` stops at the first failure and keeps the last rule's value. `ifTyped(cond, then, else?)` and `ifTypedAsync` return the condition's failure when there is no else. `evaluate` on a typed rule returns its `Result<T>`.
 
 ---
 
@@ -649,13 +653,15 @@ console.log(Err.fromJSON({ nope: 1 }).ok); // false
 
 // Revive a whole Result. A bad shape is a 'Result.InvalidJson' failure; the value is not validated.
 console.log(Result.fromJSON<number>({ ok: true, value: 5 })); // { ok: true, value: 5 }
+// Result.toJSON writes that shape; each error goes through Err.toJSON.
+console.log(JSON.stringify(Result.toJSON(Result.success(5)))); // {"ok":true,"value":5}
 
-// Throw a typed error when you must throw. Result.try, tryAsync, tryCatch, tryCatchAsync and
+// Throw a typed error when you must throw. Result.try, Result.tryAsync and
 // the mediator's exceptionHandlingBehavior return the carried errors as they are.
 const r = Result.try(() => {
   throw new DomainError(Err.conflict('Order.Shipped', 'Order is already shipped'));
 });
-console.log(Result.firstError(r).code); // Order.Shipped
+console.log(Result.firstError(r)?.code); // Order.Shipped
 ```
 
 `ErrorType.Domain` (from `Err.domain`) is an error type; the `DomainError` class is an `Error` you throw to carry errors of any type. `AppError<K>` takes the type as a parameter: `NotFoundError`, `ValidationError`, `DomainKindError` and the other aliases are `AppError<'NotFound'>` and so on (the Domain alias is not called `DomainError`, which is the class). `Err.with` and `Err.combine` return the wide `AppError`.
@@ -1116,12 +1122,12 @@ import { safeJsonParse, safeJsonStringify, parseAndValidate, isJson, isJsonObjec
 
 const parsed = safeJsonParse('{"name":"Alice","age":30}');
 console.log(parsed); // { ok: true, value: { name: 'Alice', age: 30 } }
-console.log(Result.firstError(safeJsonParse('{bad')).code); // Json.SyntaxError
+console.log(Result.firstError(safeJsonParse('{bad'))?.code); // Json.SyntaxError
 
 console.log(safeJsonStringify({ id: 1, tags: ['a'] })); // { ok: true, value: '{"id":1,"tags":["a"]}' }
 const cyclic: { [key: string]: Json } = {};
 cyclic['self'] = cyclic;
-console.log(Result.firstError(safeJsonStringify(cyclic)).code); // Json.StringifyFailed
+console.log(Result.firstError(safeJsonStringify(cyclic))?.code); // Json.StringifyFailed
 
 interface User {
   name: string;
@@ -1131,7 +1137,7 @@ const isUser = (v: unknown): v is User => isJsonObject(v) && typeof v['name'] ==
 
 const user = parseAndValidate<User>('{"name":"Alice","age":30}', isUser);
 console.log(user.ok && user.value.name); // Alice
-console.log(Result.firstError(parseAndValidate<User>('{"name":1}', isUser)).code); // Json.TypeValidationError
+console.log(Result.firstError(parseAndValidate<User>('{"name":1}', isUser))?.code); // Json.TypeValidationError
 
 console.log(isJsonPrimitive('hello'), isJsonArray([1, 2])); // true true
 console.log(isJsonObject({ a: 1 }), isJsonObject(new Date())); // true false
@@ -1210,7 +1216,7 @@ const parsed = ShapeJson.parse('{"$type":"rectangle","w":2,"h":3}');
 console.log(parsed.ok && parsed.value); // { w: 2, h: 3, type: 'rect' }
 console.log(parsed.ok && area(parsed.value)); // 6
 console.log(ShapeJson.encode({ type: 'circle', radius: 1 })); // { '$type': 'circle', radius: 1 }
-console.log(Result.firstError(ShapeJson.decode({ $type: 'hexagon' })).description);
+console.log(Result.firstError(ShapeJson.decode({ $type: 'hexagon' }))?.description);
 // Unknown Shape '$type' value 'hexagon'. Allowed: circle, rectangle.
 ```
 
@@ -1550,7 +1556,7 @@ console.log(checked.ok); // true
 - A policy is immutable. Each `with…` returns a new policy and adds its strategy inside the previous ones, so the first one added is the outermost. `withFallback` is always outermost.
 - `execute` never rejects, except with the caller's abort reason.
 - A failure is retried when its first error is not `Validation`, `Domain`, `NotFound`, `Unauthorized` or `Forbidden`. Thrown values are retried too.
-- `maxAttempts` counts retries, so the action runs at most `maxAttempts + 1` times.
+- `maxRetries` counts retries, so the action runs at most `maxRetries + 1` times. (`maxAttempts` is the deprecated name of the same option.)
 
 ```ts
 import { ResiliencePolicy, retryIfFailed } from 'tsentials/resilience';
@@ -1564,7 +1570,7 @@ const flaky = async (signal: AbortSignal) => {
 };
 
 const policy = ResiliencePolicy.create<string>()
-  .withRetry({ maxAttempts: 3, delay: 10 }) // defaults: 3 retries, 1000 ms, exponential
+  .withRetry({ maxRetries: 3, delay: 10 }) // defaults: 3 retries, 1000 ms, exponential
   .withTimeout(5_000); // per attempt; failure code 'Resilience.Timeout'
 
 console.log(await policy.execute(flaky), calls); // { ok: true, value: 'data' } 3
@@ -1581,7 +1587,7 @@ await retryIfFailed(
     validationCalls++;
     return Result.failure(Err.validation('Bad.Input', 'bad'));
   },
-  { maxAttempts: 2, delay: 10 },
+  { maxRetries: 2, delay: 10 },
 );
 console.log(validationCalls); // 1
 ```
@@ -1589,7 +1595,7 @@ console.log(validationCalls); // 1
 - `executeValue(fn)` wraps a plain return value as a success.
 - `withRetry({ shouldRetry })` replaces the retryable check; a predicate that throws stops retrying.
 - A failure with `retryAfterMs` metadata (set by `fetchResult` from a `Retry-After` header) waits at least that long, capped at `maxRetryAfterMs` (default 30 s).
-- `useJitter: true` multiplies each backoff delay by `0.75 + 0.5 * Math.random()`. `maxDelay` (0 to 1 day) caps the backoff after jitter. Neither applies to the `retryAfterMs` wait, and both work with `retryIfFailed`.
+- `jitter: true` multiplies each backoff delay by `0.75 + 0.5 * Math.random()`. `maxDelay` (0 to 1 day) caps the backoff after jitter. Neither applies to the `retryAfterMs` wait, and both work with `retryIfFailed`.
 
 ### Circuit breaker
 
@@ -1627,7 +1633,7 @@ async function throughBreaker<T>(action: (signal: AbortSignal) => Promise<Result
 }
 
 const user = await ResiliencePolicy.create()
-  .withRetry({ maxAttempts: 3, delay: 200 })
+  .withRetry({ maxRetries: 3, delay: 200 })
   .execute((signal) => throughBreaker((s) => fetchResult.get<{ id: number }>('/users/42', { signal: s }), signal));
 ```
 
@@ -1656,7 +1662,7 @@ console.log(first.items.map((o) => o.id)); // [ 5, 4 ]
 const next = Result.unwrap(keysetPaginate(orders, { limit: 2, after: first.nextCursor! }, byNewest));
 console.log(next.items.map((o) => o.id)); // [ 3, 2 ]
 
-console.log(Result.firstError(keysetPaginate(orders, { limit: 2, after: 'garbage' }, byNewest)).code); // KeysetPagination.InvalidCursor
+console.log(Result.firstError(keysetPaginate(orders, { limit: 2, after: 'garbage' }, byNewest))?.code); // KeysetPagination.InvalidCursor
 ```
 
 - `paginate` clamps `pageNumber` and `pageSize` (`pageSize` at most 100). With `includeTotalCount: false`, `totalCount` is `-1`.
@@ -1728,9 +1734,9 @@ const mediator = createMediator<Requests>({ behaviors: [exceptionHandlingBehavio
 
 console.log(await mediator.send('GetUser', { id: 1 })); // { ok: true, value: { id: 1, name: 'Alice' } }
 const missing = await mediator.send('GetUser', { id: 2 });
-console.log(Result.firstError(missing).code); // User.NotFound
+console.log(Result.firstError(missing)?.code); // User.NotFound
 const invalid = await mediator.send('GetUser', { id: -1 });
-console.log(Result.firstError(invalid).code); // Id.Invalid
+console.log(Result.firstError(invalid)?.code); // Id.Invalid
 ```
 
 - `send(name, request, { signal })` returns a `Promise<Result<T>>`. It rejects when no handler is registered, and `register` throws on a duplicate name.
@@ -1944,7 +1950,7 @@ console.log(body['title']); // Validation Error
 await expectValidationProblem(res, 'name'); // 'name' matches the code name.NotEmpty
 ```
 
-- `expectFailure(r)` returns the errors. `expectNone(m)` checks for a None.
+- `expectFailure(r)` returns the errors of a `Result`, or the one error of a `TypedResult`. `expectNone(m)` checks for a None.
 - `expectError(r, match)` returns the first matching error. `match` is a code, an `ErrorType` name (matches the code or the type) or a predicate.
 - Failure messages list errors one per line as `[i] <Type> <code>: <description>`; `formatErrors(errors)` gives the same text.
 - `expectProblem` and `expectValidationProblem` read a clone of the response and fail on a status below 400, a body that was already read, or a body that is not a JSON object. `expectValidationProblem` counts only the `Validation` errors listed in the body's `errors` or `errorCodes`.
@@ -1996,7 +2002,7 @@ await retryIfFailed(() => tryDb(async () => 'ok'), { shouldRetry: isTransientDbE
 
 - `Result<T>` is a plain discriminated union, frozen with `Object.freeze`. There is no class or wrapper.
 - `ResultAsync<T>` implements `PromiseLike<Result<T>>`, so you can `await` it. Its bind is `andThen` so it does not collide with `then`.
-- `ResultChain<T>` is a fluent sync wrapper. Its bind is `bind`, for the same reason.
+- `ResultChain<T>` is a deprecated fluent sync wrapper, removed in 6.0. Its bind is `bind`, for the same reason.
 - `Maybe<T>` is a namespace of static functions.
 - `Rule<T>` is a function `(ctx: T) => VoidResult`, with no interface hierarchy.
 - The subpath-only modules stay out of the root entry to keep the root bundle small. With `"sideEffects": false`, every subpath import is tree-shakeable.

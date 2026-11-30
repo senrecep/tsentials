@@ -135,7 +135,7 @@ export async function responseToResult<T>(
     } else {
       discardBody(response);
     }
-    return R.failureFrom(
+    return R.failure(
       withResponseMetadata(problemDetailsToErrors(response.status, body), response, body),
     );
   }
@@ -145,7 +145,7 @@ export async function responseToResult<T>(
       return R.success((await response[responseType]()) as T);
     } catch (e) {
       if (signal.aborted) throw e;
-      return R.failureFrom(
+      return R.failure(
         withResponseMetadata([Err.fromException(e, ErrorType.Unexpected)], response, undefined),
       );
     }
@@ -170,7 +170,7 @@ export async function responseToResult<T>(
   } catch (e) {
     if (signal.aborted) throw e;
     const type = e instanceof SyntaxError ? ErrorType.Validation : ErrorType.Unexpected;
-    return R.failureFrom(withResponseMetadata([Err.fromException(e, type)], response, undefined));
+    return R.failure(withResponseMetadata([Err.fromException(e, type)], response, undefined));
   }
   if (value === null) {
     return allowEmptyBody
@@ -236,7 +236,7 @@ async function execute<T>(
     // classifier does not mistake it for a missing response.
     return response === undefined
       ? R.failure(error)
-      : R.failureFrom(withResponseMetadata([error], response, undefined));
+      : R.failure(withResponseMetadata([error], response, undefined));
   } finally {
     if (timer !== undefined) clearTimeout(timer);
     callerSignal?.removeEventListener('abort', onCallerAbort);

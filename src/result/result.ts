@@ -1,5 +1,5 @@
 import type { Eq } from '../eq/index.js';
-import type { AppError } from '../errors/app-error.js';
+import type { AppError, AppErrorJson } from '../errors/app-error.js';
 import { decodeAppError, Err, isJsonRecord, readJsonKey } from '../errors/app-error.js';
 import { DomainError } from '../errors/domain-error.js';
 import type { ErrorType } from '../errors/error-type.js';
@@ -33,8 +33,84 @@ export type Result<T> =
  */
 export type VoidResult = Result<void>;
 
+/** The JSON wire shape of a Result: what {@link Result.toJSON} returns and `Result.fromJSON` reads. */
+export type ResultJson<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly errors: readonly AppErrorJson[] };
+
 // biome-ignore lint/suspicious/noConfusingVoidType: void is required here to match the Result<void> type
 const _success = Object.freeze({ ok: true as const, value: undefined as void });
+
+/**
+ * Creates a failed Result from an array of errors (at least one).
+ *
+ * @example
+ * Result.failure(validation.errors);
+ */
+function failure<T = never>(errors: readonly AppError[]): Result<T>;
+/**
+ * Creates a failed Result with one or more errors.
+ *
+ * @example
+ * Result.failure(Err.notFound('User.NotFound', 'User not found'));
+ */
+function failure<T = never>(...errors: AppError[]): Result<T>;
+function failure<T>(...args: AppError[] | [readonly AppError[]]): Result<T> {
+  const errors: readonly AppError[] = Array.isArray(args[0]) ? args[0] : (args as AppError[]);
+  if (errors.length === 0) {
+    throw new Error('Result.failure requires at least one error.');
+  }
+  return Object.freeze({ ok: false, errors: Object.freeze([...errors]) }) as Result<T>;
+}
+
+/** A failed Result, as narrowed by `!r.ok` or {@link Result.isFailure}. */
+type Failure = { readonly ok: false; readonly errors: readonly AppError[] };
+
+/**
+ * Returns the first error of a failed Result. Narrow the result first (`if (!r.ok)` or
+ * `Result.isFailure(r)`).
+ */
+function firstError(result: Failure): AppError;
+/**
+ * Returns the first error, or the Unexpected error `Result.NoFirstError` on a success.
+ *
+ * In 6.0 this signature returns `AppError | undefined`: `undefined` on a success. Narrow the
+ * result first, or read the error with `?.` (`Result.firstError(r)?.code`), so the code keeps
+ * compiling. See docs/MIGRATION-6.md.
+ */
+function firstError<T>(result: Result<T>): AppError;
+function firstError<T>(result: Result<T>): AppError {
+  if (result.ok)
+    return Err.unexpected(
+      'Result.NoFirstError',
+      'First error cannot be retrieved from a successful Result.',
+    );
+  return result.errors[0] ?? Err.unexpected('Result.Empty', 'No errors found.');
+}
+
+/**
+ * Returns the last error of a failed Result. Narrow the result first (`if (!r.ok)` or
+ * `Result.isFailure(r)`).
+ */
+function lastError(result: Failure): AppError;
+/**
+ * Returns the last error, or the Unexpected error `Result.NoLastError` on a success.
+ *
+ * In 6.0 this signature returns `AppError | undefined`: `undefined` on a success. Narrow the
+ * result first, or read the error with `?.` (`Result.lastError(r)?.code`), so the code keeps
+ * compiling. See docs/MIGRATION-6.md.
+ */
+function lastError<T>(result: Result<T>): AppError;
+function lastError<T>(result: Result<T>): AppError {
+  if (result.ok)
+    return Err.unexpected(
+      'Result.NoLastError',
+      'Last error cannot be retrieved from a successful Result.',
+    );
+  return (
+    result.errors[result.errors.length - 1] ?? Err.unexpected('Result.Empty', 'No errors found.')
+  );
+}
 
 export const Result = {
   // ─── FACTORIES ────────────────────────────────────────────────────────────
@@ -53,18 +129,13 @@ export const Result = {
     return _success;
   },
 
-  /**
-   * Creates a failed Result with one or more errors.
-   */
-  failure<T = never>(...errors: AppError[]): Result<T> {
-    if (errors.length === 0) {
-      throw new Error('Result.failure requires at least one error.');
-    }
-    return Object.freeze({ ok: false, errors: Object.freeze([...errors]) }) as Result<T>;
-  },
+  failure,
 
   /**
    * Creates a failed Result from an array of errors.
+   *
+   * @deprecated Use {@link Result.failure}, which also takes an array:
+   * `Result.failure(errors)`. Removed in 6.0; see docs/MIGRATION-6.md.
    */
   failureFrom<T = never>(errors: readonly AppError[]): Result<T> {
     if (errors.length === 0) {
@@ -120,7 +191,22 @@ export const Result = {
     const decodedErrors = Result.and(
       errors.map((e: unknown, i) => decodeAppError(e, `result.errors[${i}]`)),
     );
-    return Result.failureFrom<T>(decodedErrors.ok ? decodedErrors.value : decodedErrors.errors);
+    return Result.failure<T>(decodedErrors.ok ? decodedErrors.value : decodedErrors.errors);
+  },
+
+  /**
+   * Converts a Result to its JSON wire shape: `{ ok: true, value }` or `{ ok: false, errors }`,
+   * each error through {@link Err.toJSON}. {@link Result.fromJSON} reads it back. For errors made
+   * by `Err`, `JSON.stringify(Result.toJSON(r))` is the text `jsonResultSerializer.serialize(r)` writes.
+   * The value is not converted.
+   *
+   * @example
+   * res.json(Result.toJSON(result));
+   */
+  toJSON<T>(result: Result<T>): ResultJson<T> {
+    return result.ok
+      ? { ok: true, value: result.value }
+      : { ok: false, errors: result.errors.map((e) => Err.toJSON(e)) };
   },
 
   // ─── TYPE GUARDS ──────────────────────────────────────────────────────────
@@ -135,25 +221,9 @@ export const Result = {
 
   // ─── ERROR ACCESSORS ──────────────────────────────────────────────────────
 
-  firstError<T>(result: Result<T>): AppError {
-    if (result.ok)
-      return Err.unexpected(
-        'Result.NoFirstError',
-        'First error cannot be retrieved from a successful Result.',
-      );
-    return result.errors[0] ?? Err.unexpected('Result.Empty', 'No errors found.');
-  },
+  firstError,
 
-  lastError<T>(result: Result<T>): AppError {
-    if (result.ok)
-      return Err.unexpected(
-        'Result.NoLastError',
-        'Last error cannot be retrieved from a successful Result.',
-      );
-    return (
-      result.errors[result.errors.length - 1] ?? Err.unexpected('Result.Empty', 'No errors found.')
-    );
-  },
+  lastError,
 
   // ─── CONDITIONAL CREATION ─────────────────────────────────────────────────
 
@@ -172,14 +242,14 @@ export const Result = {
    */
   // biome-ignore lint/suspicious/noThenProperty: intentional monadic bind method on Result namespace, not a Promise
   then<T, U>(result: Result<T>, fn: (value: T) => Result<U>): Result<U> {
-    return result.ok ? fn(result.value) : Result.failureFrom<U>(result.errors);
+    return result.ok ? fn(result.value) : Result.failure<U>(result.errors);
   },
 
   /**
    * Transforms the success value (functor map).
    */
   map<T, U>(result: Result<T>, fn: (value: T) => U): Result<U> {
-    return result.ok ? Result.success(fn(result.value)) : Result.failureFrom<U>(result.errors);
+    return result.ok ? Result.success(fn(result.value)) : Result.failure<U>(result.errors);
   },
 
   /**
@@ -206,7 +276,7 @@ export const Result = {
   thenEnsure<T>(result: Result<T>, validator: (value: T) => Result<unknown>): Result<T> {
     if (!result.ok) return result;
     const check = validator(result.value);
-    return check.ok ? result : Result.failureFrom<T>(check.errors);
+    return check.ok ? result : Result.failure<T>(check.errors);
   },
 
   /**
@@ -238,7 +308,7 @@ export const Result = {
    */
   mapError<T>(result: Result<T>, fn: (errors: readonly AppError[]) => AppError[]): Result<T> {
     if (result.ok) return result;
-    return Result.failureFrom<T>(fn(result.errors));
+    return Result.failure<T>(fn(result.errors));
   },
 
   /**
@@ -250,7 +320,7 @@ export const Result = {
    */
   mapEachError<T>(result: Result<T>, fn: (error: AppError) => AppError): Result<T> {
     if (result.ok) return result;
-    return Result.failureFrom<T>(result.errors.map((e) => fn(e)));
+    return Result.failure<T>(result.errors.map((e) => fn(e)));
   },
 
   /**
@@ -288,9 +358,13 @@ export const Result = {
   /**
    * Wraps a throwing function, catching exceptions as Result.failure.
    * A thrown DomainError becomes a failure with its carried errors as-is, even when
-   * `onError` is given; anything else goes through `onError` or `Err.fromException`.
+   * `onError` is given; anything else becomes `onError` (a fixed error, or a function of the
+   * thrown value) or `Err.fromException`.
+   *
+   * @example
+   * Result.try(() => JSON.parse(raw), Err.validation('Json.Invalid', 'Bad JSON'));
    */
-  try<T>(fn: () => T, onError?: (error: unknown) => AppError): Result<T> {
+  try<T>(fn: () => T, onError?: AppError | ((error: unknown) => AppError)): Result<T> {
     try {
       return Result.success(fn());
     } catch (e) {
@@ -333,18 +407,16 @@ export const Result = {
    */
   async thenAsync<T, U>(
     result: Result<T>,
-    fn: (value: T) => Promise<Result<U>>,
+    fn: (value: T) => PromiseLike<Result<U>>,
   ): Promise<Result<U>> {
-    return result.ok ? fn(result.value) : Result.failureFrom<U>(result.errors);
+    return result.ok ? fn(result.value) : Result.failure<U>(result.errors);
   },
 
   /**
    * Async version of Result.map.
    */
-  async mapAsync<T, U>(result: Result<T>, fn: (value: T) => Promise<U>): Promise<Result<U>> {
-    return result.ok
-      ? Result.success(await fn(result.value))
-      : Result.failureFrom<U>(result.errors);
+  async mapAsync<T, U>(result: Result<T>, fn: (value: T) => PromiseLike<U>): Promise<Result<U>> {
+    return result.ok ? Result.success(await fn(result.value)) : Result.failure<U>(result.errors);
   },
 
   /**
@@ -352,7 +424,7 @@ export const Result = {
    */
   async ensureAsync<T>(
     result: Result<T>,
-    predicate: (value: T) => Promise<boolean>,
+    predicate: (value: T) => PromiseLike<boolean>,
     error: AppError | ((value: T) => AppError),
   ): Promise<Result<T>> {
     if (!result.ok) return result;
@@ -366,11 +438,11 @@ export const Result = {
    */
   async thenEnsureAsync<T>(
     result: Result<T>,
-    validator: (value: T) => Promise<Result<unknown>>,
+    validator: (value: T) => PromiseLike<Result<unknown>>,
   ): Promise<Result<T>> {
     if (!result.ok) return result;
     const check = await validator(result.value);
-    return check.ok ? result : Result.failureFrom<T>(check.errors);
+    return check.ok ? result : Result.failure<T>(check.errors);
   },
 
   // ─── COMBINATION ──────────────────────────────────────────────────────────
@@ -386,7 +458,7 @@ export const Result = {
       if (r.ok) values.push(r.value);
       else errors.push(...r.errors);
     }
-    return errors.length > 0 ? Result.failureFrom(errors) : Result.success(values);
+    return errors.length > 0 ? Result.failure(errors) : Result.success(values);
   },
 
   /**
@@ -404,12 +476,13 @@ export const Result = {
       if (r.ok) return r;
       errors.push(...r.errors);
     }
-    return Result.failureFrom(errors);
+    return Result.failure(errors);
   },
 
   /**
-   * Throws a ResultUnwrapError if the result is a failure.
-   * Use sparingly: prefer match/then for safe pipelines.
+   * Returns the value, or throws a ResultUnwrapError that carries the errors.
+   * Use sparingly: prefer match/then for safe pipelines. To pass your own message or Error,
+   * use {@link Result.unwrapOrThrow}.
    */
   unwrap<T>(result: Result<T>): T {
     if (!result.ok) {
@@ -445,6 +518,10 @@ export const Result = {
    * Runs a side effect on the first error only.
    * Complement of `tapError` which receives all errors.
    * Warning: `fn` is not awaited, see {@link Result.tapError}.
+   *
+   * @deprecated Use {@link Result.tapError} and take the first error:
+   * `Result.tapError(r, ([first]) => { if (first) fn(first); })`. Removed in 6.0; see
+   * docs/MIGRATION-6.md.
    */
   tapErrorFirst<T>(result: Result<T>, fn: (firstError: AppError) => void): Result<T> {
     if (!result.ok) {
@@ -459,7 +536,7 @@ export const Result = {
    * If the value is null or undefined, returns a failure with the provided error.
    */
   ensureNotNull<T>(result: Result<T | null | undefined>, error: AppError): Result<T> {
-    if (!result.ok) return Result.failureFrom<T>(result.errors);
+    if (!result.ok) return Result.failure<T>(result.errors);
     if (result.value == null) return Result.failure(error);
     return Result.success(result.value);
   },
@@ -471,13 +548,17 @@ export const Result = {
    *
    * @example
    * Result.tryCatch(result, user => JSON.parse(user.config), Err.validation('JSON.Invalid', 'Bad config'));
+   *
+   * @deprecated Use {@link Result.then} with {@link Result.try}:
+   * `Result.then(r, (v) => Result.try(() => fn(v), error))`. Removed in 6.0; see
+   * docs/MIGRATION-6.md.
    */
   tryCatch<T, U>(
     result: Result<T>,
     fn: (value: T) => U,
     error?: AppError | ((error: unknown) => AppError),
   ): Result<U> {
-    if (!result.ok) return Result.failureFrom<U>(result.errors);
+    if (!result.ok) return Result.failure<U>(result.errors);
     try {
       return Result.success(fn(result.value));
     } catch (e) {
@@ -487,6 +568,8 @@ export const Result = {
 
   /**
    * Creates a Result from a plain value (success).
+   *
+   * @deprecated Use {@link Result.success}. Removed in 6.0; see docs/MIGRATION-6.md.
    */
   fromValue<T>(value: T): Result<T> {
     return Result.success(value);
@@ -494,13 +577,17 @@ export const Result = {
 
   /**
    * Async version of tryCatch.
+   *
+   * @deprecated Use {@link Result.thenAsync} with {@link Result.tryAsync}:
+   * `Result.thenAsync(r, (v) => Result.tryAsync(() => fn(v), () => error))`. Removed in 6.0;
+   * see docs/MIGRATION-6.md.
    */
   async tryCatchAsync<T, U>(
     result: Result<T>,
-    fn: (value: T) => Promise<U>,
+    fn: (value: T) => PromiseLike<U>,
     error?: AppError | ((error: unknown) => AppError),
   ): Promise<Result<U>> {
-    if (!result.ok) return Result.failureFrom<U>(result.errors);
+    if (!result.ok) return Result.failure<U>(result.errors);
     try {
       return Result.success(await fn(result.value));
     } catch (e) {
@@ -510,6 +597,8 @@ export const Result = {
 
   /**
    * Creates a failed Result from an error.
+   *
+   * @deprecated Use {@link Result.failure}. Removed in 6.0; see docs/MIGRATION-6.md.
    */
   fromError<T = never>(error: AppError): Result<T> {
     return Result.failure(error);
@@ -535,7 +624,7 @@ export const Result = {
    * Useful when chaining operations that each return Result<Result<T>>.
    */
   flatten<T>(result: Result<Result<T>>): Result<T> {
-    return result.ok ? result.value : Result.failureFrom<T>(result.errors);
+    return result.ok ? result.value : Result.failure<T>(result.errors);
   },
 
   /**
@@ -559,7 +648,7 @@ export const Result = {
   /**
    * Async version of Result.tap.
    */
-  async tapAsync<T>(result: Result<T>, fn: (value: T) => Promise<void>): Promise<Result<T>> {
+  async tapAsync<T>(result: Result<T>, fn: (value: T) => PromiseLike<void>): Promise<Result<T>> {
     if (result.ok) await fn(result.value);
     return result;
   },
@@ -569,7 +658,7 @@ export const Result = {
    */
   async tapErrorAsync<T>(
     result: Result<T>,
-    fn: (errors: readonly AppError[]) => Promise<void>,
+    fn: (errors: readonly AppError[]) => PromiseLike<void>,
   ): Promise<Result<T>> {
     if (!result.ok) await fn(result.errors);
     return result;
@@ -580,7 +669,7 @@ export const Result = {
    */
   async compensateAsync<T>(
     result: Result<T>,
-    fn: (errors: readonly AppError[]) => Promise<Result<T>>,
+    fn: (errors: readonly AppError[]) => PromiseLike<Result<T>>,
   ): Promise<Result<T>> {
     return result.ok ? result : fn(result.errors);
   },
@@ -590,10 +679,10 @@ export const Result = {
    */
   async mapErrorAsync<T>(
     result: Result<T>,
-    fn: (errors: readonly AppError[]) => Promise<AppError[]>,
+    fn: (errors: readonly AppError[]) => PromiseLike<AppError[]>,
   ): Promise<Result<T>> {
     if (result.ok) return result;
-    return Result.failureFrom<T>(await fn(result.errors));
+    return Result.failure<T>(await fn(result.errors));
   },
 
   /**
@@ -612,7 +701,7 @@ export const Result = {
       throwIfAborted(options?.signal);
       mapped.push(await fn(e));
     }
-    return Result.failureFrom<T>(mapped);
+    return Result.failure<T>(mapped);
   },
 
   // ─── CONDITIONAL PIPELINE ─────────────────────────────────────────────────
@@ -638,7 +727,7 @@ export const Result = {
   async bindIfAsync<T>(
     result: Result<T>,
     condition: boolean | ((value: T) => boolean),
-    fn: (value: T) => Promise<Result<T>>,
+    fn: (value: T) => PromiseLike<Result<T>>,
   ): Promise<Result<T>> {
     if (!result.ok) return result;
     const cond = typeof condition === 'function' ? condition(result.value) : condition;
@@ -672,7 +761,7 @@ export const Result = {
   async recoverAsync<T>(
     result: Result<T>,
     match: ErrorType | ((error: AppError) => boolean),
-    fn: (error: AppError) => Promise<Result<T>>,
+    fn: (error: AppError) => PromiseLike<Result<T>>,
   ): Promise<Result<T>> {
     if (result.ok) return result;
     const found = findError(result.errors, match);
@@ -693,7 +782,10 @@ export const Result = {
   /**
    * Async version of always.
    */
-  async alwaysAsync<T, U>(result: Result<T>, fn: (result: Result<T>) => Promise<U>): Promise<U> {
+  async alwaysAsync<T, U>(
+    result: Result<T>,
+    fn: (result: Result<T>) => PromiseLike<U>,
+  ): Promise<U> {
     return fn(result);
   },
 
@@ -712,7 +804,7 @@ export const Result = {
       if (r.ok) values.push(r.value);
       else errors.push(...r.errors);
     }
-    if (errors.length > 0) return Result.failureFrom(errors);
+    if (errors.length > 0) return Result.failure(errors);
     return Result.success(values as { [K in keyof T]: T[K] extends Result<infer V> ? V : never });
   },
 
@@ -731,7 +823,7 @@ export const Result = {
     const errors: AppError[] = [];
     if (!fab.ok) errors.push(...fab.errors);
     if (!fa.ok) errors.push(...fa.errors);
-    return Result.failureFrom(errors);
+    return Result.failure(errors);
   },
 
   // ─── PARTITION ─────────────────────────────────────────────────────────────
@@ -743,7 +835,7 @@ export const Result = {
   firstFailureOrSuccesses<T>(results: Iterable<Result<T>>): Result<T[]> {
     const values: T[] = [];
     for (const r of results) {
-      if (!r.ok) return Result.failureFrom<T[]>(r.errors);
+      if (!r.ok) return Result.failure<T[]>(r.errors);
       values.push(r.value);
     }
     return Result.success(values);
@@ -754,24 +846,25 @@ export const Result = {
    * Unlike `and` or `or`, this does NOT short-circuit, it processes all items.
    *
    * @example
-   * const { ok, err } = Result.partition([
+   * const { values, errors } = Result.partition([
    *   Result.success(1),
    *   Result.failure(Err.validation('X', 'bad')),
    *   Result.success(3),
    * ]);
-   * // ok = [1, 3], err = [AppError]
+   * // values = [1, 3], errors = [AppError]
    */
-  partition<T>(results: ReadonlyArray<Result<T>>): {
-    ok: Array<T>;
-    err: Array<AppError>;
-  } {
-    const ok: Array<T> = [];
-    const err: Array<AppError> = [];
+  partition<T>(results: ReadonlyArray<Result<T>>): ResultPartition<T> {
+    const values: Array<T> = [];
+    const errors: Array<AppError> = [];
     for (const r of results) {
-      if (r.ok) ok.push(r.value);
-      else err.push(...r.errors);
+      if (r.ok) values.push(r.value);
+      else errors.push(...r.errors);
     }
-    return { ok, err };
+    // values/errors are non-enumerable until 6.0 so deep equality and JSON output stay as in 5.1.
+    return Object.defineProperties(
+      { ok: values, err: errors },
+      { values: { value: values }, errors: { value: errors } },
+    ) as ResultPartition<T>;
   },
 
   // ─── TRAVERSE ──────────────────────────────────────────────────────────────
@@ -788,7 +881,7 @@ export const Result = {
       if (r.ok) values.push(r.value);
       else errors.push(...r.errors);
     }
-    return errors.length > 0 ? Result.failureFrom<B[]>(errors) : Result.success(values);
+    return errors.length > 0 ? Result.failure<B[]>(errors) : Result.success(values);
   },
 
   /**
@@ -866,6 +959,9 @@ export const Result = {
 
   /**
    * Same as {@link Result.sequenceAsync}.
+   *
+   * @deprecated Use {@link Result.sequenceAsync}. In 6.0, `Result.sequence` becomes sync: it
+   * takes Results, not promises. See docs/MIGRATION-6.md.
    */
   async sequence<T>(
     promises: ReadonlyArray<PromiseLike<Result<T>>>,
@@ -874,6 +970,18 @@ export const Result = {
     return Result.sequenceAsync(promises, options);
   },
 } as const;
+
+/** What {@link Result.partition} returns. `ok` and `err` are the same arrays as `values` and `errors`. */
+export interface ResultPartition<T> {
+  /** The success values, in input order. Not enumerable until 6.0: a spread or clone drops it. */
+  readonly values: Array<T>;
+  /** The errors of every failure, in input order. Not enumerable until 6.0: a spread or clone drops it. */
+  readonly errors: Array<AppError>;
+  /** @deprecated Use `values` (the same array). Removed in 6.0; see docs/MIGRATION-6.md. */
+  ok: Array<T>;
+  /** @deprecated Use `errors` (the same array). Removed in 6.0; see docs/MIGRATION-6.md. */
+  err: Array<AppError>;
+}
 
 /** Options for {@link Result.traverseAsync}. */
 export interface TraverseOptions extends AbortOptions {
@@ -952,7 +1060,7 @@ export async function settleInOrder<T>(
  * anything else goes through `error` (a fixed error or a mapper) or `Err.fromException`.
  */
 function fromThrown<T>(e: unknown, error?: AppError | ((error: unknown) => AppError)): Result<T> {
-  if (e instanceof DomainError && e.errors.length > 0) return Result.failureFrom(e.errors);
+  if (e instanceof DomainError && e.errors.length > 0) return Result.failure(e.errors);
   if (error === undefined) return Result.failure(Err.fromException(e));
   return Result.failure(typeof error === 'function' ? error(e) : error);
 }

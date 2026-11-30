@@ -84,7 +84,7 @@ console.log(Maybe.getOrDefault(Maybe.traverse(['1', '2'], (s) => Maybe.from(Numb
 console.log(Maybe.partition([Maybe.some(1), Maybe.none<number>(), Maybe.some(3)])); // { values: [ 1, 3 ], noneCount: 1 }
 
 const missing = Maybe.toResult(Maybe.none<number>());
-console.log(Result.firstError(missing).code, Result.firstError(missing).type); // Maybe.Result NotFound
+console.log(Result.firstError(missing)?.code, Result.firstError(missing)?.type); // Maybe.Result NotFound
 ```
 
 ## Collection helpers
@@ -126,7 +126,7 @@ const active = Maybe.filter(await Maybe.fromTryAsync(() => find(1)), (u) => u.ac
 console.log(Maybe.getOrElse(Maybe.map(active, (u) => u.name), () => 'anonymous')); // Ada
 
 const missing = Maybe.toResult(await Maybe.fromTryAsync(() => find(2)), Err.notFound('User.NotFound', 'No user 2.'));
-console.log(Result.firstError(missing).code); // User.NotFound
+console.log(Result.firstError(missing)?.code); // User.NotFound
 
 console.log(Maybe.getOrUndefined(await Maybe.mapAsync(Maybe.some('ada'), async (s) => s.toUpperCase()))); // ADA
 console.log(Maybe.isNone(await Maybe.fromTryAsync(async () => Promise.reject(new Error('db down'))))); // true
@@ -183,11 +183,11 @@ The `Maybe.*Async` functions take no `signal`. Pass your signal into your own ca
 - `fromTry` returns None for a thrown error, but rethrows an abort error.
 - `getOrThrow(m, message)` throws a plain `Error`, with the message `Maybe has no value.` by default. `getOrThrow(m, () => error)` throws the factory's error.
 - `tryFirst`, `tryLast` and `tryFind` return None when the found element is `null`/`undefined`. They do not keep searching past it. `tryLast` reads a non-array iterable to the end.
-- `Maybe.partition` returns `{ values, noneCount }`. `Result.partition` returns `{ ok, err }`.
+- `Maybe.partition` returns `{ values, noneCount }`. `Result.partition` returns `{ values, errors }`.
 
 ## Related skills
 
-- `tsentials-result`: failures with errors; `maybeToResult` and `resultToMaybe`.
+- `tsentials-result`: failures with errors; `Maybe.toResult` and `resultToMaybe`.
 - `tsentials-errors`: the `AppError` passed to `toResult`.
 - `tsentials-eq`: `Eq<T>` instances for `Maybe.equals`.
 - `tsentials-array`: `asNonEmptyArray` returns a Maybe.

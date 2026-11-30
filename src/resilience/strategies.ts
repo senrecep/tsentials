@@ -23,15 +23,28 @@ export type BackoffType = 'constant' | 'linear' | 'exponential';
 export interface RetryOptions {
   /**
    * Number of RETRIES after the first attempt, so the operation runs at most
-   * `maxAttempts + 1` times. Integer ≥ 1. Default 3.
+   * `maxRetries + 1` times. Integer ≥ 1. Default 3.
+   */
+  readonly maxRetries?: number | undefined;
+  /**
+   * Same as `maxRetries`: the number of RETRIES, not the total number of runs. Setting both
+   * throws a TypeError.
+   *
+   * @deprecated Use `maxRetries`. Removed in 6.0; see docs/MIGRATION-6.md.
    */
   readonly maxAttempts?: number | undefined;
   /** Delay before the first retry in ms, 0 … 86 400 000 (1 day). Default 1000. */
   readonly delay?: number | undefined;
-  /** `true` (default) → exponential backoff, `false` → constant delay. */
+  /**
+   * `true` (default) → exponential backoff, `false` → constant delay.
+   *
+   * @deprecated Use `backoff: 'exponential'` or `backoff: 'constant'`. Removed in 6.0; see
+   * docs/MIGRATION-6.md.
+   */
   readonly exponentialBackoff?: boolean | undefined;
   /**
-   * Explicit backoff type; overrides `exponentialBackoff` when set.
+   * How the delay grows between retries. Default `'exponential'`. Overrides `exponentialBackoff`
+   * when set.
    */
   readonly backoff?: BackoffType | undefined;
   /**
@@ -51,6 +64,12 @@ export interface RetryOptions {
   /**
    * `true` → each backoff delay is multiplied by a random factor in [0.75, 1.25) to spread
    * concurrent retries. Default `false`. The `retryAfterMs` wait is not jittered.
+   */
+  readonly jitter?: boolean | undefined;
+  /**
+   * Same as `jitter`. Setting both throws a `TypeError`.
+   *
+   * @deprecated Use `jitter`. Removed in 6.0; see docs/MIGRATION-6.md.
    */
   readonly useJitter?: boolean | undefined;
   /** Upper bound for the backoff delay (after jitter) in ms, 0 … 86 400 000 (1 day). Default none. */
@@ -82,13 +101,20 @@ export const assertDuration = (name: string, value: number, min: number, max: nu
 
 /** @internal Applies the defaults and validates the options. */
 export function resolveRetry(options: RetryOptions | undefined): RetryConfig {
-  const maxAttempts = options?.maxAttempts ?? 3;
+  if (options?.maxRetries !== undefined && options.maxAttempts !== undefined) {
+    throw new TypeError('Set maxRetries or maxAttempts, not both; maxAttempts is deprecated.');
+  }
+  if (options?.jitter !== undefined && options.useJitter !== undefined) {
+    throw new TypeError('Set jitter or useJitter, not both; useJitter is deprecated.');
+  }
+  const name = options?.maxAttempts !== undefined ? 'maxAttempts' : 'maxRetries';
+  const maxAttempts = options?.maxRetries ?? options?.maxAttempts ?? 3;
   const delay = options?.delay ?? 1000;
   const maxRetryAfterMs = options?.maxRetryAfterMs ?? 30_000;
   const backoff =
     options?.backoff ?? ((options?.exponentialBackoff ?? true) ? 'exponential' : 'constant');
   if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {
-    throw new RangeError(`maxAttempts must be an integer >= 1 (got ${maxAttempts}).`);
+    throw new RangeError(`${name} must be an integer >= 1 (got ${maxAttempts}).`);
   }
   assertDuration('delay', delay, 0, ONE_DAY_MS);
   assertDuration('maxRetryAfterMs', maxRetryAfterMs, 0, ONE_DAY_MS);
@@ -101,7 +127,7 @@ export function resolveRetry(options: RetryOptions | undefined): RetryConfig {
     delay,
     backoff,
     maxRetryAfterMs,
-    useJitter: options?.useJitter ?? false,
+    useJitter: options?.jitter ?? options?.useJitter ?? false,
     maxDelay: options?.maxDelay ?? MAX_DELAY_MS,
   };
 }

@@ -159,3 +159,34 @@ describe('ErrorMetadata.withStackTrace', () => {
     expect(meta.get('stackTrace')).toEqual(expect.stringContaining('result-conveniences.test'));
   });
 });
+
+describe('5.2 replacements for deprecated aliases', () => {
+  const a = Err.validation('A', 'a');
+  const b = Err.validation('B', 'b');
+
+  it('Result.failure takes an array as well as rest arguments', () => {
+    expect(Result.failure([a, b])).toEqual(Result.failure(a, b));
+    expect(Result.failure<number>([a])).toEqual({ ok: false, errors: [a] });
+    expect(() => Result.failure([])).toThrow('Result.failure requires at least one error.');
+  });
+
+  it('Result.unwrap stays single-argument, so it works point-free', () => {
+    const results = [Result.success(1), Result.success(2)];
+    expect(results.map(Result.unwrap)).toEqual([1, 2]);
+    expect(Result.unwrap.length).toBe(1);
+  });
+
+  it('Result.try takes a fixed AppError', () => {
+    const r = Result.try(() => {
+      throw new Error('x');
+    }, a);
+    expect(r).toEqual({ ok: false, errors: [a] });
+  });
+
+  it('ResultAsync.from takes a plain Result or a promise of one', async () => {
+    expect(await ResultAsync.from(Result.success(2)).map((n) => n * 2)).toEqual(Result.success(4));
+    expect(await ResultAsync.from(Promise.resolve(Result.failure<number>(b)))).toEqual(
+      Result.failure(b),
+    );
+  });
+});

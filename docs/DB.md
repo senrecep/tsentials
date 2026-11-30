@@ -270,7 +270,7 @@ const placeOrder = () =>
   });
 
 const r = await retryIfFailed(async () => Result.flatten(await tryDb(placeOrder)), {
-  maxAttempts: 3,
+  maxRetries: 3,
   delay: 10,
   shouldRetry: isTransientDbError,
 });
@@ -296,6 +296,6 @@ const saveOrder = () =>
     return 'order-1';
   });
 
-const saved = await retryIfFailed(saveOrder, { maxAttempts: 3, delay: 10, shouldRetry: isTransientDbError });
+const saved = await retryIfFailed(saveOrder, { maxRetries: 3, delay: 10, shouldRetry: isTransientDbError });
 console.log(saved, calls); // { ok: true, value: 'order-1' } 3
 ```

@@ -189,7 +189,7 @@ describe('RuleEngine async', () => {
     expect(await RuleEngine.andAsync<UserContext>()(validUser)).toEqual(expected);
     expect(await RuleEngine.andAllAsync<UserContext>()(validUser)).toEqual(expected);
     expect(await RuleEngine.orAsync<UserContext>()(validUser)).toEqual(expected);
-    expect(await RuleEngine.andTypedAsync<UserContext, number>()(validUser)).toEqual(expected);
+    expect(await RuleEngine.andAllTypedAsync<UserContext, number>()(validUser)).toEqual(expected);
     expect(await RuleEngine.orTypedAsync<UserContext, number>()(validUser)).toEqual(expected);
   });
 
@@ -344,7 +344,7 @@ describe('RuleEngine.linearTypedAsync', () => {
   });
 });
 
-describe('RuleEngine.andTyped', () => {
+describe('RuleEngine.andAllTyped', () => {
   const toAge = (ctx: UserContext): Result<number> => Result.success(ctx.age);
   const failA = (_ctx: UserContext): Result<number> =>
     Result.failure(Err.validation('A.Fail', 'a'));
@@ -353,39 +353,39 @@ describe('RuleEngine.andTyped', () => {
 
   it('returns the FIRST value when all pass', () => {
     const doubleAge = (ctx: UserContext): Result<number> => Result.success(ctx.age * 2);
-    const rule = RuleEngine.andTyped(toAge, doubleAge);
+    const rule = RuleEngine.andAllTyped(toAge, doubleAge);
     expect(rule(validUser)).toEqual({ ok: true, value: 25 });
   });
 
   it('evaluates every rule even when an earlier one fails', () => {
     const later = vi.fn(toAge);
-    RuleEngine.andTyped(failA, later)(validUser);
+    RuleEngine.andAllTyped(failA, later)(validUser);
     expect(later).toHaveBeenCalledTimes(1);
   });
 
   it('returns EMPTY_RULE_ARRAY for empty rules', () => {
-    expect(RuleEngine.andTyped<UserContext, number>()(validUser)).toEqual({
+    expect(RuleEngine.andAllTyped<UserContext, number>()(validUser)).toEqual({
       ok: false,
       errors: [emptyErr],
     });
   });
 
   it('collects ALL errors (no short-circuit)', () => {
-    const rule = RuleEngine.andTyped(failA, failB);
+    const rule = RuleEngine.andAllTyped(failA, failB);
     const result = rule(validUser);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.errors).toHaveLength(2);
   });
 
   it('collects errors even when an earlier rule succeeded', () => {
-    const rule = RuleEngine.andTyped(toAge, failA);
+    const rule = RuleEngine.andAllTyped(toAge, failA);
     const result = rule(validUser);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.errors).toHaveLength(1);
   });
 });
 
-describe('RuleEngine.andTypedAsync', () => {
+describe('RuleEngine.andAllTypedAsync', () => {
   const toAgeAsync = async (ctx: UserContext): Promise<Result<number>> => Result.success(ctx.age);
   const failAAsync = async (_ctx: UserContext): Promise<Result<number>> =>
     Result.failure(Err.validation('A.Fail', 'a'));
@@ -395,19 +395,19 @@ describe('RuleEngine.andTypedAsync', () => {
   it('returns the FIRST value when all pass', async () => {
     const doubleAgeAsync = async (ctx: UserContext): Promise<Result<number>> =>
       Result.success(ctx.age * 2);
-    const rule = RuleEngine.andTypedAsync(toAgeAsync, doubleAgeAsync);
+    const rule = RuleEngine.andAllTypedAsync(toAgeAsync, doubleAgeAsync);
     expect(await rule(validUser)).toEqual({ ok: true, value: 25 });
   });
 
   it('collects ALL errors', async () => {
-    const rule = RuleEngine.andTypedAsync(failAAsync, failBAsync);
+    const rule = RuleEngine.andAllTypedAsync(failAAsync, failBAsync);
     const result = await rule(validUser);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.errors).toHaveLength(2);
   });
 
   it('collects errors even when an earlier rule succeeded', async () => {
-    const rule = RuleEngine.andTypedAsync(toAgeAsync, failAAsync);
+    const rule = RuleEngine.andAllTypedAsync(toAgeAsync, failAAsync);
     const result = await rule(validUser);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.errors).toHaveLength(1);
@@ -565,7 +565,7 @@ describe('RuleEngine async combinators with sync rules', () => {
     const one = (_: UserContext) => Result.success(1);
     const two = async (_: UserContext) => Result.success(2);
     expect(await RuleEngine.linearTypedAsync(one, two)(validUser)).toEqual(Result.success(2));
-    expect(await RuleEngine.andTypedAsync(one, two)(validUser)).toEqual(Result.success(1));
+    expect(await RuleEngine.andAllTypedAsync(one, two)(validUser)).toEqual(Result.success(1));
     expect(await RuleEngine.orTypedAsync(one, two)(validUser)).toEqual(Result.success(1));
   });
 });
@@ -679,5 +679,26 @@ describe('RuleEngine.evaluate / evaluateAsync with typed rules', () => {
       throw new Error('boom');
     }, 1);
     expect(r.ok ? undefined : r.errors[0]?.code).toBe('Rule.EvaluationFailed');
+  });
+});
+
+describe('RuleEngine.andTyped (deprecated)', () => {
+  const ok =
+    (n: number) =>
+    (_ctx: UserContext): Result<number> =>
+      Result.success(n);
+  const fail =
+    (code: string) =>
+    (_ctx: UserContext): Result<number> =>
+      Result.failure(Err.validation(code, code));
+
+  it('behaves like andAllTyped', async () => {
+    expect(RuleEngine.andTyped(ok(1), ok(2))(validUser)).toEqual({ ok: true, value: 1 });
+    expect(RuleEngine.andTyped(fail('A'), fail('B'))(validUser)).toEqual(
+      RuleEngine.andAllTyped(fail('A'), fail('B'))(validUser),
+    );
+    expect(await RuleEngine.andTypedAsync(ok(1), fail('B'))(validUser)).toEqual(
+      await RuleEngine.andAllTypedAsync(ok(1), fail('B'))(validUser),
+    );
   });
 });

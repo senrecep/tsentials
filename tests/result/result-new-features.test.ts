@@ -38,6 +38,21 @@ describe('Result.ap', () => {
 });
 
 describe('Result.partition', () => {
+  it('names the arrays values and errors; ok and err are the same arrays', () => {
+    const p = Result.partition([Result.success(1), Result.failure(err1, err2)]);
+    expect(p.values).toEqual([1]);
+    expect(p.errors).toEqual([err1, err2]);
+    expect(p.ok).toBe(p.values);
+    expect(p.err).toBe(p.errors);
+  });
+
+  it('keeps the 5.1 shape for deep equality and JSON', () => {
+    const p = Result.partition([Result.success(1)]);
+    expect(Object.keys(p)).toEqual(['ok', 'err']);
+    expect(p).toStrictEqual({ ok: [1], err: [] });
+    expect(JSON.stringify(p)).toBe('{"ok":[1],"err":[]}');
+  });
+
   it('separates successes and failures', () => {
     const { ok, err } = Result.partition([
       Result.success(1),
@@ -85,6 +100,13 @@ describe('ResultAsync.sequence', () => {
 });
 
 describe('ResultAsync.partition', () => {
+  it('returns values and errors too', async () => {
+    const p = await ResultAsync.partition([ResultAsync.success(1), ResultAsync.failure(err1)]);
+    expect(p.values).toEqual([1]);
+    expect(p.errors).toEqual([err1]);
+    expect(p.ok).toBe(p.values);
+  });
+
   it('partitions ResultAsync items', async () => {
     const { ok, err } = await ResultAsync.partition([
       ResultAsync.success(1),

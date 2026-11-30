@@ -7,7 +7,7 @@
     },
     {
       "name": "tsentials-result",
-      "description": "Use when an operation can fail and the failure should be a value, not an exception. Covers Result<T> (success or AppError[]), the Result static pipeline (then/map/ensure/match), recovery and extraction, combining results (and/combine/traverse), try/tryAsync with AbortSignal, the fluent ResultChain (bind) and ResultAsync (andThen, one await), the Maybe bridge, and TypedResult<T, E> (one error discriminated by its type string: exhaustive match, recover, first-error combine, JSON envelope).",
+      "description": "Use when an operation can fail and the failure should be a value, not an exception. Covers Result<T> (success or AppError[]), the Result static pipeline (then/map/ensure/match), recovery and extraction, combining results (and/combine/traverse), try/tryAsync with AbortSignal, the fluent ResultAsync (andThen, one await; ResultChain is deprecated), the Maybe bridge, and TypedResult<T, E> (one error discriminated by its type string: exhaustive match, recover, first-error combine, JSON envelope).",
       "files": ["SKILL.md"]
     },
     {

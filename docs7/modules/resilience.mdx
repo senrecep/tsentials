@@ -29,7 +29,7 @@ const flaky = async (_signal: AbortSignal) =>
   ++calls < 3 ? Result.failure<string>(Err.unexpected('Net.Down', 'Try again')) : Result.success('data');
 
 const policy = ResiliencePolicy.create()
-  .withRetry({ maxAttempts: 3, delay: 10 })
+  .withRetry({ maxRetries: 3, delay: 10 })
   .withTimeout(1_000);
 
 const result = await policy.execute(flaky);
@@ -45,7 +45,7 @@ console.log(result.ok && result.value, calls); // data 3
 
 | Method | Options |
 |--------|---------|
-| `withRetry(options?)` | `maxAttempts` (retries, default 3), `delay` (default 1000 ms), `backoff`: `'constant' \| 'linear' \| 'exponential'` (default exponential: 1 s, 2 s, 4 s), `exponentialBackoff` (legacy boolean; `backoff` wins), `useJitter` (×0.75 to ×1.25, default off), `maxDelay` (caps the backoff after jitter, not the `retryAfterMs` wait), `shouldRetry(error)` (replaces the retryable check; a throw stops retrying), `maxRetryAfterMs` (default 30 s) |
+| `withRetry(options?)` | `maxRetries` (retries, default 3; `maxAttempts` is its deprecated name, setting both throws `TypeError`), `delay` (default 1000 ms), `backoff`: `'constant' \| 'linear' \| 'exponential'` (default exponential: 1 s, 2 s, 4 s), `exponentialBackoff` (deprecated boolean; use `backoff`), `jitter` (×0.75 to ×1.25, default off; `useJitter` is its deprecated name, setting both throws `TypeError`), `maxDelay` (caps the backoff after jitter, not the `retryAfterMs` wait), `shouldRetry(error)` (replaces the retryable check; a throw stops retrying), `maxRetryAfterMs` (default 30 s) |
 | `withTimeout(ms \| { timeout })` | per attempt when added after `withRetry`; 10 ms to 1 day; `{}` means 30 000 ms |
 | `withFallback(signal => value)` / `withFallbackResult(action)` | value or `Result` used when the call fails or throws |
 
@@ -109,7 +109,7 @@ import { Result } from 'tsentials/result';
 let attempts = 0;
 const result = await retryIfFailed(
   async () => (++attempts < 2 ? Result.failure<number>(Err.conflict('Row.Locked', 'Busy')) : Result.success(42)),
-  { maxAttempts: 2, delay: 10 },
+  { maxRetries: 2, delay: 10 },
 );
 console.log(result.ok && result.value, attempts); // 42 2
 ```
@@ -120,7 +120,7 @@ A failure is retryable unless its first error is `Validation`, `Domain`, `NotFou
 
 ## Gotchas
 
-- `maxAttempts` counts retries: the action runs at most `maxAttempts + 1` times.
+- `maxRetries` counts retries: the action runs at most `maxRetries + 1` times. The deprecated `maxAttempts` means the same; setting both throws `TypeError`.
 - The caller's abort rejects with `signal.reason` and is never retried. Any other error, a timeout included, becomes a failure.
 - Order matters. `.withRetry().withTimeout()` limits each attempt; `.withTimeout().withRetry()` limits the whole retry sequence.
 - There is no public constructor. Use `ResiliencePolicy.create(options?)`. `create({ retry, timeout })` adds them in that order.

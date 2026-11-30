@@ -67,7 +67,7 @@ const log: string[] = [];
 
 Result.match(result, (user) => log.push(user), (errors) => log.push(errors.length + ' error(s)'));
 // switchFirst / switchLast: read one error with firstError / lastError
-Result.match(result, (user) => log.push(user), () => log.push(Result.firstError(result).code));
+Result.match(result, (user) => log.push(user), () => log.push(Result.firstError(result)?.code));
 
 assert.deepEqual(log, ['1 error(s)', 'User.NotFound']);
 ```
@@ -85,9 +85,9 @@ import assert from 'node:assert/strict';
 import { Err } from 'tsentials/errors';
 import { Result } from 'tsentials/result';
 
-const result = Result.failureFrom<number>([Err.validation('A', 'a'), Err.validation('B', 'b')]);
-const first = Result.match(result, (n) => `ok ${n}`, () => Result.firstError(result).code);
-const last = Result.match(result, (n) => `ok ${n}`, () => Result.lastError(result).code);
+const result = Result.failure<number>([Err.validation('A', 'a'), Err.validation('B', 'b')]);
+const first = Result.match(result, (n) => `ok ${n}`, () => Result.firstError(result)?.code);
+const last = Result.match(result, (n) => `ok ${n}`, () => Result.lastError(result)?.code);
 
 assert.equal(first, 'A');
 assert.equal(last, 'B');
@@ -173,11 +173,11 @@ import { Result } from 'tsentials/result';
 
 const negative = Err.validation('Value.Negative', 'Must be 0 or more');
 const checked = Result.ensure(Result.success(-1), (n) => n >= 0, negative);
-assert.equal(Result.firstError(checked).code, 'Value.Negative');
+assert.equal(Result.firstError(checked)?.code, 'Value.Negative');
 
 const stock = 0;
 const item = Result.successIf(stock !== 0, 'apple', Err.conflict('Item.OutOfStock', 'Out of stock'));
-assert.equal(Result.firstError(item).code, 'Item.OutOfStock');
+assert.equal(Result.firstError(item)?.code, 'Item.OutOfStock');
 ```
 
 ### `Result.tapIf`, `Result.tapErrorIf`
@@ -524,7 +524,7 @@ Do not switch to `tsentials/string` for wire names. Its words split differently 
 
 ## rules: linear and linearAsync
 
-Why: `RuleEngine.linear` and `RuleEngine.and` do exactly the same, and so do `linearAsync` and `andAsync`. `linearTyped` and `linearTypedAsync` stay, because they differ from `andTyped`.
+Why: `RuleEngine.linear` and `RuleEngine.and` do exactly the same, and so do `linearAsync` and `andAsync`. `linearTyped` and `linearTypedAsync` stay, because they differ from `andAllTyped` (named `andTyped` before 5.2).
 
 ```ts ignore
 RuleEngine.linear(isActive, isAdult);
@@ -693,7 +693,7 @@ const down = () => policy.execute(async () => Result.failure<string>(Err.failure
 await breaker(down);
 await breaker(down);
 const third = await breaker(down);
-assert.equal(Result.firstError(third).code, 'Resilience.CircuitBroken');
+assert.equal(Result.firstError(third)?.code, 'Resilience.CircuitBroken');
 ```
 
 ## mediator: caching, lock and transaction behaviors

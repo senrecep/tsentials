@@ -166,7 +166,7 @@ describe('async combinators forward the signal and stop on abort', () => {
 
   it.each([
     ['linearTypedAsync', RuleEngine.linearTypedAsync, true],
-    ['andTypedAsync', RuleEngine.andTypedAsync, true],
+    ['andAllTypedAsync', RuleEngine.andAllTypedAsync, true],
     ['orTypedAsync', RuleEngine.orTypedAsync, false],
   ] as const)(
     '%s forwards the signal and stops after abort',
