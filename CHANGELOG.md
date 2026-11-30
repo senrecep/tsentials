@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.2.0](https://github.com/senrecep/tsentials/compare/v4.1.0...v4.2.0) (2026-11-30)
+
+
+### Added
+
+* **errors:** add ErrorMetadata field key with forField and getField ([b7d2fa1](https://github.com/senrecep/tsentials/commit/b7d2fa1a512beb32ad46d982a7cd1e54b86468ed))
+* **errors:** read unrecognised error types as Unknown ([b7d2fa1](https://github.com/senrecep/tsentials/commit/b7d2fa1a512beb32ad46d982a7cd1e54b86468ed))
+* **http:** add the missing HttpCodes constants ([b7d2fa1](https://github.com/senrecep/tsentials/commit/b7d2fa1a512beb32ad46d982a7cd1e54b86468ed))
+* **resilience:** add useJitter and maxDelay retry options ([b7d2fa1](https://github.com/senrecep/tsentials/commit/b7d2fa1a512beb32ad46d982a7cd1e54b86468ed))
+* **result:** add Result.equals for structural result comparison ([b7d2fa1](https://github.com/senrecep/tsentials/commit/b7d2fa1a512beb32ad46d982a7cd1e54b86468ed))
+* **rules:** let evaluate and evaluateAsync return a typed rule's result ([b7d2fa1](https://github.com/senrecep/tsentials/commit/b7d2fa1a512beb32ad46d982a7cd1e54b86468ed))
+* **uuid:** add uuidv7 timestamps, uuidv5 and UuidNamespaces ([b7d2fa1](https://github.com/senrecep/tsentials/commit/b7d2fa1a512beb32ad46d982a7cd1e54b86468ed))
+
 ## [4.1.0](https://github.com/senrecep/tsentials/compare/v4.0.0...v4.1.0) (2026-11-10)
 
 
